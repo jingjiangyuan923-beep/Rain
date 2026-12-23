@@ -7,4 +7,4 @@ for(const dir of used.filter(d=>d && !d.includes("esbuild"))) {
   if (!filename) throw Error(dir)
   licenses.push(pkg.name+" "+pkg.version+"\n"+fs.readFileSync(dir+"/"+filename,"utf8"))
 }
-fs.writeFileSync("../Resources/Markdown/LICENSE",licenses.join("\n\n"))
+fs.writeFileSync("../Sources/Rain/Assets/Markdown/LICENSE",licenses.join("\n\n"))

@@ -1,0 +1,90 @@
+import AppKit
+import ImageIO
+import UniformTypeIdentifiers
+
+// Quick Look exports a static copy. Keep its local resources while the tab is open.
+final class OfficeCopy {
+    // Quick Look encodes charts as single-page PDFs referenced by <img> tags.
+    static func chartImage(_ file: URL) -> Data? {
+        guard let pdf = CGPDFDocument(file as CFURL), pdf.isUnlocked,
+              let page = pdf.page(at: 1) else { return nil }
+        let crop = page.getBoxRect(.cropBox).standardized.size
+        let size = page.rotationAngle % 180 == 0 ? crop : CGSize(width: crop.height, height: crop.width)
+        guard size.width > 0, size.height > 0, size.width.isFinite, size.height.isFinite else { return nil }
+        let scale = min(2.5, 2560 / max(size.width, size.height))
+        let width = Int(ceil(size.width * scale))
+        let height = Int(ceil(size.height * scale))
+        guard let context = CGContext(
+            data: nil, width: width, height: height,
+            bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+        context.scaleBy(x: scale, y: scale)
+        context.concatenate(
+            page.getDrawingTransform(.cropBox, rect: CGRect(origin: .zero, size: size), rotate: 0, preserveAspectRatio: true)
+        )
+        context.drawPDFPage(page)
+        let buffer = NSMutableData()
+        guard let image = context.makeImage(),
+              let out = CGImageDestinationCreateWithData(buffer, UTType.png.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(out, image, nil)
+        return CGImageDestinationFinalize(out) ? buffer as Data : nil
+    }
+
+    let directory = FileManager.default.temporaryDirectory
+        .appendingPathComponent("Rain-Preview-\(UUID().uuidString)", isDirectory: true)
+    private let lock = NSLock()
+    private weak var runningTask: Process?
+    private var cancelled = false
+
+    deinit {
+        cancel()
+        try? FileManager.default.removeItem(at: directory)
+    }
+
+    func cancel() {
+        lock.lock()
+        cancelled = true
+        let task = runningTask
+        lock.unlock()
+        if let task, task.isRunning { task.terminate() }
+    }
+
+    func convert(_ url: URL) throws -> (URL, String) {
+        try FileManager.default.createDirectory(
+            at: directory,
+            withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700]
+        )
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: "/usr/bin/qlmanage")
+        task.arguments = ["-p", "-o", directory.path, url.path]
+        task.standardOutput = FileHandle.nullDevice
+        task.standardError = FileHandle.nullDevice
+
+        lock.lock()
+        if cancelled {
+            lock.unlock()
+            throw CocoaError(.userCancelled)
+        }
+        runningTask = task
+        lock.unlock()
+
+        defer {
+            lock.lock()
+            if runningTask === task { runningTask = nil }
+            lock.unlock()
+        }
+
+        try task.run()
+        DispatchQueue.global().asyncAfter(deadline: .now() + 30) { [weak task] in
+            if let task, task.isRunning { task.terminate() }
+        }
+        task.waitUntilExit()
+        let file = directory.appendingPathComponent(url.lastPathComponent + ".qlpreview/Preview.html")
+        let page = try String(contentsOf: file, encoding: .utf8)
+        guard task.terminationStatus == 0, !page.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+        return (file, page)
+    }
+}

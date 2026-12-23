@@ -2,7 +2,7 @@
   "private": true,
   "name": "rain-office",
   "scripts": {
-    "build": "esbuild main.js --bundle --minify --target=safari17 --outfile=../Resources/Office/main.js"
+    "build": "esbuild main.js --bundle --minify --target=safari17 --outfile=../Sources/Rain/Assets/Office/main.js"
   },
   "dependencies": {
     "esbuild": "0.28.2",

@@ -1,13 +1,30 @@
-# Rain 和 Line
+# RainIDE
 
-两个独立的 macOS 应用放在同一个 Git 仓库里。各自有 Swift 包、依赖锁文件、测试和构建脚本，可以单独构建和发布。
+Rain 和 [Line](docs/Line.md) 共用一个 SwiftPM 工程、一份依赖锁文件和一套构建脚本。两个应用可以分别运行，各自保留图标、应用标识和偏好设置。
 
-| 应用 | 工程目录 | 构建 | 测试 | 本机应用 |
-| --- | --- | --- | --- | --- |
-| Rain 项目编辑器 | 仓库根目录 | `./build.sh` | `./test.sh` | `dist/Release/Rain.app` |
-| [Line 分屏终端](Line/README.md) | `Line/` | `./Line/build.sh` | `swift test --package-path Line -c release` | `Line/dist/Line.app` |
+在仓库根目录执行以下命令。省略参数时默认构建或测试两个应用。
 
-表中命令均从仓库根目录运行。
+| 目标 | 构建 | 测试 | 构建产物 |
+|---|---|---|---|
+| Rain 项目编辑器 | `./build.sh rain` | `./test.sh rain` | `dist/Release/Rain.app` |
+| Line 分屏终端 | `./build.sh line` | `./test.sh line` | `dist/Release/Line.app` |
+| 两个应用 | `./build.sh all` | `./test.sh all` | `dist/Release/` |
+
+每次构建都会为选中的应用生成对应的 ZIP 文件。构建两个应用时还会生成 `dist/Release/Rain-Line.zip`。单独构建只更新所选应用及其 ZIP。首次解析依赖需要联网。仅编译可用 `swift build -c release --product Rain` 或 `swift build -c release --product Line`。
+
+## 工程结构
+
+| 目录 | 职责 |
+|---|---|
+| `Sources/AppCore` | 两个应用共用的启动、菜单、配色、终端、文件读取和网页预览代码 |
+| `Sources/Rain` | `Application` 负责窗口和工作区，`Editor` 负责编辑与语法高亮，`Project` 负责文件树和 Git，`Search`、`Preview`、`Terminal`、`UI` 各自负责对应功能 |
+| `Sources/Line` | 窗口入口，以及分屏终端、文件与链接预览、字体设置 |
+| `Sources/<应用>/Assets` | 由 SwiftPM 打包的预览脚本及许可。编辑源文件在根目录的 `MarkdownEditor` 和 `OfficeEditor`，仅供 Rain 使用 |
+| `Resources/<应用>` | 各自的 Info.plist 和图标 |
+| `Tests/RainTests`、`Tests/LineTests` | 对应应用的测试与测试文件 |
+| `scripts` | 构建目标选择、图标生成、原生语法资源和发布产物替换 |
+
+Rain 和 Line 都依赖 AppCore 和 SwiftTerm，只有 Rain 链接 Tree-sitter。新增功能先放在对应应用目录，两个应用确实共用的逻辑再移入 AppCore。
 
 ## Rain
 
@@ -35,6 +52,9 @@
 | 在当前窗口打开文件夹 | ⌘O |
 | 在新窗口打开项目 | ⌘N |
 | 打开单个文件 | ⇧⌘O |
+| 当前文件查找 / 替换 | ⌘F / ⌘R |
+| 在项目中查找 / 替换 | ⌥F / ⌥R |
+| 当前文件下一个 / 上一个匹配项 | F3 / ⇧F3 |
 | DOCX、PPTX、Markdown、HTML 编辑与预览切换 | ⇧⌘V |
 | 新建终端 | ⌘T |
 | 切换终端左右分屏 | ⌘D |
@@ -47,11 +67,19 @@
 | 关闭当前标签 | ⌘W |
 | 退出并停止终端任务 | ⌘Q |
 
+## 查找和替换
+
+「编辑」菜单提供文件和项目两种范围。当前文件的查找栏显示在编辑器下方。Markdown 和 HTML 会切换到源码模式。在查找栏内可按回车或 ⇧回车跳转。
+
+项目搜索以当前窗口的文件夹为范围。选中一段单行文本后按 ⌥F 或 ⌥R，可直接用它搜索。点击左侧结果会打开文件并选中匹配文本。搜索框内按 Esc 可返回目录树。项目搜索按字面文本匹配，可勾选「区分大小写」。Rain 最多使用 6 个工作线程分批搜索，按目录和文件名顺序展示结果。继续输入会取消旧搜索，搜索结束后才可替换。默认跳过 Git 忽略项、node_modules、.build、符号链接、应用包、二进制文件和超过 4 MiB 的文件。
+
+「替换此项」和「全部替换」都会先确认，替换框留空会删除匹配文本。确认后直接写入磁盘，无法统一撤销。未保存、有冲突或搜索后内容已变化的文件会跳过。结果超过 5,000 处时只显示前 5,000 处，需缩小范围才能全部替换。
+
 ## 目录树
 
-目录树里的长名称会随侧栏宽度自动换行。展开的文件夹使用蓝色打开图标，收起时显示灰蓝色文件夹。
+目录树中的文件名和文件夹名始终单行显示。名称过长时会省略中间部分，悬停可查看完整路径。展开的文件夹使用蓝色打开图标，收起时显示灰蓝色文件夹。
 
-打开 Git 仓库或展开工作区里的子仓库后，文件名和编辑器标签会按 Git 状态着色。绿色 `?` 表示未跟踪，绿色 `A` 表示新增，黄色 `M` 表示修改，蓝色 `R` 表示重命名，红色 `!` 表示冲突。目录右侧的圆点表示内部有变更。悬停可查看暂存情况。底栏显示当前仓库的分支和变更文件数，包含已删除的文件。状态随磁盘变化自动刷新，也可以点击目录树顶部的刷新按钮。此功能使用本机 Git，编辑器标签上的蓝点仍表示尚未保存。
+打开 Git 仓库或展开工作区里的子仓库后，文件名和编辑器标签会按 Git 状态着色。绿色 `?` 表示未跟踪，绿色 `A` 表示新增，黄色 `M` 表示修改，蓝色 `R` 表示重命名，红色 `!` 表示冲突。目录右侧的圆点表示内部有变更。悬停可查看暂存情况。底栏显示当前仓库的分支和变更文件数，包含已删除的文件。普通文件改动只查询相关路径并更新父目录。分支、暂存区、忽略规则或目录结构发生变化时会重新检查整个仓库。也可以点击目录树顶部的刷新按钮。此功能使用本机 Git，编辑器标签上的蓝点仍表示尚未保存。
 
 Git 忽略的文件和文件夹显示为暗灰色，展开后的子项也会变暗。这些项目没有状态标记，不计入变更数。
 
@@ -80,7 +108,13 @@ Git 忽略的文件和文件夹显示为暗灰色，展开后的子项也会变�
 
 没有本地修改时，编辑器会自动重新载入磁盘上的新内容。文件正在编辑时，面包屑会提示磁盘变更。保存前会再比较一次文件内容。如需采用磁盘版本，先确认自己的修改不再需要，再关闭标签、选择不保存并重新打开文件。
 
-源码编辑和网页、Markdown 预览支持 4 MiB 以内的 UTF-8 文本。源码模式根据文件名和扩展名离线高亮 Swift、Python、JavaScript、TypeScript、C/C++、Go、Rust、Shell、HTML、CSS、JSON、YAML、Markdown 等语言。超过 250,000 个 UTF-16 码元的文件会关闭着色。目录树忽略 .git、.build 和 .DS_Store，按需读取已展开的目录。终端各保留 5000 行回滚历史。
+Rain 可打开和编辑最大 32 MiB 的 UTF-8 文本。HTML 和 Markdown 超过 4 MiB 时直接使用源码模式。项目搜索的单文件上限仍为 4 MiB。
+
+行号索引按块维护。大文件按需排版，空闲自动保存会在后台核对磁盘内容并写入。写入期间继续编辑会保留新修改，手动保存和关闭时会等正在进行的写入完成。
+
+Rain 使用 Tree-sitter 离线高亮 Swift、Python、JavaScript / JSX、TypeScript / TSX、C / C++、Go、Rust、Shell（Bash 语法）和 JSON。编辑时复用语法树，按改动范围更新着色。其他语言和超过 1,000,000 个 UTF-16 码元的文件使用纯文本源码模式。目录树忽略 .git、.build 和 .DS_Store，按需读取已展开的目录。终端各保留 5000 行回滚历史。
+
+Rain 和 Line 的终端在可见且持续高频输出时会尝试使用独立渲染线程和 Metal。空闲约 12 秒后释放加速资源。Metal 初始化失败时继续使用普通渲染。
 
 ## 拷到另一台 Mac
 
@@ -91,16 +125,29 @@ Git 忽略的文件和文件夹显示为暗灰色，展开后的子项也会变�
 安装 Swift 6.2 或更高版本的 macOS 开发工具。首次构建需要下载 SwiftPM 依赖。
 
 ```sh
-./build.sh
+./build.sh rain
 open dist/Release/Rain.app
 ```
 
-发布构建使用 Swift 默认的 Release 速度优化（`-O`），只在签名前移除应用副本的符号表，保留 `.build/release` 下的调试符号。普通构建直接使用 `Resources/Rain.icns`。更换图标原图后，可安装 `pngquant` 并运行 `swift Resources/Icon.swift --compact`，以索引色压缩 128 像素及以上的图标。省略 `--compact` 可生成全彩图标，无需 `pngquant`。
+发布构建使用 Swift 默认的 Release 速度优化（`-O`），只在签名前移除应用副本的符号表，保留 `.build/release` 下的调试符号。Rain 使用 `Resources/Rain/Rain.icns`，Line 从 `Resources/Line/LineIcon.png` 生成图标。两个应用共用 `scripts/Icon.swift` 和 `scripts/CompactIcon.swift`。更新 Rain 图标原图后执行以下命令。
 
-生成的本机应用采用临时签名。SwiftTerm 的许可文本随应用放在 Contents/Resources/LICENSE。Markdown 编辑器使用 ProseMirror 和 markdown-it，随应用离线打包。依赖许可文本位于 Contents/Resources/Markdown/LICENSE。修改编辑器代码后，在 MarkdownEditor 目录执行 npm ci、npm run build 和 node notices.mjs，再运行应用构建脚本。
+```sh
+swift scripts/Icon.swift Rain .build/Rain.iconset
+iconutil -c icns .build/Rain.iconset -o Resources/Rain/Rain.icns
+# 安装了 pngquant 时可选
+swift scripts/CompactIcon.swift Resources/Rain/Rain.icns
+```
 
-在本机工具链上执行 `./test.sh` 可运行独立测试。它在临时目录中验证目录树、调整大小、保存、外部文件变更、并行输出和退出清理。
+生成的本机应用采用临时签名。SwiftTerm 的许可文本随应用放在 Contents/Resources/SwiftTerm-LICENSE.txt。Markdown 编辑器使用 ProseMirror 和 markdown-it，随应用离线打包。Markdown 脚本和许可位于 `Sources/Rain/Assets/Markdown`。修改编辑器代码后，在 MarkdownEditor 目录执行 npm ci、npm run build 和 node notices.mjs，再运行应用构建脚本。
 
-OfficeEditor 目录提供 DOCX 与 PPTX 正文编辑脚本，使用 fflate 读取和重组 Office 压缩文件。许可文本随包放在 Contents/Resources/Office/LICENSE。修改脚本后在 OfficeEditor 下执行 npm ci 和 npm run build。普通 Swift 构建使用 Resources 中已打包的脚本。
+在本机工具链上执行 `./test.sh rain` 可运行 Rain 集成测试。它在临时目录中验证目录树、调整大小、保存、外部文件变更、并行输出和退出清理。
 
-源码高亮使用 JavaScriptCore 和 highlight.js。修改高亮规则后，在 Syntax 目录执行 `npm ci` 和 `npm run build`，生成 Resources/Syntax 下的离线脚本和许可文本。
+可单独运行以下性能测试。测试在临时目录内生成数据，覆盖单字符输入、增量高亮、31 MiB 文本打开和保存、2,048 文件的搜索以及 Git 全量与单路径查询。
+
+```sh
+RAIN_BENCHMARK=1 swift test -c release --no-parallel --filter performanceSamples
+```
+
+OfficeEditor 目录提供 DOCX 与 PPTX 正文编辑脚本，使用 fflate 读取和重组 Office 压缩文件。脚本和许可位于 `Sources/Rain/Assets/Office`。修改脚本后在 OfficeEditor 下执行 npm ci 和 npm run build。普通构建使用仓库内预先生成的脚本，无需安装 Node.js。
+
+SwiftPM 编译 Tree-sitter 及各语言的解析器。构建和测试共用 `scripts/syntax-resources.sh` 收集高亮规则和许可文本，发布时写入应用的 Contents/Resources/NativeSyntax 目录。使用 Rain 无需另装 Tree-sitter。
