@@ -4,6 +4,7 @@
 dist/
 MarkdownEditor/node_modules/
 OfficeEditor/node_modules/
+Syntax/node_modules/
 
 # Local configuration and signing credentials
 .env

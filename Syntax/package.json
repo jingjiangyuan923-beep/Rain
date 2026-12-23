@@ -1,0 +1,11 @@
+{
+  "private": true,
+  "name": "rain-syntax",
+  "scripts": {
+    "build": "esbuild highlight.js --bundle --minify --target=safari17 --outfile=../Resources/Syntax/highlight.js && cp node_modules/highlight.js/LICENSE ../Resources/Syntax/LICENSE"
+  },
+  "dependencies": {
+    "esbuild": "0.28.2",
+    "highlight.js": "11.11.1"
+  }
+}

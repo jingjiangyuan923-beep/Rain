@@ -146,7 +146,8 @@ final class Tab: Pane {
     let close: Action
     let terminalName: NSTextField?
 
-    init(_ title: String, icon: (String, NSColor), active: Bool, terminal: Bool = false, selected: Bool? = nil) {
+    init(_ title: String, icon: (String, NSColor), active: Bool, terminal: Bool = false,
+         selected: Bool? = nil, titleColor: NSColor? = nil) {
         let highlighted = selected ?? active
         choose = Action(icon.0, title, 13, icon.1)
         close = Action("xmark", "关闭", 10)
@@ -154,7 +155,7 @@ final class Tab: Pane {
         super.init(highlighted ? (terminal ? .console : .bg) : .bar)
 
         let font = NSFont.systemFont(ofSize: FontSize.tab)
-        let color = active ? NSColor.fg : NSColor.muted
+        let color = titleColor ?? (active ? NSColor.fg : NSColor.muted)
         choose.imagePosition = .imageLeading
         add(choose, close)
         let width: CGFloat

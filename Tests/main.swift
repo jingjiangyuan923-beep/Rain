@@ -34,6 +34,7 @@ func pump(_ time:TimeInterval = 0.5) {
     window.contentView?.layoutSubtreeIfNeeded()
     window.displayIfNeeded()
 }
+try highlightTests(in: dir)
 space.changeProject(dir)
 pump()
 func verifyToolbar() {

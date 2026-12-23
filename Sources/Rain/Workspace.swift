@@ -77,6 +77,7 @@ final class Workspace: Pane {
         let title: String
         let dirty: Bool
         let active: Bool
+        let git: GitChange?
     }
 
     private static let projectKey = "lastFolder"
@@ -149,6 +150,7 @@ final class Workspace: Pane {
         }
         sidebar.didChange = { [weak self] entry, target in self?.itemChanged(entry, target: target) }
         sidebar.picked = { [weak self] url in self?.openFile(url) }
+        sidebar.gitChanged = { [weak self] in self?.updateTabs() }
 
         for button in [folderButton, welcome.open] {
             button.run = { [weak self] in self?.openPanel(.currentWindow) }
@@ -282,6 +284,7 @@ final class Workspace: Pane {
         opening = nil
         documents.forEach { $0.teardown() }
         sidebar.root?.clearWatchesRecursively()
+        sidebar.git.reset()
         console.stopAll(quitting: true)
     }
 
@@ -387,6 +390,7 @@ final class Workspace: Pane {
                 return
             }
             documents.append(doc)
+            sidebar.git.discover(from: doc.url.deletingLastPathComponent())
             editor.add(doc)
             doc.changed = { [weak self] in self?.updateTabs() }
             doc.selection = { [weak self] in self?.updateStatus() }
@@ -414,13 +418,14 @@ final class Workspace: Pane {
 
     func updateTabs() {
         let keys = documents.map {
-            TabKey(id: ObjectIdentifier($0), title: $0.url.lastPathComponent, dirty: $0.dirty, active: $0 === active)
+            TabKey(id: ObjectIdentifier($0), title: $0.url.lastPathComponent, dirty: $0.dirty,
+                   active: $0 === active, git: sidebar.git.change(for: $0.url))
         }
         if keys != lastTabKeys {
             lastTabKeys = keys
-            let list = documents.map { doc -> Tab in
-                let tab = Tab(doc.url.lastPathComponent, icon: fileStyle(doc.url), active: doc === active)
-                tab.choose.toolTip = doc.url.path
+            let list = zip(documents, keys).map { doc, key -> Tab in
+                let tab = Tab(key.title, icon: fileStyle(doc.url), active: key.active, titleColor: key.git?.color)
+                tab.choose.toolTip = [doc.url.path, key.git.map { "Git · " + $0.detail }].compactMap { $0 }.joined(separator: "\n")
                 if doc.dirty {
                     tab.close.image = symbol("circle.fill", 7)
                     tab.close.contentTintColor = .accent
@@ -450,7 +455,17 @@ final class Workspace: Pane {
     }
 
     func updateStatus() {
-        status.stringValue = "Rain     /     \(folder?.lastPathComponent ?? "~")     ·     \(console.shells.count) 个终端"
+        var summary = "Rain     /     \(folder?.lastPathComponent ?? "~")"
+        if let url = active?.url ?? folder, let git = sidebar.git.status(for: url) {
+            summary += "     ·     Git  " + git.branch
+            if git.count > 0 { summary += "  (\(git.count) 项变更)" }
+            dot.contentTintColor = git.count > 0 ? NSColor(0xe9bd78) : NSColor(0x87ce91)
+            status.toolTip = summary
+        } else {
+            dot.contentTintColor = .accent
+            status.toolTip = nil
+        }
+        status.stringValue = summary + "     ·     \(console.shells.count) 个终端"
         detail.stringValue = active?.status ?? "\(console.current?.program ?? "")      UTF-8"
         window?.isDocumentEdited = documents.contains { $0.dirty }
     }

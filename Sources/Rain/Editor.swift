@@ -49,11 +49,6 @@ final class Gutter: Pane {
 }
 
 final class Document: Pane, NSTextViewDelegate {
-    private static let tokens = try! NSRegularExpression(
-        pattern: ##"(?m)(//[^\n]*|^\s*#[^\n]*)|("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|\b(import|from|as|class|struct|actor|protocol|extension|public|final|private|self|let|var|const|func|function|def|async|await|return|if|else|for|while|in|try|catch|throw|guard|case|switch|type|interface|export|default|enum|override|new|true|false|null|nil)\b|\b(\d+(?:\.\d+)?)\b|\b([A-Z]\w*)\b|(\b\w+)(?=\()"##
-    )
-    private static let tokenColors = [0x8e99a8, 0xe5a47d, 0x79b8ff, 0xf2c879, 0xa5d6ff, 0xd2e3fc].map(NSColor.init)
-
     let scroll = NSScrollView()
     let text = NSTextView(usingTextLayoutManager: false)
     let gutter = Gutter(.bg)
@@ -70,6 +65,7 @@ final class Document: Pane, NSTextViewDelegate {
     private var isBinary: Bool { preview?.kind.isTextBacked == false }
     private var lastVersion: String?
     private var watcher: Watch?
+    private var highlightRevision = 0
     private var pendingHighlight: DispatchWorkItem?
     private var saveTimer: Timer?
     private var saveFailure: String?
@@ -179,6 +175,7 @@ final class Document: Pane, NSTextViewDelegate {
         saveTimer?.invalidate()
         saveTimer = nil
         pendingHighlight?.cancel()
+        highlightRevision += 1
         pendingHighlight = nil
         watcher = nil
         preview?.teardown()
@@ -294,25 +291,13 @@ final class Document: Pane, NSTextViewDelegate {
         }
         gutter.needsDisplay = true
         pendingHighlight?.cancel()
-        let job = DispatchWorkItem { [weak self] in self?.highlight() }
-        pendingHighlight = job
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.09, execute: job)
-    }
-
-    // Lightweight regex highlighter; skipped for large files to stay responsive.
-    private func highlight() {
-        guard let layout = text.layoutManager else { return }
-        let value = text.string
-        let range = NSRange(location: 0, length: value.utf16.count)
-        layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: range)
-        guard range.length <= 250_000,
-              !["md", "markdown", "txt"].contains(url.pathExtension.lowercased()) else { return }
-        Self.tokens.enumerateMatches(in: value, range: range) { match, _, _ in
-            guard let match else { return }
-            for i in 1..<match.numberOfRanges where match.range(at: i).location != NSNotFound {
-                layout.addTemporaryAttribute(.foregroundColor, value: Self.tokenColors[i - 1], forCharacterRange: match.range)
-                break
-            }
+        highlightRevision += 1
+        let revision = highlightRevision
+        guard preview?.showing != true else { return }
+        pendingHighlight = Syntax.highlight(text.string, file: url) { [weak self] spans in
+            guard let self, highlightRevision == revision, let layout = text.layoutManager else { return }
+            Syntax.paint(spans, on: layout, length: text.string.utf16.count)
+            pendingHighlight = nil
         }
     }
 

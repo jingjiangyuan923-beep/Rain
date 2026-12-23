@@ -88,6 +88,19 @@ final class Entry: NSObject {
 
 final class FileCell: NSTableCellView {
     override var isFlipped: Bool { true }
+    static let badgeWidth: CGFloat = 21
+    let badge = label("", 12, .muted, .semibold)
+
+    func decorate(_ entry: Entry, change: GitChange?) {
+        textField?.textColor = change?.color ?? .fg
+        imageView?.alphaValue = change?.isIgnored == true ? 0.55 : 1
+        badge.isHidden = change == nil || change?.isIgnored == true
+        badge.textColor = change?.color
+        badge.stringValue = badge.isHidden ? "" : (entry.folder ? "●" : change?.badge ?? "")
+        let detail = change.map { entry.folder && !$0.isIgnored ? "包含 Git 变更" : "Git · " + $0.detail }
+        toolTip = [entry.url.path, detail].compactMap { $0 }.joined(separator: "\n")
+        needsLayout = true
+    }
 
     private static let openFolderIcon = NSImage(size: NSSize(width: 16, height: 16), flipped: true) { _ in
         NSColor(0x4e7aa8).setFill()
@@ -123,7 +136,9 @@ final class FileCell: NSTableCellView {
     override func layout() {
         super.layout()
         imageView?.place(1, 6, 16, 16)
-        textField?.place(23, 4, bounds.width - 26, bounds.height - 7)
+        let reserve = badge.isHidden ? 0 : Self.badgeWidth
+        textField?.place(23, 4, bounds.width - 26 - reserve, bounds.height - 7)
+        badge.place(bounds.width - Self.badgeWidth, 6, 18, 17)
     }
 }
 
@@ -147,6 +162,8 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
     let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 218, height: 400))
 
     var root: Entry?
+    let git = GitTracker()
+    var gitChanged: () -> Void = {}
     var prepareCopy: (Entry) -> Bool = { _ in true }
     var prepareChange: (Entry) -> Bool = { _ in true }
     var didChange: (Entry, URL?) -> Void = { _, _ in }
@@ -207,12 +224,21 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
         scroll.documentView = tree
 
         refresh.run = { [weak self] in self?.reloadExpanded() }
+        git.changed = { [weak self] in
+            guard let self else { return }
+            let rows = IndexSet(integersIn: 0..<tree.numberOfRows)
+            tree.reloadData(forRowIndexes: rows, columnIndexes: IndexSet(integer: 0))
+            tree.noteHeightOfRows(withIndexesChanged: rows)
+            gitChanged()
+        }
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
     private func reloadExpanded() {
         guard let root else { return }
+        git.refresh()
+        git.discover(from: root.url)
         load(root)
         for row in 0..<tree.numberOfRows {
             if let entry = tree.item(atRow: row) as? Entry, tree.isItemExpanded(entry) {
@@ -264,7 +290,9 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
 
     func show(_ url: URL) {
         root?.clearWatchesRecursively()
-        let entry = Entry(url, true)
+        git.reset()
+        let entry = Entry(url.resolvingSymlinksInPath(), true)
+        git.discover(from: entry.url)
         pendingImports = 0
         rootUnreadable = false
         deepest = 0
@@ -286,16 +314,20 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
         let dirURL = entry.url
         reader.async { [weak self, weak entry] in
             let files = try? FileManager.default.contentsOfDirectory(at: dirURL, includingPropertiesForKeys: Self.resourceKeys)
+            let hasGit = files?.contains { $0.lastPathComponent == ".git" } == true
             let items = (files ?? []).compactMap { file -> (URL, Bool)? in
                 if ProjectFiles.ignoredNames.contains(file.lastPathComponent) { return nil }
                 let attrs = try? file.resourceValues(forKeys: Self.resourceKeySet)
-                return (file, attrs?.isDirectory == true && attrs?.isSymbolicLink != true)
+                let folder = attrs?.isDirectory == true && attrs?.isSymbolicLink != true
+                // Preserve the root's path spelling (FileManager may expand /var to /private/var).
+                return (dirURL.appendingPathComponent(file.lastPathComponent, isDirectory: folder), folder)
             }.sorted {
                 if $0.1 != $1.1 { return $0.1 }
                 return $0.0.lastPathComponent.localizedStandardCompare($1.0.lastPathComponent) == .orderedAscending
             }
             DispatchQueue.main.async { [weak self, weak entry] in
                 guard let self, let entry, ticket == entry.generation else { return }
+                if hasGit { git.discover(from: entry.url) }
                 if entry === root {
                     rootUnreadable = files == nil
                     updateTitle()
@@ -356,7 +388,8 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
     func outlineView(_ outlineView: NSOutlineView, heightOfRowByItem item: Any) -> CGFloat {
         guard let entry = item as? Entry else { return 28 }
         let columnWidth = outlineView.tableColumns.first?.width ?? 218
-        let width = max(24, columnWidth - 46 - CGFloat(entry.depth) * outlineView.indentationPerLevel)
+        let reserve = git.change(for: entry.url)?.isIgnored == false ? FileCell.badgeWidth : 0
+        let width = max(24, columnWidth - 46 - reserve - CGFloat(entry.depth) * outlineView.indentationPerLevel)
         if entry.cachedWidth != width {
             entry.cachedWidth = width
             measure.stringValue = entry.url.lastPathComponent
@@ -407,6 +440,8 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
             configureWrappedLabel(name)
             cell.addSubview(icon)
             cell.addSubview(name)
+            cell.badge.alignment = .center
+            cell.addSubview(cell.badge)
             icon.place(1, 6, 16, 16)
             name.place(23, 4, cell.bounds.width - 26, 20)
             cell.imageView = icon
@@ -414,7 +449,7 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
         }
         cell.setIcon(for: entry, expanded: outlineView.isItemExpanded(entry))
         cell.textField?.stringValue = entry.url.lastPathComponent
-        cell.toolTip = entry.url.path
+        cell.decorate(entry, change: git.change(for: entry.url))
         return cell
     }
 
