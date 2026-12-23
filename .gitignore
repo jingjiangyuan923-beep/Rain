@@ -1,0 +1,15 @@
+.build/
+.swiftpm/
+.DS_Store
+dist/
+MarkdownEditor/node_modules/
+OfficeEditor/node_modules/
+
+# Local configuration and signing credentials
+.env
+.env.*
+!.env.example
+*.p12
+*.p8
+*.key
+*.pem
