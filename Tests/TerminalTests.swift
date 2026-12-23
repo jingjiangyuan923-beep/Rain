@@ -10,13 +10,20 @@ func terminalSplitTests(in window: RainWindow) throws {
     pump(0.8)
     let right = console.shells[1]
     precondition(console.shells.count == 2 && window.firstResponder === right)
-    precondition(!left.isHidden && !right.isHidden && !console.divider.isHidden)
+    precondition(!left.isHidden && !right.isHidden && !console.divider.isHidden && !console.rightStrip.isHidden)
     precondition(left.frame.maxX < right.frame.minX && abs(left.frame.width - right.frame.width) <= 1)
-    precondition(console.strip.tab(at: 0)?.choose.image != nil && console.strip.tab(at: 1)?.choose.image != nil)
+    let leftTab = console.strip.tab(at: 0)!
+    let rightTab = console.rightStrip.tab(at: 0)!
+    precondition(console.strip.tab(at: 1) == nil && console.rightStrip.tab(at: 1) == nil)
+    precondition(leftTab.choose.image != nil && rightTab.choose.image != nil)
+    precondition(console.strip.frame.maxX < console.rightStrip.frame.minX)
+    precondition(console.rightStrip.frame.minX <= right.frame.minX && console.rightStrip.frame.maxX < console.create.frame.minX)
 
     console.divider.drag(console.bounds.width * 0.35)
     pump(0.2)
     precondition(left.frame.width < right.frame.width)
+    precondition(console.strip.frame.maxX < console.rightStrip.frame.minX)
+    precondition(abs(console.rightStrip.frame.minX - (console.divider.frame.midX + 1)) <= 1)
     let leftFrame = left.frame
     precondition(window.makeFirstResponder(left) && console.current === left)
     left.send(txt: "echo LEFT $(stty size)\r")
@@ -40,31 +47,44 @@ func terminalSplitTests(in window: RainWindow) throws {
         console.cacheDisplay(in: console.bounds, to: rep)
         try rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: ".build/split.png"))
     }
+    // Verify inline rename works on the right-side tab strip too.
+    console.beginRename(right)
+    let rightEditor = console.tab(for: right)!.terminalName!.currentEditor() as! NSTextView
+    rightEditor.insertText("右侧终端", replacementRange: rightEditor.selectedRange())
+    rightEditor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+    precondition(right.name == "右侧终端" && console.rightStrip.tab(at: 0)?.terminalName?.stringValue == "右侧终端")
+
     window.newShell()
     let third = console.current!
     precondition(third.frame == leftFrame && left.isHidden && !right.isHidden)
+    precondition(console.strip.tab(at: 0) != nil && console.strip.tab(at: 1) != nil && console.rightStrip.tab(at: 1) == nil)
     console.strip.tab(at: 0)!.choose.performClick(nil)
     precondition(console.current === left && !left.isHidden && third.isHidden && !right.isHidden)
+    console.rightStrip.tab(at: 0)!.choose.performClick(nil)
+    precondition(console.current === right && window.firstResponder === right)
+    console.strip.tab(at: 0)!.choose.performClick(nil)
     window.toggleSplit()
-    precondition(left.frame.width == width && right.isHidden && console.divider.isHidden)
+    precondition(left.frame.width == width && right.isHidden && console.divider.isHidden && console.rightStrip.isHidden)
     window.toggle()
     window.closeTab()
     precondition(console.shells.count == 3 && console.isHidden)
     window.toggleSplit()
     pump(0.3)
-    precondition(!console.isHidden && left.frame == leftFrame && !right.isHidden)
-    precondition(window.makeFirstResponder(right) && console.current === right)
+    precondition(!console.isHidden && left.frame == leftFrame && !third.isHidden && right.isHidden)
+    precondition(console.rightStrip.tab(at: 0) != nil && console.rightStrip.tab(at: 1) != nil)
+    precondition(window.makeFirstResponder(third) && console.current === third)
+    for _ in 0..<50 where Child(third.process.shellPid)?.descendants.isEmpty == false { pump(0.1) }
+    // Closing one tab on the right side switches to the remaining right-side tab while staying split.
     window.closeTab()
     pump(0.3)
-    precondition(console.shells == [left, third] && console.current === left && process.alive)
-    precondition(window.firstResponder === left && left.frame.width == width && console.divider.isHidden)
-    window.toggleSplit()
-    precondition(console.shells.count == 2 && !left.isHidden && !third.isHidden)
-    third.send(txt: "exit\r")
+    precondition(console.shells == [left, right] && console.current === right && process.alive)
+    precondition(!left.isHidden && !right.isHidden && !console.divider.isHidden && !console.rightStrip.isHidden)
+    // Closing the last tab on the right side exits split mode.
+    right.send(txt: "exit\r")
     for _ in 0..<30 where console.shells.count > 1 { pump(0.1) }
-    precondition(console.shells == [left] && console.divider.isHidden && left.frame.width == width)
+    precondition(console.shells == [left] && console.divider.isHidden && console.rightStrip.isHidden && left.frame.width == width)
     precondition(console.current === left && process.alive)
-    print("Side-by-side terminals, focus, PTY sizes, tab switching, close and exit OK")
+    print("Side-by-side terminals, split tab strips, focus, PTY sizes, tab switching, close and exit OK")
 }
 
 func terminalRenameTests(in console: Console) {

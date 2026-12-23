@@ -16,6 +16,7 @@ func explorerTests(in space:Workspace,directory:URL) throws {
     sidebar.show(project)
     pump()
     precondition(sidebar.subviews.compactMap { $0 as? Action } == [sidebar.create, sidebar.refresh])
+    precondition(sidebar.title.stringValue == project.lastPathComponent)
     func index(_ url: URL) -> Int {
         (0..<tree.numberOfRows).first { (tree.item(atRow:$0) as? Entry)?.url.lastPathComponent == url.lastPathComponent }!
     }

@@ -7,7 +7,7 @@ private final class SidebarDivider: NSView {
     override func resetCursorRects() { addCursorRect(bounds, cursor: .resizeLeftRight) }
     override func mouseDragged(with event: NSEvent) { resize?(event.locationInWindow.x) }
     override func draw(_ dirtyRect: NSRect) {
-        NSColor(rgb: 0x394451).setFill()
+        NSColor(rgb: 0x3B424F).setFill()
         NSRect(x: 3, y: 0, width: 1, height: bounds.height).fill()
     }
 }

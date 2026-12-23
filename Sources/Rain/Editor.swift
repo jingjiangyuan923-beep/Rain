@@ -52,7 +52,7 @@ final class Document: Pane, NSTextViewDelegate {
     private static let tokens = try! NSRegularExpression(
         pattern: ##"(?m)(//[^\n]*|^\s*#[^\n]*)|("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|\b(import|from|as|class|struct|actor|protocol|extension|public|final|private|self|let|var|const|func|function|def|async|await|return|if|else|for|while|in|try|catch|throw|guard|case|switch|type|interface|export|default|enum|override|new|true|false|null|nil)\b|\b(\d+(?:\.\d+)?)\b|\b([A-Z]\w*)\b|(\b\w+)(?=\()"##
     )
-    private static let tokenColors = [0x808b97, 0xe5a47d, 0x79b8ff, 0xf2c879, 0xa5d6ff, 0xd2e3fc].map(NSColor.init)
+    private static let tokenColors = [0x8e99a8, 0xe5a47d, 0x79b8ff, 0xf2c879, 0xa5d6ff, 0xd2e3fc].map(NSColor.init)
 
     let scroll = NSScrollView()
     let text = NSTextView(usingTextLayoutManager: false)
@@ -219,7 +219,7 @@ final class Document: Pane, NSTextViewDelegate {
         paragraph.tabStops = []
         paragraph.defaultTabInterval = 38
         text.defaultParagraphStyle = paragraph
-        text.selectedTextAttributes = [.backgroundColor: NSColor(0x304c61)]
+        text.selectedTextAttributes = [.backgroundColor: NSColor(0x395770)]
 
         scroll.documentView = text
         text.delegate = self

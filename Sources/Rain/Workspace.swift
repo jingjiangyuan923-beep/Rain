@@ -49,6 +49,12 @@ final class Welcome: Pane {
     }
 }
 
+final class FolderButton: Action {
+    override func draw(_ dirtyRect: NSRect) {
+        cell?.draw(withFrame: bounds.insetBy(dx: 10, dy: 0), in: self)
+    }
+}
+
 final class Workspace: Pane {
     enum ProjectDestination { case currentWindow, newWindow }
 
@@ -87,7 +93,7 @@ final class Workspace: Pane {
     let horizontal = Divider()
     let sideButton = Action("sidebar.left", "切换侧边栏  ⌘B", 15)
     let panelButton = Action("rectangle.bottomthird.inset.filled", "切换终端  ⌘J", 15)
-    let folderButton = Action("folder", "打开文件夹  ⌘O", 13, .fg)
+    let folderButton = FolderButton("folder", "打开文件夹  ⌘O", 13, .fg)
     let editor = Pane(.bg)
     let welcome = Welcome()
     let tabs = Strip()
@@ -122,9 +128,10 @@ final class Workspace: Pane {
         detail.alignment = .right
 
         folderButton.imagePosition = .imageLeading
+        folderButton.imageHugsTitle = true
         folderButton.imageScaling = .scaleNone
         folderButton.lineBreakMode = .byTruncatingMiddle
-        folderButton.resting = NSColor(0x23262b)
+        folderButton.resting = NSColor(0x323844)
         editor.add(tabBG, tabs, path, welcome)
 
         sidebar.prepareCopy = { [weak self] entry in

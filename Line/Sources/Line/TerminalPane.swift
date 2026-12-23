@@ -20,7 +20,7 @@ final class TerminalPane: LocalProcessTerminalView {
         nativeForegroundColor = appearance.color
         caretColor = .mintAccent
         caretTextColor = .canvas
-        selectedTextBackgroundColor = NSColor(rgb: 0x314A61)
+        selectedTextBackgroundColor = NSColor(rgb: 0x3E4A5B)
         selectedTextForegroundColor = .white
         optionAsMetaKey = false
         setAccessibilityLabel("终端 \(id)")

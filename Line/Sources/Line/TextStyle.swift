@@ -13,7 +13,7 @@ extension NSColor {
         return byte(c.redComponent) << 16 | byte(c.greenComponent) << 8 | byte(c.blueComponent)
     }
 
-    static let canvas = NSColor(rgb: 0x11151C)
+    static let canvas = NSColor(rgb: 0x22262E)
     static let mintAccent = NSColor(rgb: 0x71DEC6)
 }
 

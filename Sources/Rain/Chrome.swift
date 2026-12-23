@@ -10,16 +10,16 @@ extension NSColor {
         )
     }
 
-    static let bg = NSColor(0x1b1d21)
-    static let bar = NSColor(0x17191c)
-    static let side = NSColor(0x191b1e)
-    static let console = NSColor(0x15171a)
-    static let border = NSColor(0x303236)
-    static let fg = NSColor(0xd9dce1)
-    static let muted = NSColor(0x9b9fa9)
-    static let dim = NSColor(0x747a85)
+    static let bg = NSColor(0x292e37)
+    static let bar = NSColor(0x242931)
+    static let side = NSColor(0x262b34)
+    static let console = NSColor(0x22262e)
+    static let border = NSColor(0x3b424f)
+    static let fg = NSColor(0xe2e6ed)
+    static let muted = NSColor(0xa7afbd)
+    static let dim = NSColor(0x7e8796)
     static let accent = NSColor(0x6cb6ff)
-    static let selected = NSColor(0x2d3a4b)
+    static let selected = NSColor(0x36465c)
 }
 
 enum FontSize {
@@ -111,7 +111,7 @@ class Action: NSButton {
         tracking = area
     }
 
-    override func mouseEntered(with event: NSEvent) { layer?.backgroundColor = NSColor(0x34383e).cgColor }
+    override func mouseEntered(with event: NSEvent) { layer?.backgroundColor = NSColor(0x3d4452).cgColor }
     override func mouseExited(with event: NSEvent) { layer?.backgroundColor = resting.cgColor }
 }
 
@@ -146,11 +146,12 @@ final class Tab: Pane {
     let close: Action
     let terminalName: NSTextField?
 
-    init(_ title: String, icon: (String, NSColor), active: Bool, terminal: Bool = false) {
+    init(_ title: String, icon: (String, NSColor), active: Bool, terminal: Bool = false, selected: Bool? = nil) {
+        let highlighted = selected ?? active
         choose = Action(icon.0, title, 13, icon.1)
         close = Action("xmark", "关闭", 10)
         terminalName = terminal ? TerminalName(labelWithString: title) : nil
-        super.init(active ? (terminal ? .console : .bg) : .bar)
+        super.init(highlighted ? (terminal ? .console : .bg) : .bar)
 
         let font = NSFont.systemFont(ofSize: FontSize.tab)
         let color = active ? NSColor.fg : NSColor.muted

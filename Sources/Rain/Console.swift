@@ -77,10 +77,18 @@ final class Console: Pane, NSTextFieldDelegate {
         let id: ObjectIdentifier
         let name: String
         let active: Bool
-        let icon: String
+        let selected: Bool
+    }
+
+    private struct Split {
+        var leftShells: [Shell]
+        var rightShells: [Shell]
+        var left: Shell
+        var right: Shell
     }
 
     let strip = Strip()
+    let rightStrip = Strip()
     let header = Pane(.bar)
     let empty = Action("plus", "新建终端")
     let create = Action("plus", "新建终端  ⌘T", 14)
@@ -94,7 +102,7 @@ final class Console: Pane, NSTextFieldDelegate {
 
     private(set) var shells = [Shell]()
     private(set) var current: Shell?
-    private var panes: (left: Shell, right: Shell)?
+    private var splitState: Split?
     private var splitRatio: CGFloat = 0.5
     var update: () -> Void = {}
     var folder: URL?
@@ -102,12 +110,14 @@ final class Console: Pane, NSTextFieldDelegate {
     private var sequence = 0
     private var titleTimer: Timer?
     private var stopping = [Child]()
-    private var lastTabKeys = [TabKey]()
+    private var lastLeftKeys = [TabKey]()
+    private var lastRightKeys = [TabKey]()
     private var editing: (shell: Shell, field: NSTextField, original: String)?
 
     init() {
         super.init(.console)
-        add(header, strip, create, split, zoom, hide, line, empty, dividerLine, divider, focusLine)
+        add(header, strip, rightStrip, create, split, zoom, hide, line, empty, dividerLine, divider, focusLine)
+        rightStrip.isHidden = true
         divider.isHidden = true
         dividerLine.isHidden = true
         focusLine.isHidden = true
@@ -154,15 +164,15 @@ final class Console: Pane, NSTextFieldDelegate {
     }
 
     private func splitPosition(_ x: CGFloat) -> CGFloat {
-        let minimum = min(220, bounds.width / 2)
-        return min(max(minimum, x), bounds.width - minimum).rounded()
+        let leftMin = min(220, bounds.width / 2)
+        let rightMin = min(250, bounds.width / 2)
+        return min(max(leftMin, x), bounds.width - rightMin).rounded()
     }
 
     override func layout() {
         super.layout()
         let w = bounds.width
         header.place(0, 0, w, Tab.height)
-        strip.place(0, 0, w - 130, Tab.height)
         create.place(w - 122, 7, 24, 24)
         split.place(w - 92, 7, 24, 24)
         zoom.place(w - 62, 7, 24, 24)
@@ -172,36 +182,43 @@ final class Console: Pane, NSTextFieldDelegate {
         guard !isHidden else { return }
         let y = Tab.height + 11
         let height = bounds.height - Tab.height - 17
-        guard let panes else {
+        guard let state = splitState else {
+            strip.place(0, 0, w - 130, Tab.height)
             current?.place(14, y, w - 20, height)
             return
         }
         let x = splitPosition(w * splitRatio)
-        panes.left.place(14, y, x - 20, height)
-        panes.right.place(x + 14, y, w - x - 20, height)
+        strip.place(0, 0, x, Tab.height)
+        rightStrip.place(x + 1, 0, max(0, w - x - 131), Tab.height)
+        state.left.place(14, y, x - 20, height)
+        state.right.place(x + 14, y, w - x - 20, height)
         let top = Tab.height + 1
-        dividerLine.place(x, top, 1, bounds.height - top)
+        dividerLine.place(x, 0, 1, bounds.height)
         divider.place(x - 3, top, 7, bounds.height - top)
-        let leftActive = current === panes.left
+        let leftActive = current === state.left
         focusLine.place(leftActive ? 0 : x + 1, Tab.height, leftActive ? x : w - x - 1, 1)
     }
 
     func toggleSplit() {
-        if panes != nil {
-            panes = nil
+        if splitState != nil {
+            splitState = nil
         } else {
             if shells.isEmpty { start() }
             if shells.count == 1 { start() }
             guard let current, let index = shells.firstIndex(of: current) else { return }
-            let left = min(index, shells.count - 2)
-            panes = (shells[left], shells[left + 1])
+            let splitAt = min(index + 1, shells.count - 1)
+            let leftShells = Array(shells[..<splitAt])
+            let rightShells = Array(shells[splitAt...])
+            let left = leftShells.contains(current) ? current : leftShells.last!
+            let right = rightShells.contains(current) ? current : rightShells.first!
+            splitState = Split(leftShells: leftShells, rightShells: rightShells, left: left, right: right)
         }
         select(current)
     }
 
     // Clicking either visible shell changes focus without moving the panes.
     func focused(_ shell: Shell) {
-        guard let panes, current !== shell, shell === panes.left || shell === panes.right else { return }
+        guard let state = splitState, current !== shell, shell === state.left || shell === state.right else { return }
         current = shell
         refreshTabs()
         needsLayout = true
@@ -232,12 +249,24 @@ final class Console: Pane, NSTextFieldDelegate {
         shell.nativeBackgroundColor = .console
         shell.nativeForegroundColor = .fg
         shell.caretColor = .fg
-        shell.selectedTextBackgroundColor = NSColor(0x3a404a)
+        shell.selectedTextBackgroundColor = NSColor(0x3e4a5b)
         shell.ended = { [weak self, weak shell] in
             guard let shell else { return }
             self?.remove(shell)
         }
-        shells.append(shell)
+        if var state = splitState {
+            if current === state.left {
+                state.leftShells.append(shell)
+                state.left = shell
+            } else {
+                state.rightShells.append(shell)
+                state.right = shell
+            }
+            splitState = state
+            shells = state.leftShells + state.rightShells
+        } else {
+            shells.append(shell)
+        }
         monitorPrograms()
         add(shell)
         select(shell)
@@ -259,16 +288,20 @@ final class Console: Pane, NSTextFieldDelegate {
 
     func select(_ shell: Shell?, focus: Bool = true) {
         if editing != nil { window?.makeFirstResponder(nil) }
-        if let shell, let pair = panes, shell !== pair.left, shell !== pair.right {
-            // Switching to a third tab replaces only the focused side.
-            if current === pair.left { panes?.left = shell }
-            else { panes?.right = shell }
+        if let shell, var state = splitState {
+            if state.leftShells.contains(shell) {
+                state.left = shell
+            } else if state.rightShells.contains(shell) {
+                state.right = shell
+            }
+            splitState = state
         }
         current = shell
         for item in shells {
-            item.isHidden = item !== shell && item !== panes?.left && item !== panes?.right
+            item.isHidden = item !== shell && item !== splitState?.left && item !== splitState?.right
         }
-        let single = panes == nil
+        let single = splitState == nil
+        rightStrip.isHidden = single
         divider.isHidden = single
         dividerLine.isHidden = single
         focusLine.isHidden = single
@@ -284,24 +317,15 @@ final class Console: Pane, NSTextFieldDelegate {
         update()
     }
 
-    private func refreshTabs() {
-        // Rebuilding the strip would discard the field editor during a process change.
-        guard editing == nil else { return }
-        if shells.isEmpty {
-            titleTimer?.invalidate()
-            titleTimer = nil
-        }
-        let active = current
-        let keys = shells.map { shell in
-            let icon = shell === panes?.left ? "rectangle.lefthalf.filled"
-                : shell === panes?.right ? "rectangle.righthalf.filled" : "terminal"
-            return TabKey(id: ObjectIdentifier(shell), name: shell.name, active: shell === active, icon: icon)
-        }
-        guard keys != lastTabKeys else { return }
-        lastTabKeys = keys
-
-        let tabs = zip(shells, keys).map { shell, key -> Tab in
-            let tab = Tab(key.name, icon: (key.icon, key.active ? .fg : .muted), active: key.active, terminal: true)
+    private func makeTabs(for items: [Shell], keys: [TabKey]) -> [Tab] {
+        zip(items, keys).map { shell, key -> Tab in
+            let tab = Tab(
+                key.name,
+                icon: ("terminal", key.active ? .fg : .muted),
+                active: key.active,
+                terminal: true,
+                selected: key.selected
+            )
             let menu = NSMenu()
             let rename = menu.addItem(withTitle: "重命名终端…", action: #selector(renameFromMenu(_:)), keyEquivalent: "")
             rename.target = self
@@ -316,7 +340,43 @@ final class Console: Pane, NSTextFieldDelegate {
             tab.close.run = { [weak self, weak shell] in if let shell { self?.close(shell) } }
             return tab
         }
-        strip.show(tabs, active: shells.firstIndex { $0 === active } ?? 0)
+    }
+
+    private func updateStrip(_ target: Strip, items: [Shell], selected: Shell?, cache: inout [TabKey]) {
+        let active = current
+        let keys = items.map { shell in
+            TabKey(id: ObjectIdentifier(shell), name: shell.name, active: shell === active, selected: shell === selected)
+        }
+        guard keys != cache else { return }
+        cache = keys
+        let tabs = makeTabs(for: items, keys: keys)
+        target.show(tabs, active: items.firstIndex { $0 === selected } ?? 0)
+    }
+
+    private func refreshTabs() {
+        // Rebuilding the strip would discard the field editor during a process change.
+        guard editing == nil else { return }
+        if shells.isEmpty {
+            titleTimer?.invalidate()
+            titleTimer = nil
+        }
+        if let state = splitState {
+            updateStrip(strip, items: state.leftShells, selected: state.left, cache: &lastLeftKeys)
+            updateStrip(rightStrip, items: state.rightShells, selected: state.right, cache: &lastRightKeys)
+        } else {
+            updateStrip(strip, items: shells, selected: current, cache: &lastLeftKeys)
+            updateStrip(rightStrip, items: [], selected: nil, cache: &lastRightKeys)
+        }
+    }
+
+    func tab(for shell: Shell) -> Tab? {
+        if let state = splitState {
+            if let index = state.leftShells.firstIndex(of: shell) { return strip.tab(at: index) }
+            if let index = state.rightShells.firstIndex(of: shell) { return rightStrip.tab(at: index) }
+            return nil
+        }
+        guard let index = shells.firstIndex(of: shell) else { return nil }
+        return strip.tab(at: index)
     }
 
     @objc private func renameFromMenu(_ sender: NSMenuItem) {
@@ -324,12 +384,12 @@ final class Console: Pane, NSTextFieldDelegate {
     }
 
     func beginRename(_ shell: Shell) {
-        guard let window, let index = shells.firstIndex(of: shell) else { return }
+        guard let window, shells.contains(shell) else { return }
         if let editing {
             if editing.shell === shell { editing.field.selectText(nil); return }
             window.makeFirstResponder(nil)
         }
-        guard let tab = strip.tab(at: index), let field = tab.terminalName else { return }
+        guard let tab = tab(for: shell), let field = tab.terminalName else { return }
         tab.scrollToVisible(tab.bounds)
         editing = (shell, field, field.stringValue)
         field.delegate = self
@@ -378,9 +438,32 @@ final class Console: Pane, NSTextFieldDelegate {
         shell.removeFromSuperview()
         shells.remove(at: index)
         var next = current
-        if let pair = panes, shell === pair.left || shell === pair.right {
-            next = shell === pair.left ? pair.right : pair.left
-            panes = nil
+        if var state = splitState {
+            if let i = state.leftShells.firstIndex(of: shell) {
+                state.leftShells.remove(at: i)
+                if state.leftShells.isEmpty {
+                    splitState = nil
+                    next = state.right
+                } else {
+                    if state.left === shell {
+                        state.left = state.leftShells[min(i, state.leftShells.count - 1)]
+                    }
+                    splitState = state
+                    if current === shell { next = state.left }
+                }
+            } else if let i = state.rightShells.firstIndex(of: shell) {
+                state.rightShells.remove(at: i)
+                if state.rightShells.isEmpty {
+                    splitState = nil
+                    next = state.left
+                } else {
+                    if state.right === shell {
+                        state.right = state.rightShells[min(i, state.rightShells.count - 1)]
+                    }
+                    splitState = state
+                    if current === shell { next = state.right }
+                }
+            }
         } else if current === shell {
             next = shells.isEmpty ? nil : shells[min(index, shells.count - 1)]
         }
@@ -400,7 +483,7 @@ final class Console: Pane, NSTextFieldDelegate {
         stop(shells, quitting: quitting)
         shells.forEach { $0.removeFromSuperview() }
         shells = []
-        panes = nil
+        splitState = nil
         splitRatio = 0.5
         sequence = 0
         select(nil)

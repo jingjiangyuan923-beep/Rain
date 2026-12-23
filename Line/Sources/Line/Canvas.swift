@@ -39,7 +39,7 @@ private final class SplitHandle: NSView {
         let thickness: CGFloat = hovered ? 3 : 1
         let inset = (PaneLayout.gap - thickness) / 2
         let bar = axis == .columns ? bounds.insetBy(dx: inset, dy: 0) : bounds.insetBy(dx: 0, dy: inset)
-        (hovered ? NSColor.mintAccent : NSColor(rgb: 0x343A43)).setFill()
+        (hovered ? NSColor.mintAccent : NSColor(rgb: 0x3B424F)).setFill()
         bar.fill()
     }
 }

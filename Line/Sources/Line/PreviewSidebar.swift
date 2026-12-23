@@ -78,7 +78,7 @@ final class PreviewSidebar: NSView, WKNavigationDelegate {
         web = WKWebView(frame: .zero, configuration: config)
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.backgroundColor = NSColor(rgb: 0x191F28).cgColor
+        layer?.backgroundColor = NSColor(rgb: 0x262B34).cgColor
         web.underPageBackgroundColor = .canvas
         web.navigationDelegate = self
         name.font = .systemFont(ofSize: 14, weight: .semibold)
@@ -212,16 +212,16 @@ final class PreviewSidebar: NSView, WKNavigationDelegate {
         <!doctype html><html><head><meta charset="utf-8">
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src line-file:; base-uri 'none'; form-action 'none'">
         <style>
-        :root{color-scheme:dark;background:#11151c;color:#e1e6ee;font:15px/1.72 -apple-system,sans-serif}
+        :root{color-scheme:dark;background:#22262e;color:#e1e6ee;font:15px/1.72 -apple-system,sans-serif}
         body{max-width:760px;margin:auto;padding:20px 24px 60px;overflow-wrap:anywhere}
         h1,h2,h3,h4{line-height:1.35;margin:1.35em 0 .65em}h1{font-size:1.7em}h2{font-size:1.35em}
-        h1,h2{border-bottom:1px solid #323e4e;padding-bottom:.35em}body>:first-child{margin-top:0}
-        a{color:#71dec6}pre,code{font:13px/1.65 ui-monospace,monospace;background:#202833;border-radius:5px}
+        h1,h2{border-bottom:1px solid #3b424f;padding-bottom:.35em}body>:first-child{margin-top:0}
+        a{color:#71dec6}pre,code{font:13px/1.65 ui-monospace,monospace;background:#2d333e;border-radius:5px}
         code{padding:2px 4px}pre{overflow:auto;padding:14px}pre code{padding:0}
-        pre.source{background:none;padding:0;white-space:pre-wrap}blockquote{margin:1em 0;padding-left:14px;border-left:3px solid #71dec6;color:#b5c3d1}
-        table{border-collapse:collapse;display:block;overflow:auto}th,td{border:1px solid #344052;padding:5px 10px}
-        th{background:#202833}img{max-width:100%}ul,ol{padding-left:1.5em}hr{border:0;border-top:1px solid #344052}
-        a img{cursor:zoom-in;border-radius:5px}.remote{display:inline-block;background:#202833;padding:3px 10px;border-radius:6px}
+        pre.source{background:none;padding:0;white-space:pre-wrap}blockquote{margin:1em 0;padding-left:14px;border-left:3px solid #71dec6;color:#b9c3d1}
+        table{border-collapse:collapse;display:block;overflow:auto}th,td{border:1px solid #414957;padding:5px 10px}
+        th{background:#2d333e}img{max-width:100%}ul,ol{padding-left:1.5em}hr{border:0;border-top:1px solid #414957}
+        a img{cursor:zoom-in;border-radius:5px}.remote{display:inline-block;background:#2d333e;padding:3px 10px;border-radius:6px}
         body:has(.photo){padding:0;max-width:none}.photo{display:grid;place-items:center;min-height:100vh}
         .photo img{display:block;max-width:calc(100vw - 28px);max-height:calc(100vh - 28px);cursor:pointer}
         </style></head><body>\(body)</body></html>

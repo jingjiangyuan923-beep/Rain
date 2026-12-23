@@ -226,8 +226,11 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
         let value: String
         if pendingImports > 0 { value = compact ? "复制中" : "正在复制…" }
         else if rootUnreadable { value = compact ? "不可读" : "无法读取目录" }
-        else { value = compact ? "文件" : "资源管理器" }
+        else if let root { value = root.url.lastPathComponent }
+        else { value = "资源管理器" }
         if title.stringValue != value { title.stringValue = value }
+        title.textColor = (root != nil && pendingImports == 0 && !rootUnreadable) ? .fg : .muted
+        title.toolTip = root?.url.path
     }
 
     override func layout() {
