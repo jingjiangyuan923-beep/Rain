@@ -77,18 +77,25 @@ final class Console: Pane, NSTextFieldDelegate {
         let id: ObjectIdentifier
         let name: String
         let active: Bool
+        let icon: String
     }
 
     let strip = Strip()
     let header = Pane(.bar)
     let empty = Action("plus", "新建终端")
     let create = Action("plus", "新建终端  ⌘T", 14)
+    let split = Action("rectangle.split.2x1", "左右分屏  ⌘D", 14)
+    let divider = Divider()
+    private let dividerLine = Pane(.border)
+    private let focusLine = Pane(.accent)
     let zoom = Action("chevron.up", "最大化 / 还原终端  ⇧⌘J")
     let hide = Action("xmark", "隐藏终端  ⌘J", 11)
     let line = Pane(.border)
 
     private(set) var shells = [Shell]()
     private(set) var current: Shell?
+    private var panes: (left: Shell, right: Shell)?
+    private var splitRatio: CGFloat = 0.5
     var update: () -> Void = {}
     var folder: URL?
 
@@ -100,7 +107,16 @@ final class Console: Pane, NSTextFieldDelegate {
 
     init() {
         super.init(.console)
-        add(header, strip, create, zoom, hide, line, empty)
+        add(header, strip, create, split, zoom, hide, line, empty, dividerLine, divider, focusLine)
+        divider.isHidden = true
+        dividerLine.isHidden = true
+        focusLine.isHidden = true
+        divider.drag = { [weak self] x in
+            guard let self, bounds.width > 0 else { return }
+            splitRatio = splitPosition(x) / bounds.width
+            needsLayout = true
+        }
+        split.run = { [weak self] in self?.toggleSplit() }
         empty.title = "  新建终端"
         empty.font = .systemFont(ofSize: FontSize.ui)
         empty.imagePosition = .imageLeading
@@ -137,19 +153,59 @@ final class Console: Pane, NSTextFieldDelegate {
         titleTimer = timer
     }
 
+    private func splitPosition(_ x: CGFloat) -> CGFloat {
+        let minimum = min(220, bounds.width / 2)
+        return min(max(minimum, x), bounds.width - minimum).rounded()
+    }
+
     override func layout() {
         super.layout()
         let w = bounds.width
         header.place(0, 0, w, Tab.height)
-        strip.place(0, 0, w - 100, Tab.height)
-        create.place(w - 92, 7, 24, 24)
+        strip.place(0, 0, w - 130, Tab.height)
+        create.place(w - 122, 7, 24, 24)
+        split.place(w - 92, 7, 24, 24)
         zoom.place(w - 62, 7, 24, 24)
         hide.place(w - 32, 7, 24, 24)
         line.place(0, Tab.height, w, 1)
         empty.place((w - 140) / 2, bounds.height / 2, 140, 32)
-        if !isHidden {
-            current?.place(14, Tab.height + 11, w - 20, bounds.height - Tab.height - 17)
+        guard !isHidden else { return }
+        let y = Tab.height + 11
+        let height = bounds.height - Tab.height - 17
+        guard let panes else {
+            current?.place(14, y, w - 20, height)
+            return
         }
+        let x = splitPosition(w * splitRatio)
+        panes.left.place(14, y, x - 20, height)
+        panes.right.place(x + 14, y, w - x - 20, height)
+        let top = Tab.height + 1
+        dividerLine.place(x, top, 1, bounds.height - top)
+        divider.place(x - 3, top, 7, bounds.height - top)
+        let leftActive = current === panes.left
+        focusLine.place(leftActive ? 0 : x + 1, Tab.height, leftActive ? x : w - x - 1, 1)
+    }
+
+    func toggleSplit() {
+        if panes != nil {
+            panes = nil
+        } else {
+            if shells.isEmpty { start() }
+            if shells.count == 1 { start() }
+            guard let current, let index = shells.firstIndex(of: current) else { return }
+            let left = min(index, shells.count - 2)
+            panes = (shells[left], shells[left + 1])
+        }
+        select(current)
+    }
+
+    // Clicking either visible shell changes focus without moving the panes.
+    func focused(_ shell: Shell) {
+        guard let panes, current !== shell, shell === panes.left || shell === panes.right else { return }
+        current = shell
+        refreshTabs()
+        needsLayout = true
+        update()
     }
 
     private static func mergedPath(_ existing: String?) -> String {
@@ -201,15 +257,30 @@ final class Console: Pane, NSTextFieldDelegate {
         )
     }
 
-    func select(_ shell: Shell?) {
+    func select(_ shell: Shell?, focus: Bool = true) {
         if editing != nil { window?.makeFirstResponder(nil) }
+        if let shell, let pair = panes, shell !== pair.left, shell !== pair.right {
+            // Switching to a third tab replaces only the focused side.
+            if current === pair.left { panes?.left = shell }
+            else { panes?.right = shell }
+        }
         current = shell
-        for item in shells { item.isHidden = item !== shell }
+        for item in shells {
+            item.isHidden = item !== shell && item !== panes?.left && item !== panes?.right
+        }
+        let single = panes == nil
+        divider.isHidden = single
+        dividerLine.isHidden = single
+        focusLine.isHidden = single
+        split.contentTintColor = single ? .muted : .accent
+        let hint = single ? "左右分屏  ⌘D" : "取消分屏  ⌘D"
+        split.toolTip = hint
+        split.setAccessibilityLabel(hint)
         empty.isHidden = shell != nil
         refreshTabs()
         needsLayout = true
         layoutSubtreeIfNeeded()
-        if let shell { window?.makeFirstResponder(shell) }
+        if focus, !isHidden, let shell { window?.makeFirstResponder(shell) }
         update()
     }
 
@@ -221,12 +292,16 @@ final class Console: Pane, NSTextFieldDelegate {
             titleTimer = nil
         }
         let active = current
-        let keys = shells.map { TabKey(id: ObjectIdentifier($0), name: $0.name, active: $0 === active) }
+        let keys = shells.map { shell in
+            let icon = shell === panes?.left ? "rectangle.lefthalf.filled"
+                : shell === panes?.right ? "rectangle.righthalf.filled" : "terminal"
+            return TabKey(id: ObjectIdentifier(shell), name: shell.name, active: shell === active, icon: icon)
+        }
         guard keys != lastTabKeys else { return }
         lastTabKeys = keys
 
-        let tabs = shells.map { shell -> Tab in
-            let tab = Tab(shell.name, icon: ("terminal", shell === active ? .fg : .muted), active: shell === active, terminal: true)
+        let tabs = zip(shells, keys).map { shell, key -> Tab in
+            let tab = Tab(key.name, icon: (key.icon, key.active ? .fg : .muted), active: key.active, terminal: true)
             let menu = NSMenu()
             let rename = menu.addItem(withTitle: "重命名终端…", action: #selector(renameFromMenu(_:)), keyEquivalent: "")
             rename.target = self
@@ -298,11 +373,18 @@ final class Console: Pane, NSTextFieldDelegate {
 
     func remove(_ shell: Shell) {
         guard let index = shells.firstIndex(of: shell) else { return }
+        let focused = window?.firstResponder === shell
         shell.ended = nil
         shell.removeFromSuperview()
         shells.remove(at: index)
-        let next = current === shell ? (shells.isEmpty ? nil : shells[min(index, shells.count - 1)]) : current
-        select(next)
+        var next = current
+        if let pair = panes, shell === pair.left || shell === pair.right {
+            next = shell === pair.left ? pair.right : pair.left
+            panes = nil
+        } else if current === shell {
+            next = shells.isEmpty ? nil : shells[min(index, shells.count - 1)]
+        }
+        select(next, focus: focused)
     }
 
     func close(_ shell: Shell) {
@@ -318,6 +400,8 @@ final class Console: Pane, NSTextFieldDelegate {
         stop(shells, quitting: quitting)
         shells.forEach { $0.removeFromSuperview() }
         shells = []
+        panes = nil
+        splitRatio = 0.5
         sequence = 0
         select(nil)
     }

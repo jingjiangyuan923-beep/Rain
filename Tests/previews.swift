@@ -32,7 +32,7 @@ func previewTests(in space:Workspace, directory:URL) throws {
     let menu = NSApp.mainMenu!.items.first { $0.submenu?.title == "终端" }!.submenu!
     let visible = menu.items.filter { !$0.isHidden }.map { $0.title }
     print("terminal menu",visible)
-    precondition(visible == ["新建终端","重命名终端…","聚焦终端"])
+    precondition(visible == ["新建终端","切换左右分屏","重命名终端…","聚焦终端"])
     let photo = directory.appendingPathComponent("测试.JPEG")
     let originalPhoto = try Data(contentsOf: URL(fileURLWithPath: "Resources/RainIcon.jpg"))
     try originalPhoto.write(to: photo)

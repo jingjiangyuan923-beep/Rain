@@ -42,6 +42,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
+    func applicationDidResignActive(_ notification: Notification) {
+        panel?.close()
+    }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if windows.contains(where: { $0.canvas.hasJobs }) && !TerminalWindow.confirm("退出 Line") {
             return .terminateCancel
@@ -59,7 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.windows.removeAll { $0 === closed }
             if self?.windows.isEmpty == true { self?.panel?.close() }
         }
-        window.onSettings = { [weak self] in self?.showFonts() }
+        window.onSettings = { [weak self] in self?.toggleFonts() }
         if let other = NSApp.mainWindow {
             _ = window.cascadeTopLeft(from: NSPoint(x: other.frame.minX + 24, y: other.frame.maxY - 24))
         } else {
@@ -69,6 +73,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.makeKeyAndOrderFront(nil)
         NSApp.activate()
         window.canvas.openInitialPane()
+    }
+
+    private func toggleFonts() {
+        if panel?.isVisible == true {
+            panel?.close()
+        } else {
+            showFonts()
+        }
     }
 
     @objc func showFonts() {

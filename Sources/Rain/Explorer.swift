@@ -141,7 +141,6 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
     private static let headerHeight: CGFloat = 39
 
     let title = label("资源管理器", FontSize.header, .muted, .medium)
-    let openDir = Action("folder.badge.plus", "打开文件夹  ⌘O", 14)
     let create = Action("plus", "在项目根目录新建文件或文件夹", 14)
     let refresh = Action("arrow.clockwise", "刷新目录")
     let tree = NSOutlineView(frame: NSRect(x: 0, y: 0, width: 218, height: 400))
@@ -163,7 +162,7 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
 
     init() {
         super.init(.side)
-        add(title, openDir, create, refresh, scroll)
+        add(title, create, refresh, scroll)
         create.isHidden = true
         create.run = { [weak self] in
             guard let self, let root else { return }
@@ -235,10 +234,10 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
         super.layout()
         let w = bounds.width
         updateTitle()
-        title.place(12, 10, w - (root == nil ? 76 : 103), 19)
-        create.place(w - 89, 7, 24, 24)
-        refresh.place(w - 61, 7, 24, 24)
-        openDir.place(w - 33, 7, 24, 24)
+        create.place(w - 61, 7, 24, 24)
+        refresh.place(w - 33, 7, 24, 24)
+        let firstButton = create.isHidden ? refresh : create
+        title.place(12, 10, firstButton.frame.minX - 14, 19)
         scroll.place(5, Self.headerHeight, w - 10, bounds.height - Self.headerHeight)
 
         let width = max(100, scroll.contentSize.width)

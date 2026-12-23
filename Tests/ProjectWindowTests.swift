@@ -5,7 +5,8 @@ private func checkTitleBarZoom(_ window: RainWindow) {
     let visible = window.screen!.visibleFrame
     window.setFrame(visible.insetBy(dx: 75, dy: 65), display: true)
     let original = window.frame
-    for button in [space.folderButton, space.projectButton, space.sideButton, space.panelButton,
+    precondition(space.top.subviews.compactMap { $0 as? Action }.count == 3)
+    for button in [space.folderButton, space.sideButton, space.panelButton,
                    window.standardWindowButton(.closeButton)!, window.standardWindowButton(.zoomButton)!] {
         let center = NSPoint(x: button.bounds.midX, y: button.bounds.midY)
         precondition(!window.isTitleBarBackground(button.convert(center, to: nil)))
@@ -30,6 +31,7 @@ private func checkTitleBarZoom(_ window: RainWindow) {
 func projectWindowTests(in directory: URL, projectB: URL, preferences: UserDefaults) throws {
     let app = App(preferences: preferences)
     app.menus()
+    precondition(!NSApp.mainMenu!.items.contains { $0.submenu?.title == "窗口" })
     let fm = FileManager.default
     let projectA = directory.appendingPathComponent("项目 A", isDirectory: true)
     try fm.createDirectory(at: projectA, withIntermediateDirectories: true)
@@ -94,8 +96,7 @@ func projectWindowTests(in directory: URL, projectB: URL, preferences: UserDefau
     reopened.chooseFolder()
     reopened.chooseProject()
     reopened.space.folderButton.run()
-    reopened.space.projectButton.run()
-    precondition(destinations == [.currentWindow, .newWindow, .currentWindow, .newWindow])
+    precondition(destinations == [.currentWindow, .newWindow, .currentWindow])
     let welcome = reopened.space.welcome
     welcome.layoutSubtreeIfNeeded()
     precondition(welcome.project.frame.maxY < welcome.open.frame.minY)
@@ -104,6 +105,7 @@ func projectWindowTests(in directory: URL, projectB: URL, preferences: UserDefau
     welcome.open.performClick(nil)
     precondition(destinations.suffix(2) == [.newWindow, .currentWindow])
     reopened.space.openPanel = panel
+    try terminalSplitTests(in: reopened)
 
     let projectC = directory.appendingPathComponent("项目 C", isDirectory: true)
     try fm.createDirectory(at: projectC, withIntermediateDirectories: true)

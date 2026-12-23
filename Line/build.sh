@@ -5,6 +5,7 @@ swift build -c release --product Line
 bin="$(swift build -c release --show-bin-path)"
 app="${LINE_APP_PATH:-dist/Line.app}"
 icons=".build/Line.iconset"
+rm -rf "$app" "$icons"
 mkdir -p "$icons" "$app/Contents/MacOS" "$app/Contents/Resources"
 ditto "$bin/Line_Line.bundle" "$app/Contents/Resources/Line_Line.bundle"
 swift scripts/Icon.swift "$icons"
@@ -19,4 +20,8 @@ install -m 644 .build/checkouts/SwiftTerm/LICENSE "$app/Contents/Resources/Swift
 plutil -lint "$app/Contents/Info.plist"
 codesign --force --sign - --identifier local.fan.line "$app"
 codesign --verify --strict "$app"
-printf '已构建 %s/%s\n' "$PWD" "$app"
+if [[ "$app" == /* ]]; then
+    printf '已构建 %s\n' "$app"
+else
+    printf '已构建 %s/%s\n' "$PWD" "$app"
+fi

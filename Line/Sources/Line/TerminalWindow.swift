@@ -53,6 +53,7 @@ final class TerminalWindow: NSWindow, NSWindowDelegate {
         }
     }
     private let restore = NSButton()
+    private let settings = NSButton()
 
     init(style: TextStyle) {
         let rect = NSRect(x: 0, y: 0, width: 1000, height: 620)
@@ -139,7 +140,7 @@ final class TerminalWindow: NSWindow, NSWindowDelegate {
     private func setUpTitlebar() {
         let accessory = NSTitlebarAccessoryViewController()
         accessory.layoutAttribute = .right
-        let tools = NSView(frame: NSRect(x: 0, y: 0, width: 179, height: 28))
+        let tools = NSView(frame: NSRect(x: 0, y: 0, width: 145, height: 28))
         func add(_ button: NSButton, _ x: CGFloat, _ symbol: String, _ tip: String, _ action: Selector) {
             button.frame = NSRect(x: x, y: 1, width: 32, height: 26)
             button.title = ""
@@ -157,10 +158,13 @@ final class TerminalWindow: NSWindow, NSWindowDelegate {
         add(restore, 0, "arrow.down.right.and.arrow.up.left", "恢复分屏  ⇧⌘↩", #selector(zoomPane))
         add(NSButton(), 34, "rectangle.split.2x1", "左右分屏  ⌘D", #selector(splitRight))
         add(NSButton(), 68, "rectangle.split.1x2", "上下分屏  ⇧⌘D", #selector(splitBelow))
-        add(NSButton(), 102, "textformat.size", "字体设置  ⌘,", #selector(fontSettings))
-        add(NSButton(), 136, "sidebar.right", "侧边打开 Markdown 或图片  ⌘O", #selector(choosePreview))
+        add(settings, 102, "slider.horizontal.3", "字体设置  ⌘,", #selector(fontSettings))
         accessory.view = tools
         addTitlebarAccessoryViewController(accessory)
+    }
+
+    func isSettingsControl(at windowPoint: NSPoint) -> Bool {
+        settings.bounds.contains(settings.convert(windowPoint, from: nil))
     }
 
     override func makeFirstResponder(_ responder: NSResponder?) -> Bool {

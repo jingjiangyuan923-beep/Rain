@@ -45,6 +45,13 @@ final class RainWindow: NSWindow {
         super.sendEvent(event)
     }
 
+    @discardableResult
+    override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
+        let accepted = super.makeFirstResponder(responder)
+        if accepted, let shell = firstResponder as? Shell { space.console.focused(shell) }
+        return accepted
+    }
+
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if let preview = space.active?.preview,
            let responder = firstResponder as? NSView,
@@ -93,6 +100,10 @@ final class RainWindow: NSWindow {
     @objc func save() { space.active?.save() }
     @objc func closeTab() { space.closeTab() }
     @objc func newShell() { space.newShell() }
+    @objc func toggleSplit() {
+        if space.console.isHidden { space.toggleTerminal() }
+        space.console.toggleSplit()
+    }
     @objc func sidebar() { space.toggleSidebar() }
     @objc func toggle() { space.toggleTerminal() }
     @objc func maximize() { space.maximize() }
@@ -272,9 +283,13 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         item(view, "切换终端", "j", #selector(RainWindow.toggle))
         item(view, "最大化 / 还原终端", "j", #selector(RainWindow.maximize), [.command, .shift])
         item(view, "切换全屏", "f", #selector(NSWindow.toggleFullScreen(_:)), [.command, .control])
+        let minimize = item(view, "最小化", "m", #selector(NSWindow.performMiniaturize(_:)))
+        minimize.isHidden = true
+        minimize.allowsKeyEquivalentWhenHidden = true
 
         let terminal = menu("终端")
         item(terminal, "新建终端", "t", #selector(RainWindow.newShell))
+        item(terminal, "切换左右分屏", "d", #selector(RainWindow.toggleSplit))
         item(terminal, "重命名终端…", "", #selector(RainWindow.renameShell))
         item(terminal, "聚焦终端", String(UnicodeScalar(96)), #selector(RainWindow.focus), .control)
         for n in 1...9 {
@@ -283,10 +298,6 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
             shortcut.isHidden = true
             shortcut.allowsKeyEquivalentWhenHidden = true
         }
-        let windowsMenu = menu("窗口")
-        item(windowsMenu, "最小化", "m", #selector(NSWindow.performMiniaturize(_:)))
-        item(windowsMenu, "全部置于前台", "", #selector(NSApplication.arrangeInFront(_:)))
         NSApp.mainMenu = bar
-        NSApp.windowsMenu = windowsMenu
     }
 }

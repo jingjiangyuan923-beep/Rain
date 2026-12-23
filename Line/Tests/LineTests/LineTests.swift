@@ -112,6 +112,65 @@ func waitFor(_ condition: @MainActor () -> Bool) async throws -> Bool {
 }
 
 @MainActor
+@Test func fontPanelDismissesOnTerminalClick() throws {
+    let app = NSApplication.shared
+    let window = TerminalWindow(style: TextStyle())
+    let panel = FontPanel(style: TextStyle())
+    defer { panel.close(); window.close() }
+    window.makeKeyAndOrderFront(nil)
+    func click(_ target: NSWindow, at point: NSPoint) throws {
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            let event = try #require(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: target.windowNumber,
+                context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+            app.sendEvent(event)
+        }
+    }
+    panel.makeKeyAndOrderFront(nil)
+    try click(panel, at: NSPoint(x: 12, y: 12))
+    #expect(panel.isVisible)
+    try click(window, at: NSPoint(x: 100, y: 100))
+    #expect(!panel.isVisible)
+    panel.makeKeyAndOrderFront(nil)
+    func colorWell(in view: NSView) -> NSColorWell? {
+        if let well = view as? NSColorWell { return well }
+        return view.subviews.lazy.compactMap { colorWell(in: $0) }.first
+    }
+    let well = try #require(colorWell(in: panel.contentView!))
+    well.activate(true)
+    #expect(well.isActive)
+    #expect(panel.isVisible)
+    try click(window, at: NSPoint(x: 100, y: 100))
+    #expect(!panel.isVisible)
+    #expect(!well.isActive && !NSColorPanel.shared.isVisible)
+
+    // Clicking the titlebar settings control should toggle cleanly without closing on mouseDown and reopening.
+    panel.makeKeyAndOrderFront(nil)
+    var visibleWhenClicked = false
+    window.onSettings = {
+        visibleWhenClicked = panel.isVisible
+        panel.close()
+    }
+    func settingsButton(in view: NSView) -> NSButton? {
+        if let button = view as? NSButton, button.action == #selector(TerminalWindow.fontSettings) { return button }
+        return view.subviews.lazy.compactMap { settingsButton(in: $0) }.first
+    }
+    let button = try #require(settingsButton(in: window.contentView!.superview!))
+    let center = button.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil)
+    #expect(window.isSettingsControl(at: center))
+    let up = try #require(NSEvent.mouseEvent(with: .leftMouseUp, location: center, modifierFlags: [],
+        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+        context: nil, eventNumber: 1, clickCount: 1, pressure: 0))
+    let down = try #require(NSEvent.mouseEvent(with: .leftMouseDown, location: center, modifierFlags: [],
+        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+        context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+    app.postEvent(up, atStart: false)
+    app.sendEvent(down)
+    #expect(visibleWhenClicked)
+    #expect(!panel.isVisible)
+}
+
+@MainActor
 @Test func windowSplitsZoomAndTextSettings() async throws {
     _ = NSApplication.shared
     var style = TextStyle()

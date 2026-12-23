@@ -15,6 +15,7 @@ func explorerTests(in space:Workspace,directory:URL) throws {
     space.needsLayout = true
     sidebar.show(project)
     pump()
+    precondition(sidebar.subviews.compactMap { $0 as? Action } == [sidebar.create, sidebar.refresh])
     func index(_ url: URL) -> Int {
         (0..<tree.numberOfRows).first { (tree.item(atRow:$0) as? Entry)?.url.lastPathComponent == url.lastPathComponent }!
     }
@@ -33,6 +34,8 @@ func explorerTests(in space:Workspace,directory:URL) throws {
         space.sideWidth = width
         space.needsLayout = true
         pump(0.2)
+        precondition(sidebar.title.frame.maxX <= sidebar.create.frame.minX)
+        precondition(sidebar.create.frame.maxX <= sidebar.refresh.frame.minX)
         for i in 0..<tree.numberOfRows {
             let text = (tree.view(atColumn:0,row:i,makeIfNecessary:true) as! FileCell).textField!
             let needed = text.cell!.cellSize(forBounds:NSRect(x:0,y:0,width:text.frame.width,height:10000)).height

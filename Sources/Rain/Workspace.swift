@@ -87,7 +87,6 @@ final class Workspace: Pane {
     let horizontal = Divider()
     let sideButton = Action("sidebar.left", "切换侧边栏  ⌘B", 15)
     let panelButton = Action("rectangle.bottomthird.inset.filled", "切换终端  ⌘J", 15)
-    let projectButton = Action("macwindow.badge.plus", "打开新项目  ⌘N", 15)
     let folderButton = Action("folder", "打开文件夹  ⌘O", 13, .fg)
     let editor = Pane(.bg)
     let welcome = Welcome()
@@ -116,7 +115,7 @@ final class Workspace: Pane {
         super.init(.bg)
 
         add(top, sidebar, editor, console, bottom, topRule, sideRule, bottomRule, splitRule, sideHandle, horizontal)
-        top.add(sideButton, panelButton, projectButton, folderButton)
+        top.add(sideButton, panelButton, folderButton)
         bottom.add(dot, status, detail)
         dot.image = symbol("circle.fill", 7)
         dot.contentTintColor = .accent
@@ -144,11 +143,10 @@ final class Workspace: Pane {
         sidebar.didChange = { [weak self] entry, target in self?.itemChanged(entry, target: target) }
         sidebar.picked = { [weak self] url in self?.openFile(url) }
 
-        for button in [folderButton, sidebar.openDir, welcome.open] {
+        for button in [folderButton, welcome.open] {
             button.run = { [weak self] in self?.openPanel(.currentWindow) }
         }
-        projectButton.run = { [weak self] in self?.openPanel(.newWindow) }
-        welcome.project.run = projectButton.run
+        welcome.project.run = { [weak self] in self?.openPanel(.newWindow) }
         for button in [panelButton, console.hide] {
             button.run = { [weak self] in self?.toggleTerminal() }
         }
@@ -185,7 +183,6 @@ final class Workspace: Pane {
         top.place(0, 0, w, Metrics.topBar)
         sideButton.place(w - 45, 7, 31, 30)
         panelButton.place(w - 82, 7, 31, 30)
-        projectButton.place(w - 119, 7, 31, 30)
         let box = min(w * 0.4, max(195, folderButton.intrinsicContentSize.width + 44))
         folderButton.place((w - box) / 2, 7, box, 30)
         topRule.place(0, Metrics.topBar, w, Metrics.rule)
@@ -299,6 +296,7 @@ final class Workspace: Pane {
         console.isHidden.toggle()
         expanded = false
         adjust(focusTerminal: !console.isHidden)
+        layoutSubtreeIfNeeded()
     }
 
     func maximize() {
@@ -460,7 +458,7 @@ final class Workspace: Pane {
     }
 
     func closeTab() {
-        if let current = console.current, window?.firstResponder === current || active == nil {
+        if !console.isHidden, let current = console.current, window?.firstResponder === current || active == nil {
             console.close(current)
         } else if let active {
             close(active)

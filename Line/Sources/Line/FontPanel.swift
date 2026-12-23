@@ -41,6 +41,7 @@ final class FontPanel: NSPanel {
     private let slider = NSSlider()
     private let stepper = NSStepper()
     private let well = NSColorWell()
+    private var clickMonitor: Any?
     private var swatches: [Swatch] = []
     private var style: TextStyle
     var onChange: ((TextStyle) -> Void)?
@@ -109,6 +110,29 @@ final class FontPanel: NSPanel {
         root.addArrangedSubview(footer)
         footer.widthAnchor.constraint(equalTo: root.widthAnchor).isActive = true
         reflect(style)
+
+        // Keep the panel open while the user interacts with the system color picker.
+        // Let the titlebar settings button toggle the panel itself without closing and reopening.
+        clickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) {
+            [weak self] event in
+            if let window = event.window as? TerminalWindow, self?.isVisible == true,
+               !window.isSettingsControl(at: event.locationInWindow) {
+                self?.close()
+            }
+            return event
+        }
+    }
+
+    deinit {
+        if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
+    }
+
+    override func close() {
+        if well.isActive {
+            well.deactivate()
+            NSColorPanel.shared.orderOut(nil)
+        }
+        super.close()
     }
 
     func reflect(_ value: TextStyle) {
