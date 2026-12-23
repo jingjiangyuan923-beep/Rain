@@ -41,7 +41,7 @@ let package = Package(
             resources: [.copy("Assets/Markdown"), .copy("Assets/Office")]
         ),
         .executableTarget(name: "Line", dependencies: shared, resources: [.copy("Assets/Markdown")]),
-        .testTarget(name: "RainTests", dependencies: ["Rain"] + shared, resources: [.copy("Fixtures")]),
+        .testTarget(name: "RainTests", dependencies: ["Rain"]),
         .testTarget(name: "LineTests", dependencies: ["Line", "AppCore"])
     ],
     swiftLanguageModes: [.v5]

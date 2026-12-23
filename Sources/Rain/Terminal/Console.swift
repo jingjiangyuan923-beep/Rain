@@ -176,6 +176,10 @@ final class Console: Pane, NSTextFieldDelegate {
             options: TerminalOptions(scrollback: 5000)
         )
         shell.number = sequence
+        shell.registerForDraggedTypes(NSFilePromiseReceiver.readableDraggedTypes.map { NSPasteboard.PasteboardType($0) })
+        let menu = NSMenu.toolContext()
+        menu.addClipboardCommands(includeCut: false, target: shell)
+        shell.menu = menu
         shell.nativeBackgroundColor = .console
         shell.nativeForegroundColor = .fg
         shell.caretColor = .fg

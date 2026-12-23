@@ -23,6 +23,26 @@ final class Entry: NSObject {
     }
 }
 
+final class ProjectTree: NSOutlineView {
+    static let pathType = NSPasteboard.PasteboardType("com.rainide.project-path")
+
+    // Only local drags need the source path. Finder still receives a file promise.
+    fileprivate(set) var draggedText: String?
+
+    @objc func copy(_ sender: Any?) {
+        guard selectedRow >= 0, let entry = item(atRow: selectedRow) as? Entry else { return }
+        copyPath(of: entry)
+    }
+
+    func copyPath(of entry: Entry) {
+        let item = NSPasteboardItem()
+        item.setString(entry.url.path, forType: .string)
+        item.setData(Data(), forType: Self.pathType)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.writeObjects([item])
+    }
+}
+
 final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMenuDelegate {
     private static let resourceKeys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey]
     private static let resourceKeySet: Set<URLResourceKey> = Set(resourceKeys)
@@ -32,7 +52,7 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
     let title = label("资源管理器", FontSize.header, .muted, .medium)
     let create = Action("plus", "在项目根目录新建文件或文件夹", 14)
     let refresh = Action("arrow.clockwise", "刷新目录")
-    let tree = NSOutlineView(frame: NSRect(x: 0, y: 0, width: 218, height: 400))
+    let tree = ProjectTree(frame: NSRect(x: 0, y: 0, width: 218, height: 400))
     let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 218, height: 400))
 
     var root: Entry?
@@ -41,7 +61,7 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
     var prepareCopy: (Entry) -> Bool = { _ in true }
     var prepareChange: (Entry) -> Bool = { _ in true }
     var didChange: (Entry, URL?) -> Void = { _, _ in }
-    var picked: (URL) -> Void = { _ in }
+    var picked: (URL, _ focusEditor: Bool) -> Void = { _, _ in }
 
     private let imports = DispatchQueue(label: "rain.import", qos: .userInitiated)
     private let exports = ExportCopy()
@@ -62,7 +82,7 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
         }
 
         tree.setDraggingSourceOperationMask(.copy, forLocal: false)
-        tree.setDraggingSourceOperationMask([], forLocal: true)
+        tree.setDraggingSourceOperationMask(.copy, forLocal: true)
         tree.verticalMotionCanBeginDrag = true
         tree.registerForDraggedTypes([.fileURL])
 
@@ -262,6 +282,17 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
         return exports.provider(entry)
     }
 
+    func outlineView(_ outlineView: NSOutlineView, draggingSession session: NSDraggingSession,
+                     willBeginAt screenPoint: NSPoint, forItems draggedItems: [Any]) {
+        let paths = draggedItems.compactMap { ($0 as? Entry)?.url.path }
+        tree.draggedText = FileDrop.shellText(paths: paths)
+    }
+
+    func outlineView(_ outlineView: NSOutlineView, draggingSession session: NSDraggingSession,
+                     endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+        tree.draggedText = nil
+    }
+
     func outlineViewItemDidExpand(_ notification: Notification) {
         guard let entry = notification.userInfo?["NSObject"] as? Entry else { return }
         updateIcon(entry, expanded: true)
@@ -316,8 +347,9 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
 
     @objc func click() {
         guard let entry = tree.item(atRow: tree.clickedRow) as? Entry else { return }
+        window?.makeFirstResponder(tree)
         if !entry.folder {
-            picked(entry.url)
+            picked(entry.url, false)
             return
         }
         if tree.isItemExpanded(entry) { tree.collapseItem(entry) }
@@ -434,7 +466,7 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
         do {
             let url = try ProjectFiles.create(in: directory.url, name: name, folder: folder)
             refresh(directory, revealing: url)
-            if !folder && PreviewKind(url)?.isTextBacked != false { picked(url) }
+            if !folder && PreviewKind(url)?.isTextBacked != false { picked(url, true) }
         } catch { NSApp.presentError(error) }
     }
 
@@ -474,8 +506,7 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
 
     @objc private func copyPath(_ item: NSMenuItem) {
         guard let entry = item.representedObject as? Entry else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(entry.url.path, forType: .string)
+        tree.copyPath(of: entry)
     }
 
     @objc private func revealInFinder(_ item: NSMenuItem) {

@@ -1,6 +1,7 @@
+import AppCore
 import AppKit
 
-final class RainWindow: NSWindow {
+final class RainWindow: TerminalHostWindow {
     let space: Workspace
 
     init(preferences: UserDefaults) {

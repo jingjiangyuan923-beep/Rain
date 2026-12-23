@@ -1,16 +1,19 @@
 import AppKit
 
-enum FileDrop {
+package enum FileDrop {
     private static let plain = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "/-._+@%:,="))
 
     @MainActor
-    static func shellText(from pasteboard: NSPasteboard) -> String? {
+    package static func shellText(from pasteboard: NSPasteboard) -> String? {
         guard let urls = pasteboard.readObjects(forClasses: [NSURL.self],
-            options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty else { return nil }
+            options: [.urlReadingFileURLsOnly: true]) as? [URL] else { return nil }
+        return shellText(paths: urls.map(\.path))
+    }
 
+    package static func shellText(paths: [String]) -> String? {
+        guard !paths.isEmpty else { return nil }
         var arguments: [String] = []
-        for url in urls {
-            let path = url.path
+        for path in paths {
             // A control byte can submit the command or trigger a terminal shortcut.
             guard path.hasPrefix("/"),
                   !path.unicodeScalars.contains(where: { $0.properties.generalCategory == .control })

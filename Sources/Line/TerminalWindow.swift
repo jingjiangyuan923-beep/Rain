@@ -35,7 +35,7 @@ private final class TerminalContent: NSView {
     }
 }
 
-final class TerminalWindow: NSWindow, NSWindowDelegate {
+final class TerminalWindow: TerminalHostWindow, NSWindowDelegate {
     let canvas: Canvas
     private let root = TerminalContent()
     private(set) var preview: PreviewSidebar?

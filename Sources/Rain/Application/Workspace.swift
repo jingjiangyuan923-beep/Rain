@@ -97,7 +97,7 @@ final class Workspace: Pane {
                 .allSatisfy { $0.flushAutosave() }
         }
         sidebar.didChange = { [weak self] entry, target in self?.itemChanged(entry, target: target) }
-        sidebar.picked = { [weak self] url in self?.openFile(url) }
+        sidebar.picked = { [weak self] url, focusEditor in self?.openFile(url, focusEditor: focusEditor) }
         sidebar.gitChanged = { [weak self] in self?.updateTabs() }
 
         for button in [folderButton, welcome.open] {
@@ -259,24 +259,21 @@ final class Workspace: Pane {
     func toggleTerminal() {
         console.isHidden.toggle()
         expanded = false
-        adjust(focusTerminal: !console.isHidden)
+        updateTerminalLayout()
+        window?.makeFirstResponder(console.isHidden ? active?.focusView : console.current)
         layoutSubtreeIfNeeded()
     }
 
     func maximize() {
         console.isHidden = false
         expanded.toggle()
-        adjust(focusTerminal: true)
+        updateTerminalLayout()
+        window?.makeFirstResponder(console.current)
     }
 
-    func adjust(focusTerminal: Bool = true) {
+    private func updateTerminalLayout() {
         needsLayout = true
         console.zoom.image = symbol(expanded ? "chevron.down" : "chevron.up")
-        if console.isHidden || !focusTerminal {
-            window?.makeFirstResponder(active?.focusView)
-        } else {
-            window?.makeFirstResponder(console.current)
-        }
     }
 
     // MARK: - Documents & tabs
@@ -342,13 +339,13 @@ final class Workspace: Pane {
         search.present(replacing: replacing, selection: selection)
     }
 
-    func openFile(_ url: URL, then: ((Document) -> Void)? = nil) {
+    func openFile(_ url: URL, focusEditor: Bool = true, then: ((Document) -> Void)? = nil) {
         ticket += 1
         let id = ticket
         let resolved = url.resolvingSymlinksInPath()
         opening = nil
         if let doc = documents.first(where: { $0.url == resolved }) {
-            show(doc)
+            show(doc, focusEditor: focusEditor)
             then?(doc)
             return
         }
@@ -368,18 +365,18 @@ final class Workspace: Pane {
             editor.add(doc)
             doc.changed = { [weak self] in self?.updateTabs() }
             doc.selection = { [weak self] in self?.updateStatus() }
-            show(doc)
+            show(doc, focusEditor: focusEditor)
             then?(doc)
         }
     }
 
-    func show(_ doc: Document?) {
+    func show(_ doc: Document?, focusEditor: Bool = true) {
         if let active, active !== doc, documents.contains(where: { $0 === active }) {
             active.flushAutosave()
         }
         active = doc
         expanded = false
-        adjust(focusTerminal: doc == nil)
+        updateTerminalLayout()
         documents.forEach { $0.isHidden = $0 !== doc }
         welcome.isHidden = doc != nil
         updateTabs()
@@ -387,7 +384,10 @@ final class Workspace: Pane {
         layoutSubtreeIfNeeded()
         if let doc {
             doc.becameVisible()
-            window?.makeFirstResponder(doc.focusView)
+            // A tree click keeps ⌘C on the row, even if loading finishes after a terminal click.
+            if focusEditor { window?.makeFirstResponder(doc.focusView) }
+        } else if !console.isHidden {
+            window?.makeFirstResponder(console.current)
         }
     }
 
