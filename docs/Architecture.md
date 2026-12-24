@@ -154,7 +154,7 @@ swift scripts/CompactIcon.swift Resources/Rain/Rain.icns
 
 ## 打包与发布
 
-[Rain](../Resources/Rain/Info.plist) 和 [Line](../Resources/Line/Info.plist) 各自记录上次打包的版本。每次成功运行 `./build.sh`，[版本脚本](../scripts/next-version.sh) 将所选应用的 `CFBundleShortVersionString` 末位和 `CFBundleVersion` 构建号各加一。例如，`1.1.9` 的下一版为 `1.1.10`。同时打包时每款应用只递增一次。普通编译和测试不改变版本。提交发布改动时一并提交更新后的 Info.plist。
+[Rain](../Resources/Rain/Info.plist) 和 [Line](../Resources/Line/Info.plist) 各自记录上次打包的版本。每次成功运行 `./build.sh`，[版本脚本](../scripts/next-version.sh) 将所选应用的 `CFBundleShortVersionString` 按十进制逢十进一（后两段取 `0`–`9`，例如 `1.1.9` 的下一版为 `1.2.0`，`1.9.9` 的下一版为 `2.0.0`），并将 `CFBundleVersion` 构建号加一。同时打包时每款应用只递增一次。普通编译和测试不改变版本。提交发布改动时一并提交更新后的 Info.plist。
 
 两款应用共用[「关于」窗口](../Sources/AppCore/App/AboutPanel.swift)，图标、名称和对外版本号取自当前应用包。窗口按内容宽度布局，底部单独一行显示 GitHub 仓库链接。构建号保留在应用包中。
 
