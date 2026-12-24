@@ -9,6 +9,7 @@ private final class TerminalName: EditingField {
 
 final class Tab: Pane {
     static let height: CGFloat = 38
+    static let terminalHeight: CGFloat = 30
 
     let choose: Action
     let close: Action
@@ -17,6 +18,7 @@ final class Tab: Pane {
     init(_ title: String, icon: (String, NSColor), active: Bool, terminal: Bool = false,
          selected: Bool? = nil, titleColor: NSColor? = nil) {
         let highlighted = selected ?? active
+        let height = terminal ? Self.terminalHeight : Self.height
         choose = Action(icon.0, title, 13, icon.1)
         close = Action("xmark", "关闭", 10)
         terminalName = terminal ? TerminalName(labelWithString: title) : nil
@@ -38,7 +40,7 @@ final class Tab: Pane {
             let size = name.intrinsicContentSize
             width = min(230, max(116, ceil(x + size.width + 42)))
             add(name)
-            name.place(x, (Self.height - size.height) / 2, width - x - 30, size.height)
+            name.place(x, (height - size.height) / 2, width - x - 30, size.height)
         } else {
             choose.attributedTitle = NSAttributedString(
                 string: "  " + title, attributes: [.foregroundColor: color, .font: font]
@@ -46,13 +48,13 @@ final class Tab: Pane {
             choose.lineBreakMode = .byTruncatingMiddle
             width = min(230, max(100, choose.intrinsicContentSize.width + 45))
         }
-        frame.size = NSSize(width: width, height: Self.height)
-        choose.place(5, 4, width - 33, Self.height - 8)
-        close.place(width - 26, 10, 18, 18)
+        frame.size = NSSize(width: width, height: height)
+        choose.place(5, 4, width - 33, height - 8)
+        close.place(width - 26, (height - 18) / 2, 18, 18)
 
         let edge = Pane(.border)
         add(edge)
-        edge.place(width - 1, 0, 1, Self.height)
+        edge.place(width - 1, 0, 1, height)
         if active {
             let indicator = Pane(.accent)
             add(indicator)
@@ -65,6 +67,7 @@ final class Tab: Pane {
 
 final class Strip: NSScrollView {
     private let row = Pane(.bar)
+    var tabsWidth: CGFloat { row.frame.width }
 
     init() {
         super.init(frame: .zero)
@@ -92,7 +95,7 @@ final class Strip: NSScrollView {
             x += tab.frame.width
             if index == active { selected = tab.frame }
         }
-        row.frame.size = NSSize(width: x, height: Tab.height)
+        row.frame.size = NSSize(width: x, height: tabs.first?.frame.height ?? 0)
         let maxScroll = max(0, x - contentView.bounds.width)
         contentView.scroll(to: NSPoint(x: min(priorOrigin.x, maxScroll), y: 0))
         if !selected.isEmpty { row.scrollToVisible(selected) }

@@ -4,12 +4,17 @@ cd "${0:A:h}"
 source scripts/products.sh
 select_products "$@"
 
+# Serialize releases so two overlapping builds cannot publish the same version.
+out="$PWD/dist/Release"
+mkdir -p "$out"
+zmodload zsh/system
+: >> "$PWD/dist/.pack.lock"
+zsystem flock -f pack_lock "$PWD/dist/.pack.lock"
+
 flags=(-c release --arch arm64)
 if (( ${#products} == 1 )); then flags+=(--product "$products[1]"); fi
 swift build "${flags[@]}"
 bin=$(swift build -c release --arch arm64 --show-bin-path)
-out="$PWD/dist/Release"
-mkdir -p "$out"
 stage=$(mktemp -d "$out/.pack.XXXXXXXX")
 trap 'rm -r "$stage" </dev/null' EXIT
 
@@ -32,7 +37,10 @@ package_app() {
     local resources="$app/Contents/Resources"
     mkdir -p "$app/Contents/MacOS" "$resources"
     strip -o "$app/Contents/MacOS/$name" "$bin/$name"
-    install -m 644 "Resources/$name/Info.plist" "$app/Contents/Info.plist"
+    local plist="$app/Contents/Info.plist"
+    install -m 644 "Resources/$name/Info.plist" "$stage/$name.original.plist"
+    /bin/zsh scripts/next-version.sh < "$stage/$name.original.plist" > "$plist"
+    printf '%s %s (build %s)\n' "$name" "$(plutil -extract CFBundleShortVersionString raw "$plist")" "$(plutil -extract CFBundleVersion raw "$plist")"
     install -m 644 .build/checkouts/SwiftTerm/LICENSE "$resources/SwiftTerm-LICENSE.txt"
     make_icon "$name" "$resources/$name.icns"
     ditto "$bin/$bundle" "$resources/$bundle"

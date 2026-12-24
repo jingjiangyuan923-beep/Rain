@@ -105,7 +105,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func menus() {
-        let bar = MenuBar()
+        let bar = MenuBar(accent: .accent)
         bar.application("Rain")
 
         let file = bar.menu("文件")

@@ -125,17 +125,20 @@ func fileStyle(_ url: URL) -> (String, NSColor) {
 }
 
 final class Divider: Pane {
-    var vertical = true
+    var begin: () -> Void = {}
     var drag: (CGFloat) -> Void = { _ in }
 
+    override func mouseDown(with event: NSEvent) {
+        begin()
+    }
+
     override func resetCursorRects() {
-        addCursorRect(bounds, cursor: vertical ? .resizeLeftRight : .resizeUpDown)
+        addCursorRect(bounds, cursor: .resizeLeftRight)
     }
 
     override func mouseDragged(with event: NSEvent) {
         guard let superview else { return }
-        let point = superview.convert(event.locationInWindow, from: nil)
-        drag(vertical ? point.x : point.y)
+        drag(superview.convert(event.locationInWindow, from: nil).x)
     }
 }
 

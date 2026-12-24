@@ -23,7 +23,6 @@ private final class SearchRow: NSTableCellView {
 
 final class ProjectSearchView: Pane, NSSearchFieldDelegate, NSTableViewDataSource, NSTableViewDelegate {
     weak var workspace: Workspace?
-    var preferredWidth: CGFloat = 350
     let query = SearchField()
     let replacement = EditingField()
     let table = NSTableView()
@@ -37,7 +36,6 @@ final class ProjectSearchView: Pane, NSSearchFieldDelegate, NSTableViewDataSourc
     private let scroll = NSScrollView()
     private let queue = OperationQueue()
     private var task: BlockOperation?
-    private var wasHidden = false
     private var replacing = false
     private var busy = false
     private(set) var results = ProjectSearch.Results()
@@ -107,15 +105,12 @@ final class ProjectSearchView: Pane, NSSearchFieldDelegate, NSTableViewDataSourc
 
     func present(replacing: Bool, selection: String?) {
         guard let workspace, !busy else { return }
-        if isHidden { wasHidden = workspace.sidebar.isHidden }
-        workspace.sidebar.isHidden = true
-        isHidden = false
+        workspace.showSearchPanel(true)
         self.replacing = replacing
         title.stringValue = replacing ? "项目替换" : "项目查找"
         for view in [replacement, replaceOne, replaceAll] { view.isHidden = !replacing }
         if let selection { query.stringValue = selection }
         needsLayout = true
-        workspace.needsLayout = true
         workspace.layoutSubtreeIfNeeded()
         query.selectText(nil)
         run()
@@ -128,10 +123,8 @@ final class ProjectSearchView: Pane, NSSearchFieldDelegate, NSTableViewDataSourc
             query.stringValue = ""
             replacement.stringValue = ""
         }
-        guard !isHidden, let workspace else { return }
-        isHidden = true
-        workspace.sidebar.isHidden = wasHidden
-        workspace.needsLayout = true
+        guard let workspace, workspace.showingSearch else { return }
+        workspace.showSearchPanel(false)
         results = .init()
         table.reloadData()
         if !reset { window?.makeFirstResponder(workspace.active?.focusView ?? workspace.console.current) }

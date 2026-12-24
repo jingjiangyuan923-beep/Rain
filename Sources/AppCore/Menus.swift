@@ -2,8 +2,15 @@ import AppKit
 
 package final class MenuBar: NSObject, NSMenuDelegate {
     private let bar = NSMenu()
+    private let accent: NSColor
+    private lazy var aboutPanel = AboutPanel(accent: accent)
     private var commands = Set<NSMenuItem>()
     private var isWindow: (AnyObject?) -> Bool = { _ in false }
+
+    package init(accent: NSColor) {
+        self.accent = accent
+        super.init()
+    }
 
     package func menu(_ name: String) -> NSMenu {
         let menu = NSMenu(title: name)
@@ -13,7 +20,7 @@ package final class MenuBar: NSObject, NSMenuDelegate {
 
     package func application(_ name: String, settings: ((NSMenu) -> Void)? = nil) {
         let app = menu(name)
-        app.bind("关于 " + name, #selector(NSApplication.orderFrontStandardAboutPanel(_:)), "")
+        app.bind("关于 " + name, #selector(showAbout), "", target: self)
         if let settings {
             app.addItem(.separator())
             settings(app)
@@ -21,6 +28,11 @@ package final class MenuBar: NSObject, NSMenuDelegate {
         }
         app.bind("隐藏 " + name, #selector(NSApplication.hide(_:)), "h")
         app.bind("退出 " + name, #selector(NSApplication.terminate(_:)), "q")
+    }
+
+    @objc private func showAbout() {
+        if !aboutPanel.isVisible { aboutPanel.center() }
+        aboutPanel.makeKeyAndOrderFront(nil)
     }
 
     package func install(windows: NSMenu? = nil, isWindow: @escaping (AnyObject?) -> Bool = { _ in false }) {

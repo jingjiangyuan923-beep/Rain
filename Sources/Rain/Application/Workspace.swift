@@ -1,21 +1,77 @@
 import AppCore
 import AppKit
 
+struct SidebarLayout {
+    let minimumWidth: CGFloat
+    var preferredWidth: CGFloat
+    var collapsed = false
+
+    func width(in available: CGFloat) -> CGFloat {
+        collapsed ? 0 : min(preferredWidth, max(0, available))
+    }
+
+    // Keep the pre-drag width when snapping closed, even after intermediate moves.
+    func dragged(to x: CGFloat, in available: CGFloat) -> Self {
+        var result = self
+        // A short pull from the window edge should reveal a usable panel.
+        result.collapsed = x < (collapsed ? 16 : minimumWidth / 2)
+        if !result.collapsed {
+            result.preferredWidth = max(minimumWidth, min(available, x))
+        }
+        return result
+    }
+}
+
+struct TerminalLayout {
+    enum Mode { case hidden, split, expanded }
+
+    private static let minimumHeight: CGFloat = 72 // Header, padding and one terminal row.
+    private static let topSnap: CGFloat = 32
+    private static let bottomSnap: CGFloat = 48
+    private var ratio: CGFloat = 0.45
+    var mode: Mode = .split
+
+    func height(in available: CGFloat) -> CGFloat {
+        switch mode {
+        case .hidden: return 0
+        case .expanded: return available
+        case .split:
+            let height = max(Self.minimumHeight, (available * ratio).rounded())
+            return min(max(0, available - Self.topSnap), height)
+        }
+    }
+
+    // Always start from the mouse-down layout so restoring after a snap
+    // returns to the split the user had before dragging.
+    func dragged(by delta: CGFloat, in available: CGFloat) -> Self {
+        guard available > 0 else { return self }
+        let target = height(in: available) + delta
+        var result = self
+        if target <= Self.bottomSnap {
+            result.mode = .hidden
+        } else if available - target <= Self.topSnap {
+            result.mode = .expanded
+        } else {
+            result.mode = .split
+            result.ratio = max(Self.minimumHeight, target) / available
+        }
+        return result
+    }
+}
+
 final class Workspace: Pane {
     enum ProjectDestination { case currentWindow, newWindow }
 
     private enum Metrics {
-        static let topBar: CGFloat = 44
+        static let topBar: CGFloat = 32
         static let bottomBar: CGFloat = 26
         static let rule: CGFloat = 1
         static let chromeHeight: CGFloat = topBar + rule + rule + bottomBar
         static let contentTop: CGFloat = topBar + rule
         static let bottomTotal: CGFloat = bottomBar + rule
         static let editorBodyTop: CGFloat = Tab.height + 28
-        static let minSidebar: CGFloat = 155
         static let minRightPane: CGFloat = 530
-        static let minEditor: CGFloat = 125
-        static let minTerminal: CGFloat = 145
+        static let minEditorLayout: CGFloat = 125
     }
 
     private struct TabKey: Equatable {
@@ -38,7 +94,7 @@ final class Workspace: Pane {
     let bottomRule = Pane(.border)
     let splitRule = Pane(.border)
     let sideHandle = Divider()
-    let horizontal = Divider()
+    let horizontal = TerminalResizeHandle()
     let sideButton = Action("sidebar.left", "切换侧边栏  ⌘B", 15)
     let panelButton = Action("rectangle.bottomthird.inset.filled", "切换终端  ⌘J", 15)
     let folderButton = FolderButton("folder", "打开文件夹  ⌘O", 13, .fg)
@@ -54,9 +110,26 @@ final class Workspace: Pane {
     var documents = [Document]()
     var active: Document?
     var folder: URL? { sidebar.root?.url }
-    var sideWidth: CGFloat = 228
-    var ratio: CGFloat = 0.45
-    var expanded = false
+    private var filesLayout = SidebarLayout(minimumWidth: 155, preferredWidth: 228)
+    private var searchLayout = SidebarLayout(minimumWidth: 260, preferredWidth: 350)
+    private(set) var showingSearch = false
+    private var sideLayout: SidebarLayout {
+        get { showingSearch ? searchLayout : filesLayout }
+        set {
+            if showingSearch { searchLayout = newValue }
+            else { filesLayout = newValue }
+            updateSidebar()
+        }
+    }
+    private var terminalLayout = TerminalLayout() {
+        didSet {
+            needsLayout = true
+            guard oldValue.mode != terminalLayout.mode else { return }
+            console.isHidden = terminalLayout.mode == .hidden
+            console.needsLayout = true
+            console.zoom.image = symbol(terminalLayout.mode == .expanded ? "chevron.down" : "chevron.up")
+        }
+    }
     var openPanel: (ProjectDestination) -> Void = { _ in }
 
     private let preferences: UserDefaults
@@ -81,6 +154,7 @@ final class Workspace: Pane {
         folderButton.imageScaling = .scaleNone
         folderButton.lineBreakMode = .byTruncatingMiddle
         folderButton.resting = NSColor(0x323844)
+        editor.clipsToBounds = true
         editor.add(tabBG, tabs, path, welcome)
 
         sidebar.prepareCopy = { [weak self] entry in
@@ -112,18 +186,33 @@ final class Workspace: Pane {
         console.zoom.run = { [weak self] in self?.maximize() }
         console.update = { [weak self] in self?.updateStatus() }
 
+        var sideStart = sideLayout
+        sideHandle.begin = { [weak self] in
+            guard let self else { return }
+            sideStart = sideLayout
+        }
         sideHandle.drag = { [weak self] x in
             guard let self else { return }
-            if search.isHidden { sideWidth = max(Metrics.minSidebar, x) }
-            else { search.preferredWidth = max(260, x) }
-            needsLayout = true
+            sideLayout = sideStart.dragged(to: x, in: bounds.width - Metrics.minRightPane)
         }
-        horizontal.vertical = false
-        horizontal.drag = { [weak self] y in
-            guard let self else { return }
-            let span = max(1, bounds.height - Metrics.chromeHeight)
-            ratio = min(0.86, max(0.14, (bounds.height - Metrics.bottomTotal - y) / span))
-            needsLayout = true
+        var start = terminalLayout
+        for handle in [horizontal, console.leftHandle, console.rightHandle] {
+            handle.begin = { [weak self] in
+                guard let self else { return }
+                start = terminalLayout
+            }
+            handle.drag = { [weak self] delta in
+                guard let self else { return }
+                let next = start.dragged(by: delta, in: bounds.height - Metrics.chromeHeight)
+                let previous = terminalLayout.mode
+                terminalLayout = next
+                guard previous != next.mode else { return }
+                if next.mode == .hidden {
+                    window?.makeFirstResponder(active?.focusView)
+                } else if previous == .hidden || next.mode == .expanded {
+                    window?.makeFirstResponder(console.current)
+                }
+            }
         }
     }
 
@@ -133,39 +222,41 @@ final class Workspace: Pane {
         super.layout()
         let w = bounds.width
         let h = bounds.height
-        let preferred = search.isHidden ? (sidebar.isHidden ? 0 : sideWidth) : search.preferredWidth
-        let x = max(0, min(preferred, w - Metrics.minRightPane))
+        let x = sideLayout.width(in: w - Metrics.minRightPane)
         let content = h - Metrics.chromeHeight
         let right = w - x
-        let term = console.isHidden ? 0 : (expanded ? content : min(content - Metrics.minEditor, max(Metrics.minTerminal, round(content * ratio))))
+        let term = terminalLayout.height(in: content)
         let edit = content - term
 
         top.place(0, 0, w, Metrics.topBar)
-        sideButton.place(w - 45, 7, 31, 30)
-        panelButton.place(w - 82, 7, 31, 30)
+        let buttonY = (Metrics.topBar - 24) / 2
+        sideButton.place(w - 45, buttonY, 31, 24)
+        panelButton.place(w - 82, buttonY, 31, 24)
         let box = min(w * 0.4, max(195, folderButton.intrinsicContentSize.width + 44))
-        folderButton.place((w - box) / 2, 7, box, 30)
+        folderButton.place((w - box) / 2, buttonY, box, 24)
         topRule.place(0, Metrics.topBar, w, Metrics.rule)
 
-        if search.isHidden { sidebar.place(0, Metrics.contentTop, x, content) }
-        else { search.place(0, Metrics.contentTop, x, content) }
+        if !sidebar.isHidden { sidebar.place(0, Metrics.contentTop, x, content) }
+        if !search.isHidden { search.place(0, Metrics.contentTop, x, content) }
+        sideRule.isHidden = x == 0
         sideRule.place(x - 1, Metrics.contentTop, 1, content)
-        sideHandle.place(x - 3, Metrics.contentTop, 6, content)
-        sideHandle.isHidden = x == 0
+        sideHandle.place(max(0, x - 3), Metrics.contentTop, x == 0 ? 9 : 6, content)
 
-        editor.isHidden = expanded
-        if !expanded {
+        editor.isHidden = terminalLayout.mode == .expanded
+        if !editor.isHidden {
+            let layoutHeight = max(Metrics.minEditorLayout, edit)
             editor.place(x, Metrics.contentTop, right, edit)
             tabBG.place(0, 0, right, Tab.height)
             tabs.place(0, 0, right, Tab.height)
             path.place(15, Tab.height + 5, right - 32, 19)
-            active?.place(0, Metrics.editorBodyTop, right, edit - Metrics.editorBodyTop)
-            welcome.place(0, 0, right, edit)
+            active?.place(0, Metrics.editorBodyTop, right, layoutHeight - Metrics.editorBodyTop)
+            welcome.place(0, 0, right, layoutHeight)
         }
 
-        horizontal.isHidden = expanded || console.isHidden
-        splitRule.isHidden = horizontal.isHidden
-        horizontal.place(x, Metrics.contentTop - 3 + edit, right, 7)
+        // Keep the bottom edge draggable when the console itself is hidden.
+        splitRule.isHidden = terminalLayout.mode != .split
+        let inset: CGFloat = editor.isHidden ? 0 : 3
+        horizontal.place(x, Metrics.contentTop + edit - inset, right, 4 + inset)
         splitRule.place(x, Metrics.contentTop - 1 + edit, right, 1)
         if !console.isHidden { console.place(x, Metrics.contentTop + edit, right, term) }
 
@@ -227,7 +318,7 @@ final class Workspace: Pane {
         documents.forEach { $0.removeFromSuperview() }
         documents.removeAll()
         show(nil)
-        sidebar.isHidden = false
+        sideLayout.collapsed = false
         begin(url)
     }
 
@@ -244,7 +335,7 @@ final class Workspace: Pane {
     func mayClose() -> Bool { documents.allSatisfy { $0.mayClose() } }
 
     func newShell() {
-        console.isHidden = false
+        if terminalLayout.mode == .hidden { terminalLayout.mode = .split }
         needsLayout = true
         layoutSubtreeIfNeeded()
         console.start()
@@ -252,28 +343,36 @@ final class Workspace: Pane {
 
     func toggleSidebar() {
         if !search.isHidden { search.dismiss(); return }
-        sidebar.isHidden.toggle()
+        sideLayout.collapsed.toggle()
+    }
+
+    func showSearchPanel(_ visible: Bool) {
+        showingSearch = visible
+        if visible { searchLayout.collapsed = false }
+        updateSidebar()
+    }
+
+    private func updateSidebar() {
+        let collapsed = sideLayout.collapsed
+        if collapsed, let focus = window?.firstResponder as? NSView,
+           focus.isDescendant(of: sidebar) || focus.isDescendant(of: search) {
+            let target = editor.isHidden ? nil : active?.focusView
+            window?.makeFirstResponder(target ?? (console.isHidden ? nil : console.current))
+        }
+        sidebar.isHidden = showingSearch || collapsed
+        search.isHidden = !showingSearch || collapsed
         needsLayout = true
     }
 
     func toggleTerminal() {
-        console.isHidden.toggle()
-        expanded = false
-        updateTerminalLayout()
+        terminalLayout.mode = terminalLayout.mode == .hidden ? .split : .hidden
         window?.makeFirstResponder(console.isHidden ? active?.focusView : console.current)
         layoutSubtreeIfNeeded()
     }
 
     func maximize() {
-        console.isHidden = false
-        expanded.toggle()
-        updateTerminalLayout()
+        terminalLayout.mode = terminalLayout.mode == .expanded ? .split : .expanded
         window?.makeFirstResponder(console.current)
-    }
-
-    private func updateTerminalLayout() {
-        needsLayout = true
-        console.zoom.image = symbol(expanded ? "chevron.down" : "chevron.up")
     }
 
     // MARK: - Documents & tabs
@@ -321,7 +420,7 @@ final class Workspace: Pane {
     }
 
     func showSource(_ doc: Document) {
-        if expanded || active !== doc { show(doc) }
+        if terminalLayout.mode == .expanded || active !== doc { show(doc) }
         if doc.preview?.showing == true { doc.preview?.toggle() }
         window?.makeFirstResponder(doc.text)
     }
@@ -375,8 +474,7 @@ final class Workspace: Pane {
             active.flushAutosave()
         }
         active = doc
-        expanded = false
-        updateTerminalLayout()
+        if terminalLayout.mode == .expanded { terminalLayout.mode = .split }
         documents.forEach { $0.isHidden = $0 !== doc }
         welcome.isHidden = doc != nil
         updateTabs()

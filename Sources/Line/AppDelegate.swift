@@ -103,7 +103,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func actualSize() { style.size = TextStyle.defaultSize }
 
     func installMenus() {
-        let bar = MenuBar()
+        let bar = MenuBar(accent: .mintAccent)
         bar.application("Line") { app in
             app.bind("字体设置…", #selector(self.showFonts), ",", target: self)
         }

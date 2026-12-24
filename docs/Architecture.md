@@ -26,7 +26,7 @@ Rain 和 Line 共用一个 SwiftPM 工程和 AppCore，分别管理窗口、终�
 
 - **打开应用**　运行 `open dist/Release/Rain.app` 或 `open dist/Release/Line.app`。
 - **仅编译**　运行 `swift build -c release --product Rain` 或 `swift build -c release --product Line`。单独编译 Line 时，SwiftPM 仍可能解析整个工程的依赖，Line 目标只链接自身所需的库。
-- **测试范围**　[RainTests](../Tests/RainTests) 检查行号索引、文本改动和语言选择。[LineTests](../Tests/LineTests) 检查分屏布局、方向切换、菜单、字体样式和共用的终端路径转义逻辑。测试约定见 [AGENTS.md](../AGENTS.md)。
+- **测试范围**　[RainTests](../Tests/RainTests) 检查行号索引、文本改动、语言选择、侧边栏宽度和终端高度计算。[LineTests](../Tests/LineTests) 检查分屏布局、方向切换、菜单、字体样式和共用的终端路径转义逻辑。测试约定见 [AGENTS.md](../AGENTS.md)。
 
 ## 实现语言
 
@@ -138,6 +138,10 @@ swift scripts/CompactIcon.swift Resources/Rain/Rain.icns
 
 ## 打包与发布
 
+[Rain](../Resources/Rain/Info.plist) 和 [Line](../Resources/Line/Info.plist) 各自记录上次打包的版本。每次成功运行 `./build.sh`，[版本脚本](../scripts/next-version.sh) 将所选应用的 `CFBundleShortVersionString` 末位和 `CFBundleVersion` 构建号各加一。例如，`1.1.9` 的下一版为 `1.1.10`。同时打包时每款应用只递增一次。普通编译和测试不改变版本。提交发布改动时一并提交更新后的 Info.plist。
+
+两款应用共用[「关于」窗口](../Sources/AppCore/AboutPanel.swift)，图标、名称和对外版本号取自当前应用包。窗口按内容宽度布局，底部单独一行显示 GitHub 仓库链接。构建号保留在应用包中。
+
 1. [build.sh](../build.sh) 用 Release 优化（`-O`）编译 arm64 版本，在临时目录中组装应用。仅对应用内的可执行副本移除符号表，保留 SwiftPM 构建目录中的原始文件和调试符号。
 2. 脚本加入各自的 Info.plist、图标、资源包和 `Contents/Resources/SwiftTerm-LICENSE.txt`，校验 Info.plist，使用本机临时签名并验证，然后生成 ZIP。当前构建未做 Apple 公证。
-3. [publish.sh](../scripts/publish.sh) 将产物替换到 `dist/Release/`，中途失败会尝试恢复旧版本。单独构建只更新所选应用及其 ZIP，已有的双应用压缩包保持不变。
+3. [publish.sh](../scripts/publish.sh) 将产物替换到 `dist/Release/` 后回写版本信息，中途失败会尝试恢复原产物和版本号。单独打包只更新所选应用及其 ZIP，已有的双应用压缩包保持不变。

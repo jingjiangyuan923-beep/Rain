@@ -2,6 +2,26 @@ import AppCore
 import AppKit
 import SwiftTerm
 
+// Measure from the original press in window coordinates as the header itself moves.
+final class TerminalResizeHandle: Pane {
+    var begin: () -> Void = {}
+    var drag: (CGFloat) -> Void = { _ in }
+    private var startY: CGFloat = 0
+
+    override func resetCursorRects() {
+        addCursorRect(bounds, cursor: .resizeUpDown)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        startY = event.locationInWindow.y
+        begin()
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        drag(event.locationInWindow.y - startY)
+    }
+}
+
 final class Console: Pane, NSTextFieldDelegate {
     private struct TabKey: Equatable {
         let id: ObjectIdentifier
@@ -20,6 +40,8 @@ final class Console: Pane, NSTextFieldDelegate {
     let strip = Strip()
     let rightStrip = Strip()
     let header = Pane(.bar)
+    let leftHandle = TerminalResizeHandle()
+    let rightHandle = TerminalResizeHandle()
     let empty = Action("plus", "新建终端")
     let create = Action("plus", "新建终端  ⌘T", 14)
     let split = Action("rectangle.split.2x1", "左右分屏  ⌘D", 14)
@@ -46,7 +68,7 @@ final class Console: Pane, NSTextFieldDelegate {
 
     init() {
         super.init(.console)
-        add(header, strip, rightStrip, create, split, zoom, hide, line, empty, dividerLine, divider, focusLine)
+        add(header, strip, rightStrip, leftHandle, rightHandle, create, split, zoom, hide, line, empty, dividerLine, divider, focusLine)
         rightStrip.isHidden = true
         divider.isHidden = true
         dividerLine.isHidden = true
@@ -102,31 +124,39 @@ final class Console: Pane, NSTextFieldDelegate {
     override func layout() {
         super.layout()
         let w = bounds.width
-        header.place(0, 0, w, Tab.height)
-        create.place(w - 122, 7, 24, 24)
-        split.place(w - 92, 7, 24, 24)
-        zoom.place(w - 62, 7, 24, 24)
-        hide.place(w - 32, 7, 24, 24)
-        line.place(0, Tab.height, w, 1)
+        let bar = Tab.terminalHeight
+        let buttonY = (bar - 24) / 2
+        header.place(0, 0, w, bar)
+        create.place(w - 122, buttonY, 24, 24)
+        split.place(w - 92, buttonY, 24, 24)
+        zoom.place(w - 62, buttonY, 24, 24)
+        hide.place(w - 32, buttonY, 24, 24)
+        line.place(0, bar, w, 1)
         empty.place((w - 140) / 2, bounds.height / 2, 140, 32)
         guard !isHidden else { return }
-        let y = Tab.height + 11
-        let height = bounds.height - Tab.height - 17
+        let y = bar + 11
+        let height = bounds.height - bar - 17
+        func placeStrip(_ tabs: Strip, _ handle: TerminalResizeHandle, x: CGFloat, width: CGFloat) {
+            tabs.place(x, 0, width, bar)
+            let used = min(width, tabs.tabsWidth)
+            handle.place(x + used, 0, width - used, bar)
+        }
+        rightHandle.isHidden = splitState == nil
         guard let state = splitState else {
-            strip.place(0, 0, w - 130, Tab.height)
+            placeStrip(strip, leftHandle, x: 0, width: w - 130)
             current?.place(14, y, w - 20, height)
             return
         }
         let x = splitPosition(w * splitRatio)
-        strip.place(0, 0, x, Tab.height)
-        rightStrip.place(x + 1, 0, max(0, w - x - 131), Tab.height)
+        placeStrip(strip, leftHandle, x: 0, width: x)
+        placeStrip(rightStrip, rightHandle, x: x + 1, width: max(0, w - x - 131))
         state.left.place(14, y, x - 20, height)
         state.right.place(x + 14, y, w - x - 20, height)
-        let top = Tab.height + 1
+        let top = bar + 1
         dividerLine.place(x, 0, 1, bounds.height)
         divider.place(x - 3, top, 7, bounds.height - top)
         let leftActive = current === state.left
-        focusLine.place(leftActive ? 0 : x + 1, Tab.height, leftActive ? x : w - x - 1, 1)
+        focusLine.place(leftActive ? 0 : x + 1, bar, leftActive ? x : w - x - 1, 1)
     }
 
     func toggleSplit() {
@@ -168,9 +198,9 @@ final class Console: Pane, NSTextFieldDelegate {
         sequence += 1
         let shell = Shell(
             frame: NSRect(
-                x: 14, y: Tab.height + 11,
+                x: 14, y: Tab.terminalHeight + 11,
                 width: max(500, bounds.width - 20),
-                height: max(100, bounds.height - Tab.height - 17)
+                height: max(100, bounds.height - Tab.terminalHeight - 17)
             ),
             font: .monospacedSystemFont(ofSize: FontSize.terminal, weight: .regular),
             options: TerminalOptions(scrollback: 5000)
@@ -275,6 +305,7 @@ final class Console: Pane, NSTextFieldDelegate {
         cache = keys
         let tabs = makeTabs(for: items, keys: keys)
         target.show(tabs, active: items.firstIndex { $0 === selected } ?? 0)
+        needsLayout = true
     }
 
     private func refreshTabs() {
