@@ -5,7 +5,13 @@ import WebKit
 @MainActor
 final class OfficePreview: NSObject, PreviewRenderer, WKNavigationDelegate {
     private static let editorScript = try? Bundle.module.script("main", in: "Office")
-    private static let quirksStyle = "<style>html{background:#2f3540}body{margin:12px auto!important;background:white;width:max-content;min-height:100%;color:black}body:has(.slide){background:none}</style>"
+    private static let quirksStyle = """
+        <style>
+        html { background:\(NSColor.bg.cssHex) }
+        body { margin:12px auto!important; background:white; width:max-content; min-height:100%; color:black }
+        body:has(.slide) { background:none }
+        </style>
+        """
 
     private let url: URL
     private let baseCaption: String
@@ -29,7 +35,7 @@ final class OfficePreview: NSObject, PreviewRenderer, WKNavigationDelegate {
         self.host = host
     }
 
-    func refresh(source: String) {
+    func refresh(source: String?) {
         if let session {
             session.externalChange()
             return

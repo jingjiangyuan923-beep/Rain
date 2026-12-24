@@ -12,7 +12,7 @@ final class FileCell: NSTableCellView {
         guard decoratedURL != entry.url || displayedChange != change else { return }
         decoratedURL = entry.url
         displayedChange = change
-        textField?.textColor = change?.color ?? .fg
+        textField?.textColor = change?.isIgnored == true ? .dim : .secondaryText
         imageView?.alphaValue = change?.isIgnored == true ? 0.55 : 1
         badge.isHidden = change == nil || change?.isIgnored == true
         badge.textColor = change?.color
@@ -22,34 +22,14 @@ final class FileCell: NSTableCellView {
         needsLayout = true
     }
 
-    private static let openFolderIcon = NSImage(size: NSSize(width: 16, height: 16), flipped: true) { _ in
-        NSColor(0x4e7aa8).setFill()
-        let back = NSBezierPath(roundedRect: NSRect(x: 0.5, y: 4, width: 13, height: 10), xRadius: 1.4, yRadius: 1.4)
-        back.appendRoundedRect(NSRect(x: 0.5, y: 2, width: 6, height: 5), xRadius: 1.2, yRadius: 1.2)
-        back.fill()
-
-        NSColor.accent.setFill()
-        let front = NSBezierPath()
-        front.move(to: NSPoint(x: 1.5, y: 14))
-        front.line(to: NSPoint(x: 3.5, y: 7.8))
-        front.curve(to: NSPoint(x: 5, y: 6.9), controlPoint1: NSPoint(x: 3.7, y: 7), controlPoint2: NSPoint(x: 4.2, y: 6.9))
-        front.line(to: NSPoint(x: 15, y: 6.9))
-        front.curve(to: NSPoint(x: 15.7, y: 8), controlPoint1: NSPoint(x: 15.9, y: 6.9), controlPoint2: NSPoint(x: 16, y: 7.3))
-        front.line(to: NSPoint(x: 14, y: 13))
-        front.curve(to: NSPoint(x: 12.7, y: 14), controlPoint1: NSPoint(x: 13.8, y: 13.7), controlPoint2: NSPoint(x: 13.4, y: 14))
-        front.close()
-        front.fill()
-        return true
-    }
-
     func setIcon(for item: Entry, expanded: Bool) {
-        if item.folder && expanded {
-            imageView?.contentTintColor = nil
-            imageView?.image = Self.openFolderIcon
+        if item.folder {
+            imageView?.image = symbol(expanded ? "folder.fill" : "folder")
+            imageView?.contentTintColor = expanded ? .accent : .muted
         } else {
-            let style = item.folder ? ("folder.fill", NSColor(0x8c9eb6)) : fileStyle(item.url)
-            imageView?.image = symbol(style.0)
-            imageView?.contentTintColor = style.1
+            let (name, color) = fileStyle(item.url)
+            imageView?.image = symbol(name)
+            imageView?.contentTintColor = color.blended(withFraction: 0.65, of: .dim)
         }
     }
 

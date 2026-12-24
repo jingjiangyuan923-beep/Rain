@@ -55,7 +55,7 @@ final class DocumentPersistence {
         conflict = false
     }
 
-    func recordBinaryBaseline() {
+    func recordFileBaseline() {
         lastVersion = diskVersion()
     }
 
@@ -79,7 +79,7 @@ final class DocumentPersistence {
         if pendingSave != nil { editsDuringSave.include(range, length: length) }
     }
 
-    func checkBinaryDisk(
+    func checkPreviewDisk(
         fileEvent: Bool,
         observeAgain: @escaping () -> Void,
         notify: (_ versionChanged: Bool, _ exists: Bool) -> Void
@@ -151,10 +151,10 @@ final class DocumentPersistence {
         return previous != saveNotice
     }
 
-    func scheduleSave(isBinary: Bool, fire: @escaping () -> Void) {
+    func scheduleSave(filePreview: Bool, fire: @escaping () -> Void) {
         saveTimer?.invalidate()
         saveTimer = nil
-        guard dirty, !conflict, !isBinary else { return }
+        guard dirty, !conflict, !filePreview else { return }
         saveTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: false) { _ in
             MainActor.assumeIsolated(fire)
         }
@@ -169,6 +169,7 @@ final class DocumentPersistence {
         text: String,
         onComplete: @escaping () -> Void
     ) {
+        cancelTimer()
         diskGeneration += 1
         let task = BackgroundSave(url: url, base: base, value: text)
         pendingSave = task

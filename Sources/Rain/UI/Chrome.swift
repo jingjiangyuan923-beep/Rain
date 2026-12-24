@@ -2,27 +2,34 @@ import AppCore
 import AppKit
 
 extension NSColor {
-    static let bg = NSColor(0x292e37)
-    static let bar = NSColor(0x242931)
-    static let side = NSColor.panelBackground
-    static let console = NSColor.terminalBackground
-    static let border = NSColor.panelDivider
-    static let fg = NSColor(0xe2e6ed)
-    static let muted = NSColor(0xa7afbd)
-    static let dim = NSColor(0x7e8796)
-    static let accent = NSColor(0x6cb6ff)
-    static let selected = NSColor(0x36465c)
+    static let bg = NSColor(0x1d1f23)
+    static let bar = NSColor(0x1a1c20)
+    static let side = bar
+    static let console = bg
+    static let border = NSColor(0x303339)
+    static let fg = NSColor(0xdce0e5)
+    static let secondaryText = NSColor(0xbfc5ce)
+    static let muted = NSColor(0xa4abb6)
+    static let dim = NSColor(0x858e9c)
+    static let accent = NSColor(0x91b6f0)
+    static let selected = NSColor(0x2c394c)
+    static let textSelection = NSColor(0x344b67)
+    static let raised = NSColor(0x2a2e35)
+    static let hover = NSColor.white.withAlphaComponent(0.06)
+    static let warning = NSColor(0xefb986)
+
+    var cssHex: String { String(format: "#%06x", rgb ?? 0) }
 }
 
 enum FontSize {
     static let code: CGFloat = 16
     static let gutter: CGFloat = 13.5
     static let terminal: CGFloat = 15
-    static let tree: CGFloat = 14.5
+    static let tree: CGFloat = 14
     static let ui: CGFloat = 14.5
     static let tab: CGFloat = 13.5
-    static let header: CGFloat = 13.5
-    static let status: CGFloat = 12.5
+    static let header: CGFloat = 13
+    static let status: CGFloat = 12
     static let notice: CGFloat = 15
 }
 
@@ -37,8 +44,6 @@ func symbol(_ name: String, _ size: CGFloat = 13) -> NSImage? {
 class Action: NSButton {
     var run: () -> Void = {}
     var doubleClick: (() -> Void)?
-    var resting: NSColor = .clear { didSet { layer?.backgroundColor = resting.cgColor } }
-    private var tracking: NSTrackingArea?
 
     init(_ name: String, _ hint: String, _ size: CGFloat = 13, _ color: NSColor = .muted) {
         super.init(frame: .zero)
@@ -54,6 +59,8 @@ class Action: NSButton {
         wantsLayer = true
         layer?.cornerRadius = 5
         focusRingType = .none
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.activeInActiveApp, .inVisibleRect, .mouseEnteredAndExited],
+                                        owner: self))
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -65,24 +72,13 @@ class Action: NSButton {
         else { super.mouseDown(with: event) }
     }
 
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let tracking { removeTrackingArea(tracking) }
-        let area = NSTrackingArea(
-            rect: .zero,
-            options: [.activeInActiveApp, .inVisibleRect, .mouseEnteredAndExited],
-            owner: self
-        )
-        addTrackingArea(area)
-        tracking = area
-    }
-
-    override func mouseEntered(with event: NSEvent) { layer?.backgroundColor = NSColor(0x3d4452).cgColor }
-    override func mouseExited(with event: NSEvent) { layer?.backgroundColor = resting.cgColor }
+    override func mouseEntered(with event: NSEvent) { layer?.backgroundColor = NSColor.hover.cgColor }
+    override func mouseExited(with event: NSEvent) { layer?.backgroundColor = nil }
 }
 
 func fileStyle(_ url: URL) -> (String, NSColor) {
     if FileFormats.isImage(url) { return ("photo", NSColor(0xc19aed)) }
+    if PreviewKind(url) == .video { return ("film", NSColor(0xb3a1d9)) }
     switch url.pathExtension.lowercased() {
     case "swift": return ("swift", NSColor(0xff926d))
     case "ts", "tsx", "py", "go", "css": return ("chevron.left.forwardslash.chevron.right", NSColor(0x76b8ff))

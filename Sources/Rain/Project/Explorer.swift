@@ -23,7 +23,7 @@ final class ProjectTree: NSOutlineView {
 
 final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMenuDelegate {
     private static let cellID = NSUserInterfaceItemIdentifier("file")
-    private static let headerHeight: CGFloat = 39
+    private static let headerHeight: CGFloat = Tab.height
     private static let fileOptions: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
 
     let title = label("资源管理器", FontSize.header, .muted, .medium)
@@ -90,6 +90,7 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
         tree.dataSource = self
         tree.target = self
         tree.action = #selector(click)
+        tree.doubleAction = #selector(editFile)
 
         let menu = NSMenu.toolContext()
         menu.delegate = self
@@ -154,7 +155,7 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
         else if let root { value = root.url.lastPathComponent }
         else { value = "资源管理器" }
         if title.stringValue != value { title.stringValue = value }
-        title.textColor = (root != nil && pendingImports == 0 && !model.rootUnreadable) ? .fg : .muted
+        title.textColor = model.rootUnreadable ? .warning : .muted
         title.toolTip = root?.url.path
     }
 
@@ -162,10 +163,11 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
         super.layout()
         let w = bounds.width
         updateTitle()
-        create.place(w - 61, 7, 24, 24)
-        refresh.place(w - 33, 7, 24, 24)
+        let center = Self.headerHeight / 2
+        create.place(w - 61, center - 12, 24, 24)
+        refresh.place(w - 33, center - 12, 24, 24)
         let firstButton = create.isHidden ? refresh : create
-        title.place(12, 10, firstButton.frame.minX - 14, 19)
+        title.place(12, center - 9.5, firstButton.frame.minX - 14, 19)
         scroll.place(5, Self.headerHeight, w - 10, bounds.height - Self.headerHeight)
 
         let width = max(100, scroll.contentSize.width)
@@ -299,6 +301,11 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
         }
         if tree.isItemExpanded(entry) { tree.collapseItem(entry) }
         else { tree.expandItem(entry) }
+    }
+
+    @objc private func editFile() {
+        guard let entry = tree.item(atRow: tree.clickedRow) as? Entry, !entry.folder else { return }
+        picked(entry.url, true)
     }
 
     // MARK: - Import & file actions

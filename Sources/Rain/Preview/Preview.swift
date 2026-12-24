@@ -26,9 +26,11 @@ final class Preview: Pane, PreviewHost {
     private var renderer: (any PreviewRenderer)!
     private var body: NSView?
     private var started = false
-    private var source = ""
+    private var source: String?
+    private(set) var interactive = false
 
     var edited: (String) -> Void = { _ in }
+    var sourceRequested: () -> Void = {}
     var modeChanged: () -> Void = {}
     var sessionChanged: () -> Void = {}
     var sessionSaved: () -> Void = {}
@@ -60,6 +62,7 @@ final class Preview: Pane, PreviewHost {
         case .html: renderer = HTMLPreview(url: url, host: self)
         case .markdown: renderer = MarkdownPreview(url: url, host: self)
         case .office: renderer = OfficePreview(url: url, baseCaption: baseCaption, host: self)
+        case .video: renderer = VideoPreview(url: url, host: self)
         }
 
         add(bar, edge, caption, mode, external, reload, smaller, larger, fit, notice)
@@ -69,6 +72,13 @@ final class Preview: Pane, PreviewHost {
             for (button, name) in [(bold, "strong"), (italic, "em"), (inlineCode, "code")] {
                 button.run = { [weak self] in self?.command(name) }
             }
+        }
+        if kind == .html {
+            mode.segmentCount = 3
+            mode.setLabel("源码", forSegment: 0)
+            mode.setLabel("静态预览", forSegment: 1)
+            mode.setLabel("交互预览", forSegment: 2)
+            mode.setToolTip("运行当前 HTML 的内嵌脚本，仅用于可信文件", forSegment: 2)
         }
 
         notice.alignment = .center
@@ -98,7 +108,7 @@ final class Preview: Pane, PreviewHost {
         let w = bounds.width
         bar.place(0, 0, w, Self.barHeight)
         edge.place(0, Self.barHeight - 1, w, 1)
-        mode.place(12, 5, 112, 26)
+        mode.place(12, 5, kind == .html ? 217 : 112, 26)
 
         var rightX = w - 11
         let trailing: [(Action, CGFloat, CGFloat)] = [
@@ -112,7 +122,7 @@ final class Preview: Pane, PreviewHost {
             rightX -= gap
         }
 
-        let captionX: CGFloat = editable ? 137 : 16
+        let captionX: CGFloat = editable ? mode.frame.maxX + 13 : 16
         caption.place(captionX, 9, max(0, rightX - captionX - 8), 19)
         notice.place(10, max(Self.barHeight + 1, (bounds.height + 12) / 2), w - 20, 24)
         if showing {
@@ -121,10 +131,13 @@ final class Preview: Pane, PreviewHost {
     }
 
     private func updateControls() {
-        for button in [fit, larger, smaller] { button.isHidden = !showing || editingOffice }
+        for button in [fit, larger, smaller] { button.isHidden = !showing || editingOffice || kind == .video }
         if kind == .markdown {
             caption.stringValue = showing ? "可直接编辑" : "Markdown"
             for button in [bold, italic, inlineCode] { button.isHidden = !showing }
+        }
+        if kind == .html {
+            caption.stringValue = !showing ? "HTML" : (interactive ? "已启用内嵌脚本" : "动画请选交互预览")
         }
         external.isHidden = editingOffice
         reload.isHidden = !showing || editingOffice
@@ -148,8 +161,10 @@ final class Preview: Pane, PreviewHost {
             rendererDidShowNotice("磁盘上的文件已移除或无法访问。")
             return
         }
-        update("", force: true)
+        update(nil, force: true)
     }
+
+    func pause() { renderer.pause() }
 
     func teardown() {
         renderer.teardown()
@@ -171,20 +186,53 @@ final class Preview: Pane, PreviewHost {
             }
             return
         }
-        showing = mode.selectedSegment == 1
+        if mode.selectedSegment == 0 {
+            mode.selectedSegment = interactive ? 2 : 1
+            sourceRequested()
+            return
+        }
+        let wasShowing = showing
+        interactive = kind == .html && mode.selectedSegment == 2
+        showing = true
         updateControls()
-        modeChanged()
+        if wasShowing { refresh() } else { modeChanged() }
     }
 
     func toggle() {
         guard editable else { return }
-        mode.selectedSegment = mode.selectedSegment == 1 ? 0 : 1
+        mode.selectedSegment = mode.selectedSegment == 0 ? 1 : 0
         switchMode()
     }
 
-    func update(_ value: String, force: Bool = false) {
-        guard showing, !started || force || !value.utf8.elementsEqual(source.utf8) else { return }
-        source = value
+    func setLoadingSource(_ loading: Bool) {
+        mode.isEnabled = !loading
+        if loading { caption.stringValue = "正在读取源码…" }
+        else { updateControls() }
+    }
+
+    func displaySource() {
+        guard showing, kind.isTextBacked else { return }
+        mode.selectedSegment = 0
+        showing = false
+        interactive = false
+        if kind == .html {
+            teardown()
+            source = nil
+            started = false
+        }
+        updateControls()
+        modeChanged()
+    }
+
+    func update(_ value: @autoclosure () -> String?, force: Bool = false) {
+        guard showing, !started || force else { return }
+        // Consent to run embedded scripts belongs to this version of the file only.
+        if started && force && interactive {
+            interactive = false
+            mode.selectedSegment = 1
+            updateControls()
+        }
+        source = value()
         started = true
         refresh()
     }

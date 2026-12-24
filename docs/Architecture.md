@@ -26,7 +26,7 @@ Rain 和 Line 共用一个 SwiftPM 工程和 AppCore，分别管理窗口、终�
 
 - **打开应用**　运行 `open dist/Release/Rain.app` 或 `open dist/Release/Line.app`。
 - **仅编译**　运行 `swift build -c release --product Rain` 或 `swift build -c release --product Line`。单独编译 Line 时，SwiftPM 仍可能解析整个工程的依赖，Line 目标只链接自身所需的库。
-- **测试范围**　单独测试任一应用时也会运行 [AppCoreTests](../Tests/AppCoreTests)，检查终端焦点恢复、路径转义、文件格式分类、本地资源路径校验和微指标数据解析。[RainSyntaxTests](../Tests/RainSyntaxTests) 检查语法映射、行号索引与文本改动跟踪。[RainTests](../Tests/RainTests) 检查侧边栏宽度、终端高度、控制台分屏状态机、Git 状态解析与增量合并以及项目文件名校验。[LineTests](../Tests/LineTests) 检查分屏布局、点击位置、方向切换、本地路径解析、菜单和字体样式。测试约定见 [AGENTS.md](../AGENTS.md)。
+- **测试范围**　单独测试任一应用时也会运行 [AppCoreTests](../Tests/AppCoreTests)，检查终端焦点恢复、路径转义、文件格式分类、本地资源路径校验和微指标数据解析。[RainSyntaxTests](../Tests/RainSyntaxTests) 检查语法映射、行号索引与文本改动跟踪。[RainTests](../Tests/RainTests) 检查侧边栏宽度、终端高度、标签复用与标记、预览策略与内存分块、控制台分屏状态机、Git 状态解析与增量合并以及项目文件名校验。[LineTests](../Tests/LineTests) 检查分屏布局、点击位置、方向切换、本地路径解析、菜单和字体样式。测试约定见 [AGENTS.md](../AGENTS.md)。
 
 ## 实现语言
 
@@ -55,7 +55,7 @@ flowchart TD
     Line --> Term
     Core --> Term
     Core --> Mac["AppKit / Foundation / WebKit"]
-    Rain --> Docs["PDFKit / Core Graphics / Quick Look"]
+    Rain --> Docs["PDFKit / Core Graphics / Quick Look / AVKit"]
     Line --> JS["JavaScriptCore"]
 ```
 
@@ -67,6 +67,7 @@ flowchart TD
 | 终端基础设施 | [AppCore/Terminal](../Sources/AppCore/Terminal) | 共享 `TerminalHostWindow`、`ShellView`、进程树与安全终止（`ProcessTree`）、路径拖放转义（`FileDrop`）和自适应 Metal 渲染 |
 | 语法高亮与文本索引 | [RainSyntax](../Sources/RainSyntax) | 独立库模块，维护 `Grammar`、`HighlightQuery`、`TreeSyntax`、`LineIndex` 与 `TextEdits` |
 | Rain 窗口与工作区 | [RainWindow.swift](../Sources/Rain/Application/RainWindow.swift)、[Workspace.swift](../Sources/Rain/Application/Workspace.swift)、[WorkspaceLayout.swift](../Sources/Rain/Application/WorkspaceLayout.swift)、[DocumentStore.swift](../Sources/Rain/Application/DocumentStore.swift) | 窗口接收命令，工作区负责布局与事件路由，`DocumentStore` 管理文档集合、标签与路径重定位 |
+| Rain 界面 | [Chrome.swift](../Sources/Rain/UI/Chrome.swift)、[Tabs.swift](../Sources/Rain/UI/Tabs.swift)、[PathBar.swift](../Sources/Rain/UI/PathBar.swift) | Rain 独立定义配色与字号。文档和终端各自提供标签状态，`Strip` 复用标签按钮，`PathBar` 分开布局文件路径和保存提示 |
 | Rain 文本编辑 | [Document.swift](../Sources/Rain/Editor/Document.swift)、[DocumentPersistence.swift](../Sources/Rain/Editor/DocumentPersistence.swift)、[SyntaxCoordinator.swift](../Sources/Rain/Editor/SyntaxCoordinator.swift) | 文档协调文本视图、行号槽与预览；持久化模块管理自动保存、后台写入与磁盘冲突；语法协调器管理增量着色 |
 | Rain 文件树、Git、搜索 | [DirectoryTreeModel.swift](../Sources/Rain/Project/DirectoryTreeModel.swift)、[Explorer.swift](../Sources/Rain/Project/Explorer.swift)、[Git.swift](../Sources/Rain/Project/Git.swift)、[Search](../Sources/Rain/Search) | 目录模型负责异步扫描与节点差异，资源管理器负责树视图交互；Git 按仓库维护状态；搜索引擎负责匹配与替换 |
 | Rain 终端控制台 | [Console.swift](../Sources/Rain/Terminal/Console.swift)、[ConsoleLayout.swift](../Sources/Rain/Terminal/ConsoleLayout.swift)、[Shell.swift](../Sources/Rain/Terminal/Shell.swift) | 纯值类型 `ConsoleLayout` 管理标签与左右分屏状态，控制台视图负责界面与内联重命名 |
@@ -80,7 +81,7 @@ flowchart TD
 1. AppKit 的 `NSTextView` 接收输入，`NSTextStorage` 报告修改范围。[LineIndex](../Sources/RainSyntax/LineIndex.swift) 按块维护 UTF-16 行起点，[TextEdits](../Sources/RainSyntax/TextEdits.swift) 记录改动边界，供未保存状态判断和增量解析使用。
 2. [SyntaxCoordinator](../Sources/Rain/Editor/SyntaxCoordinator.swift) 调用 [RainSyntax](../Sources/RainSyntax/TreeSyntax.swift) 在后台串行队列执行解析。Tree-sitter 复用上次已着色的语法树，合并文本改动和语法结构变化。跨行注释等改动可能扩大重绘范围。
 3. 主线程只接受当前文档版本的解析结果，并在对应区间更新临时颜色属性。大文件按需排版。文本加载方式和高亮上限见 [Rain 编辑与保存](Rain.md#编辑与保存)。
-4. [DocumentPersistence](../Sources/Rain/Editor/DocumentPersistence.swift) 在停止输入约一秒后尝试自动保存。较大的文本由 [BackgroundSave](../Sources/Rain/Editor/BackgroundSave.swift) 在后台核对磁盘版本并写入。写入期间继续编辑会保留新修改。检测到外部冲突时暂停覆盖，手动保存或关闭前会等待进行中的写入结束。
+4. 停止输入约一秒或切换文件时，[DocumentPersistence](../Sources/Rain/Editor/DocumentPersistence.swift) 通过 [BackgroundSave](../Sources/Rain/Editor/BackgroundSave.swift) 在后台核对磁盘版本并写入文本。写入期间继续编辑会保留新修改。检测到外部冲突时暂停覆盖，手动保存、关闭或移动文件前会等待进行中的写入结束。
 
 ### 文件变化、Git 和搜索
 
@@ -103,13 +104,16 @@ flowchart TD
 
 ### 文档与脚本
 
-Rain 和 Line 都通过 SwiftPM 的 `Bundle.module` 读取随应用分发的资源。[PreviewWebView](../Sources/AppCore/Preview/PreviewWebView.swift) 统一使用非持久化网站数据存储，并禁用文档自带的页面脚本；[LocalAssetSchemeHandler](../Sources/AppCore/Preview/LocalAssetSchemeHandler.swift) 统一校验符号链接边界、扩展名白名单和文件大小上限，并在后台线程加载本地资源。Rain 将自己的编辑脚本注入 WebKit 的隔离环境。
+Rain 和 Line 都通过 SwiftPM 的 `Bundle.module` 读取随应用分发的资源。[PreviewWebView](../Sources/AppCore/Preview/PreviewWebView.swift) 使用非持久化网站数据存储，默认禁用文档自带的页面脚本。[LocalAssetSchemeHandler](../Sources/AppCore/Preview/LocalAssetSchemeHandler.swift) 校验符号链接边界、扩展名白名单和配置的文件大小上限，在后台线程加载本地资源。Rain 将自己的编辑脚本注入 WebKit 的隔离环境。
+
+[DocumentContent](../Sources/Rain/Editor/DocumentContent.swift) 先判断打开方式。HTML 和二进制文档直接交给对应渲染器。HTML 首次进入源码模式时再在后台读取 UTF-8 文本并构建行号索引。加载途中切换标签会取消待显示的源码。切换到其他文件时，Rain 暂停当前预览的媒体播放。
 
 | 功能 | 实现及资源 |
 |---|---|
 | Rain Markdown | [MarkdownPreview](../Sources/Rain/Preview/MarkdownPreview.swift) 结合 ProseMirror 与 markdown-it 处理可编辑预览，通过 `rainChange` 消息把更改传回 Swift。打包资源位于 [Assets/Markdown](../Sources/Rain/Assets/Markdown) |
 | Rain Office | [OfficePreview](../Sources/Rain/Preview/OfficePreview.swift) 协调 Quick Look 静态预览（[OfficeCopy](../Sources/Rain/Preview/OfficeCopy.swift)）与 DOCX/PPTX 正文编辑（[OfficeSession](../Sources/Rain/Preview/OfficeSession.swift)），后者使用 fflate 读写压缩包并负责备份、冲突检查和保存。打包资源位于 [Assets/Office](../Sources/Rain/Assets/Office) |
-| Rain HTML | [HTMLPreview](../Sources/Rain/Preview/PreviewContent.swift) 通过 `RainWebHost` 加载受限本地静态页面与样式资源 |
+| Rain HTML | [HTMLPageHandler](../Sources/Rain/Preview/HTMLPageHandler.swift) 按 256 KiB 分块向 WebKit 发送文件或编辑缓冲区内容。[HTMLPreview](../Sources/Rain/Preview/HTMLPreview.swift) 仅在用户选择交互预览时为当前主页面启用内嵌脚本，此模式不注册本地资源读取器或原生脚本桥，内容安全策略限制外部资源。使用方式见 [Rain 文档预览](Rain.md#文档预览) |
+| Rain 视频 | [VideoPreview](../Sources/Rain/Preview/VideoPreview.swift) 将本地文件 URL 交给 AVPlayer 和 AVPlayerView，解码和进度控制由系统处理 |
 | Rain PDF 与图片 | [PDFPreview](../Sources/Rain/Preview/PDFPreview.swift) 使用 PDFKit 和 Core Graphics 处理页面显示与文本选择。[ImagePreview](../Sources/Rain/Preview/ImagePreview.swift) 负责图片后台解码、缩放与滚动 |
 | Line Markdown | [MarkdownRenderer](../Sources/Line/Preview/MarkdownRenderer.swift) 在 JavaScriptCore 中调用本地 markdown-it 15.1.1，[PreviewSidebar](../Sources/Line/Preview/PreviewSidebar.swift) 展示只读预览、源码或图片。资源位于 [Assets/Markdown](../Sources/Line/Assets/Markdown) |
 

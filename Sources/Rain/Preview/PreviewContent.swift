@@ -3,7 +3,7 @@ import AppKit
 import WebKit
 
 enum PreviewKind {
-    case office, pdf, image, html, markdown
+    case office, pdf, image, html, markdown, video
 
     init?(_ url: URL) {
         if FileFormats.isOffice(url) { self = .office }
@@ -11,24 +11,27 @@ enum PreviewKind {
         else if FileFormats.isImage(url) { self = .image }
         else if FileFormats.isHTML(url) { self = .html }
         else if FileFormats.isMarkdown(url) { self = .markdown }
+        else if !url.hasDirectoryPath, ["mp4", "m4v", "mov"].contains(url.pathExtension.lowercased()) { self = .video }
         else { return nil }
     }
 
     /// True when the backing file is UTF-8 text edited via `NSTextView`.
     var isTextBacked: Bool { self == .markdown || self == .html }
+    var usesFilePreview: Bool { self != .markdown }
 
     /// True when the user can switch between edit and preview modes.
     func isEditable(for url: URL) -> Bool {
         switch self {
         case .markdown, .html: return true
         case .office: return FileFormats.isEditableOffice(url)
-        case .pdf, .image: return false
+        case .pdf, .image, .video: return false
         }
     }
 }
 
 @MainActor
 protocol PreviewHost: AnyObject {
+    var interactive: Bool { get }
     func rendererDidDisplay(_ view: NSView)
     func rendererDidShowNotice(_ message: String)
     func rendererDidUpdateCaption(_ text: String)
@@ -49,7 +52,9 @@ protocol PreviewRenderer: AnyObject {
     var sessionDirty: Bool { get }
     var sessionConflict: Bool { get }
 
-    func refresh(source: String)
+    /// A nil source means that the renderer should read its own file URL.
+    func refresh(source: String?)
+    func pause()
     func zoom(factor: CGFloat)
     func resetZoom()
     func command(_ name: String)
@@ -68,6 +73,7 @@ extension PreviewRenderer {
     var sessionDirty: Bool { false }
     var sessionConflict: Bool { false }
 
+    func pause() {}
     func command(_ name: String) {}
     func setOfficeEditing(_ editing: Bool) -> Bool { true }
     func handleExternalDiskChange(exists: Bool) {
@@ -77,10 +83,10 @@ extension PreviewRenderer {
     func mayCloseSession() -> Bool { true }
 }
 
-/// Shared WebKit container for HTML, Markdown, and Office static previews using `rain-local://local/`.
+/// Shared WebKit container for Markdown and Office static previews using `rain-local://local/`.
 @MainActor
 final class RainWebHost: NSObject, WKNavigationDelegate {
-    private static let allowedAssetExtensions: Set<String> = [
+    static let allowedAssetExtensions: Set<String> = [
         "png", "jpg", "jpeg", "gif", "svg", "webp", "avif", "bmp", "ico",
         "css", "woff", "woff2", "ttf", "otf"
     ]
@@ -168,34 +174,5 @@ final class RainWebHost: NSObject, WKNavigationDelegate {
         let isLocal = url?.scheme == "rain-local" && url?.host == "local" && url?.path == "/"
         let allow = (isLocal || url?.absoluteString == "about:blank") && action.targetFrame?.isMainFrame == true
         decisionHandler(allow ? .allow : .cancel)
-    }
-}
-
-@MainActor
-final class HTMLPreview: PreviewRenderer {
-    private let url: URL
-    private weak var host: PreviewHost?
-    private var webHost: RainWebHost?
-
-    var focusView: NSView? { webHost?.webView }
-
-    init(url: URL, host: PreviewHost) {
-        self.url = url
-        self.host = host
-    }
-
-    func refresh(source: String) {
-        let container = webHost ?? RainWebHost(rootFile: url, editable: false)
-        webHost = container
-        host?.rendererDidDisplay(container.webView)
-        container.load(html: source)
-    }
-
-    func zoom(factor: CGFloat) { webHost?.zoom(factor: factor) }
-    func resetZoom() { webHost?.resetZoom() }
-
-    func teardown() {
-        webHost?.teardown()
-        webHost = nil
     }
 }

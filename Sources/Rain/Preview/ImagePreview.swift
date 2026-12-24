@@ -77,7 +77,7 @@ final class ImagePreview: PreviewRenderer {
         self.host = host
     }
 
-    func refresh(source: String) {
+    func refresh(source: String?) {
         generation += 1
         let ticket = generation
         let file = url

@@ -232,11 +232,13 @@ final class ProjectSearchView: Pane, NSSearchFieldDelegate, NSTableViewDataSourc
         let hit = results.hits[table.selectedRow]
         workspace.openFile(hit.url) { [weak self, weak workspace] doc in
             guard let self, !isHidden, let workspace else { return }
-            guard hit.matches(doc.text.string) else { run(notice: "文件已变更，已重新搜索"); return }
-            workspace.showSource(doc)
-            doc.text.setSelectedRange(hit.range)
-            doc.text.scrollRangeToVisible(hit.range)
-            doc.text.showFindIndicator(for: hit.range)
+            workspace.showSource(doc) { [weak self] doc in
+                guard let self, !isHidden else { return }
+                guard hit.matches(doc.text.string) else { run(notice: "文件已变更，已重新搜索"); return }
+                doc.text.setSelectedRange(hit.range)
+                doc.text.scrollRangeToVisible(hit.range)
+                doc.text.showFindIndicator(for: hit.range)
+            }
         }
     }
 

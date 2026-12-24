@@ -108,8 +108,7 @@ final class RainWindow: TerminalHostWindow {
 
     @objc func fileSearch(_ sender: NSMenuItem) {
         guard let doc = space.active, doc.preview?.kind.isTextBacked != false else { return }
-        space.showSource(doc)
-        doc.text.performTextFinderAction(sender)
+        space.showSource(doc) { $0.text.performTextFinderAction(sender) }
     }
 
     @objc func projectSearch(_ sender: NSMenuItem) {

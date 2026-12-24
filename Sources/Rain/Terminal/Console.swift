@@ -3,13 +3,6 @@ import AppKit
 import SwiftTerm
 
 final class Console: Pane, NSTextFieldDelegate {
-    private struct TabKey: Equatable {
-        let id: ObjectIdentifier
-        let name: String
-        let active: Bool
-        let selected: Bool
-    }
-
     let strip = Strip()
     let rightStrip = Strip()
     let header = Pane(.bar)
@@ -37,8 +30,6 @@ final class Console: Pane, NSTextFieldDelegate {
 
     private var sequence = 0
     private var titleTimer: Timer?
-    private var lastLeftKeys = [TabKey]()
-    private var lastRightKeys = [TabKey]()
     private var editing: (shell: Shell, field: NSTextField, original: String)?
 
     init() {
@@ -171,7 +162,7 @@ final class Console: Pane, NSTextFieldDelegate {
         shell.nativeBackgroundColor = .console
         shell.nativeForegroundColor = .fg
         shell.caretColor = .fg
-        shell.selectedTextBackgroundColor = .terminalSelection
+        shell.selectedTextBackgroundColor = .textSelection
         shell.onFocus = { [weak self, weak shell] in
             if let shell { self?.focused(shell) }
         }
@@ -220,22 +211,23 @@ final class Console: Pane, NSTextFieldDelegate {
         update()
     }
 
-    private func makeTabs(for items: [Shell], keys: [TabKey]) -> [Tab] {
-        zip(items, keys).map { shell, key -> Tab in
-            let tab = Tab(
-                key.name,
-                icon: ("terminal", key.active ? .fg : .muted),
-                active: key.active,
-                terminal: true,
-                selected: key.selected
+    private func updateStrip(_ target: Strip, items: [Shell], selected: Shell?) {
+        let states = items.map { shell in
+            TabState(
+                id: ObjectIdentifier(shell), title: shell.name,
+                active: shell === current, selected: shell === selected,
+                toolTip: "\(shell.name) · 双击或右键重命名"
             )
+        }
+        let resized = target.sync(states) { index in
+            let shell = items[index]
+            let tab = Tab(shell.name, icon: ("terminal", .fg), terminal: true)
             let menu = NSMenu.toolContext()
             let rename = menu.addItem(withTitle: "重命名终端…", action: #selector(renameFromMenu(_:)), keyEquivalent: "")
             rename.target = self
             rename.representedObject = shell
             tab.menu = menu
             tab.choose.menu = menu
-            tab.choose.toolTip = "\(shell.name) · 双击或右键重命名"
             tab.choose.run = { [weak self, weak shell] in self?.select(shell) }
             tab.choose.doubleClick = { [weak self, weak shell] in
                 if let shell { self?.beginRename(shell) }
@@ -243,18 +235,7 @@ final class Console: Pane, NSTextFieldDelegate {
             tab.close.run = { [weak self, weak shell] in if let shell { self?.close(shell) } }
             return tab
         }
-    }
-
-    private func updateStrip(_ target: Strip, items: [Shell], selected: Shell?, cache: inout [TabKey]) {
-        let active = current
-        let keys = items.map { shell in
-            TabKey(id: ObjectIdentifier(shell), name: shell.name, active: shell === active, selected: shell === selected)
-        }
-        guard keys != cache else { return }
-        cache = keys
-        let tabs = makeTabs(for: items, keys: keys)
-        target.show(tabs, active: items.firstIndex { $0 === selected } ?? 0)
-        needsLayout = true
+        if resized { needsLayout = true }
     }
 
     private func refreshTabs() {
@@ -265,11 +246,11 @@ final class Console: Pane, NSTextFieldDelegate {
             titleTimer = nil
         }
         if let state = consoleLayout.split {
-            updateStrip(strip, items: state.leftItems, selected: state.left, cache: &lastLeftKeys)
-            updateStrip(rightStrip, items: state.rightItems, selected: state.right, cache: &lastRightKeys)
+            updateStrip(strip, items: state.leftItems, selected: state.left)
+            updateStrip(rightStrip, items: state.rightItems, selected: state.right)
         } else {
-            updateStrip(strip, items: shells, selected: current, cache: &lastLeftKeys)
-            updateStrip(rightStrip, items: [], selected: nil, cache: &lastRightKeys)
+            updateStrip(strip, items: shells, selected: current)
+            updateStrip(rightStrip, items: [], selected: nil)
         }
     }
 

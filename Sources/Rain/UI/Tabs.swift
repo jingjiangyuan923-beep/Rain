@@ -1,6 +1,38 @@
 import AppCore
 import AppKit
 
+/// A title change can affect the tab width. The remaining presentation changes keep the button in place.
+struct TabState: Equatable {
+    enum CloseMark { case hidden, dot, cross }
+
+    let id: ObjectIdentifier
+    let title: String
+    let active: Bool
+    var selected: Bool? = nil
+    var dirty = false
+    var titleColor: NSColor? = nil
+    var toolTip: String? = nil
+
+    var highlighted: Bool { selected ?? active }
+
+    func closeMark(hovered: Bool) -> CloseMark {
+        if hovered { return .cross }
+        if dirty { return .dot }
+        return highlighted ? .cross : .hidden
+    }
+
+    func matchesButton(_ other: TabState) -> Bool {
+        id == other.id && title == other.title
+    }
+}
+
+private final class TabButton: Action {
+    // Inset the contents, keeping the entire tab clickable behind the close button.
+    override func draw(_ dirtyRect: NSRect) {
+        cell?.draw(withFrame: NSRect(x: 12, y: 0, width: bounds.width - 42, height: bounds.height), in: self)
+    }
+}
+
 private final class TerminalName: EditingField {
     // Let the button underneath handle clicks until the name is being edited.
     override func hitTest(_ point: NSPoint) -> NSView? {
@@ -9,31 +41,36 @@ private final class TerminalName: EditingField {
 }
 
 final class Tab: Pane {
-    static let height: CGFloat = 38
+    static let height: CGFloat = 36
     static let terminalHeight: CGFloat = 30
+    private static let cross = symbol("xmark", 10)
+    private static let dot = symbol("circle.fill", 7)
 
     let choose: Action
     let close: Action
     let terminalName: NSTextField?
+    private let tint: NSColor
+    private var state: TabState?
+    private var hovered = false
 
-    init(_ title: String, icon: (String, NSColor), active: Bool, terminal: Bool = false,
-         selected: Bool? = nil, titleColor: NSColor? = nil) {
-        let highlighted = selected ?? active
+    init(_ title: String, icon: (String, NSColor), terminal: Bool = false) {
         let height = terminal ? Self.terminalHeight : Self.height
-        choose = Action(icon.0, title, 13, icon.1)
-        close = Action("xmark", "关闭", 10)
+        tint = icon.1
+        choose = TabButton(icon.0, title, 13, icon.1)
+        close = Action("xmark", "关闭 \(title)", 10)
         terminalName = terminal ? TerminalName(labelWithString: title) : nil
-        super.init(highlighted ? (terminal ? .console : .bg) : .bar)
+        super.init()
+        layer?.cornerRadius = 6
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.activeInActiveApp, .inVisibleRect, .mouseEnteredAndExited],
+                                        owner: self))
 
         let font = NSFont.systemFont(ofSize: FontSize.tab)
-        let color = titleColor ?? (active ? NSColor.fg : NSColor.muted)
         choose.imagePosition = .imageLeading
+        choose.alignment = .left
         add(choose, close)
         let width: CGFloat
         if let name = terminalName {
-            choose.alignment = .left
             name.font = font
-            name.textColor = color
             name.usesSingleLineMode = true
             name.lineBreakMode = .byTruncatingMiddle
             name.focusRingType = .none
@@ -43,31 +80,50 @@ final class Tab: Pane {
             add(name)
             name.place(x, (height - size.height) / 2, width - x - 30, size.height)
         } else {
-            choose.attributedTitle = NSAttributedString(
-                string: "  " + title, attributes: [.foregroundColor: color, .font: font]
-            )
+            choose.font = font
+            choose.title = "  " + title
             choose.lineBreakMode = .byTruncatingMiddle
             width = min(230, max(100, choose.intrinsicContentSize.width + 45))
         }
         frame.size = NSSize(width: width, height: height)
-        choose.place(5, 4, width - 33, height - 8)
-        close.place(width - 26, (height - 18) / 2, 18, 18)
-
-        let edge = Pane(.border)
-        add(edge)
-        edge.place(width - 1, 0, 1, height)
-        if active {
-            let indicator = Pane(.accent)
-            add(indicator)
-            indicator.place(0, 0, width - 1, 2)
-        }
+        choose.frame = bounds
+        close.place(width - 26, (height - 20) / 2, 20, 20)
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    func update(_ state: TabState) {
+        self.state = state
+        layer?.backgroundColor = state.highlighted ? NSColor.raised.cgColor : nil
+        choose.toolTip = state.toolTip ?? state.title
+        choose.contentTintColor = state.active ? tint : .dim
+        let color = state.titleColor ?? (state.active ? .fg : .muted)
+        if let name = terminalName {
+            name.textColor = color
+        } else {
+            choose.attributedTitle = NSAttributedString(
+                string: "  " + state.title,
+                attributes: [.foregroundColor: color, .font: NSFont.systemFont(ofSize: FontSize.tab)]
+            )
+        }
+        updateCloseButton()
+    }
+
+    private func updateCloseButton() {
+        guard let state else { return }
+        let mark = state.closeMark(hovered: hovered)
+        close.isHidden = mark == .hidden
+        close.image = mark == .dot ? Self.dot : Self.cross
+        close.contentTintColor = state.dirty ? .accent : .muted
+    }
+
+    override func mouseEntered(with event: NSEvent) { hovered = true; updateCloseButton() }
+    override func mouseExited(with event: NSEvent) { hovered = false; updateCloseButton() }
 }
 
 final class Strip: NSScrollView {
     private let row = Pane(.bar)
+    private var states = [TabState]()
     var tabsWidth: CGFloat { row.frame.width }
 
     init() {
@@ -85,22 +141,40 @@ final class Strip: NSScrollView {
         return row.subviews[index] as? Tab
     }
 
-    func show(_ tabs: [Tab], active: Int) {
+    /// Only a change in the tab collection or its titles requires measuring the row again.
+    @discardableResult
+    func sync(_ next: [TabState], makeTab: (Int) -> Tab) -> Bool {
+        guard next != states else { return false }
+        defer { states = next }
+        if next.elementsEqual(states, by: { $0.matchesButton($1) }) {
+            for index in next.indices where next[index] != states[index] {
+                guard let tab = tab(at: index) else { continue }
+                tab.update(next[index])
+                if next[index].highlighted && !states[index].highlighted {
+                    row.scrollToVisible(tab.frame)
+                }
+            }
+            return false
+        }
+
         let priorOrigin = contentView.bounds.origin
         row.subviews = []
         var x: CGFloat = 0
         var selected = NSRect.zero
-        for (index, tab) in tabs.enumerated() {
+        for (index, state) in next.enumerated() {
+            let tab = makeTab(index)
+            tab.update(state)
             row.add(tab)
             tab.frame.origin.x = x
             x += tab.frame.width
-            if index == active { selected = tab.frame }
+            if state.highlighted { selected = tab.frame }
         }
-        row.frame.size = NSSize(width: x, height: tabs.first?.frame.height ?? 0)
+        row.frame.size = NSSize(width: x, height: row.subviews.first?.frame.height ?? 0)
         let maxScroll = max(0, x - contentView.bounds.width)
         contentView.scroll(to: NSPoint(x: min(priorOrigin.x, maxScroll), y: 0))
         if !selected.isEmpty { row.scrollToVisible(selected) }
         reflectScrolledClipView(contentView)
+        return true
     }
 
     override func scrollWheel(with event: NSEvent) {

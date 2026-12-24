@@ -3,9 +3,9 @@ import AppKit
 import RainSyntax
 
 final class Document: Pane, NSTextViewDelegate, NSTextStorageDelegate {
-    let scroll = NSScrollView()
-    let text = NSTextView(usingTextLayoutManager: false)
-    let gutter = Gutter(.bg)
+    private(set) lazy var scroll = NSScrollView()
+    private(set) lazy var text = NSTextView(usingTextLayoutManager: false)
+    private lazy var gutter = Gutter(.bg)
     private(set) var preview: Preview?
 
     private let persistence: DocumentPersistence
@@ -14,6 +14,7 @@ final class Document: Pane, NSTextViewDelegate, NSTextStorageDelegate {
     private(set) var starts = LineIndex()
     private var needsPreviewSync = false
     private var wideGutter = false
+    private var loadingSource: Task<Void, Never>?
 
     var changed: () -> Void = {}
     var selection: () -> Void = {}
@@ -30,7 +31,7 @@ final class Document: Pane, NSTextViewDelegate, NSTextStorageDelegate {
     }
     var lastPaintRange: NSRange? { syntax.lastPaintRange }
 
-    private var isBinary: Bool { preview?.kind.isTextBacked == false }
+    private var filePreview = true
 
     var focusView: NSView {
         if let preview, preview.showing { return preview.focusView }
@@ -52,16 +53,17 @@ final class Document: Pane, NSTextViewDelegate, NSTextStorageDelegate {
         return "行 \(line + 1)，列 \(pos - starts[line] + 1)     UTF-8     \(url.pathExtension.uppercased())"
     }
 
-    init(_ url: URL, content: String, index: LineIndex? = nil) {
+    init(_ url: URL, content: DocumentContent) {
         persistence = DocumentPersistence(url: url)
         super.init(.bg)
 
         configurePreview()
-        if isBinary {
-            persistence.recordBinaryBaseline()
-        } else {
+        switch content {
+        case .filePreview:
+            persistence.recordFileBaseline()
+        case let .text(value, index):
             configureTextEditor()
-            apply(content, index: index)
+            apply(value, index: index)
         }
         observe()
     }
@@ -82,7 +84,7 @@ final class Document: Pane, NSTextViewDelegate, NSTextStorageDelegate {
         }
         pane.sessionSaved = { [weak self] in
             guard let self else { return }
-            persistence.recordBinaryBaseline()
+            persistence.recordFileBaseline()
             observe()
         }
         pane.edited = { [weak self] value in
@@ -90,6 +92,7 @@ final class Document: Pane, NSTextViewDelegate, NSTextStorageDelegate {
             text.string = value
             modified()
         }
+        pane.sourceRequested = { [weak self] in self?.showSource() }
         pane.modeChanged = { [weak self] in
             guard let self else { return }
             needsLayout = true
@@ -98,23 +101,31 @@ final class Document: Pane, NSTextViewDelegate, NSTextStorageDelegate {
                 rebuild()
                 text.undoManager?.removeAllActions(withTarget: text)
             }
-            preview?.update(text.string)
+            if preview?.showing == true { preview?.update(text.string, force: true) }
             window?.makeFirstResponder(focusView)
             selection()
         }
         add(pane)
     }
 
+    func canRelocate(to target: URL) -> Bool {
+        let kind = PreviewKind(target)
+        // An unopened HTML source has no text buffer to hand to a plain-text editor.
+        if filePreview && preview?.kind == .html { return kind == .html }
+        return (preview?.kind.isTextBacked == false) == (kind?.isTextBacked == false)
+    }
+
     // The preview owns URL-specific resources and Office save sessions. Rebind them
     // after a successful rename, keeping the source editor and its undo history.
     func relocate(to target: URL) {
+        cancelSourceLoad()
         let wasSource = preview?.showing == false
         preview?.teardown()
         preview?.removeFromSuperview()
         preview = nil
         persistence.relocate(to: target)
         configurePreview()
-        if !isBinary {
+        if !filePreview {
             gutter.isHidden = false
             scroll.isHidden = false
             if wasSource { preview?.toggle() }
@@ -126,12 +137,14 @@ final class Document: Pane, NSTextViewDelegate, NSTextStorageDelegate {
     }
 
     func teardown() {
+        cancelSourceLoad()
         persistence.teardown()
         syntax.cancel()
         preview?.teardown()
     }
 
     private func configureTextEditor() {
+        filePreview = false
         gutter.doc = self
         add(gutter, scroll)
 
@@ -168,7 +181,7 @@ final class Document: Pane, NSTextViewDelegate, NSTextStorageDelegate {
         paragraph.tabStops = []
         paragraph.defaultTabInterval = 38
         text.defaultParagraphStyle = paragraph
-        text.selectedTextAttributes = [.backgroundColor: NSColor(0x395770)]
+        text.selectedTextAttributes = [.backgroundColor: NSColor.textSelection]
 
         scroll.documentView = text
         text.delegate = self
@@ -186,6 +199,7 @@ final class Document: Pane, NSTextViewDelegate, NSTextStorageDelegate {
         let top: CGFloat = preview == nil ? 0 : Preview.barHeight
         if let preview {
             preview.place(0, 0, bounds.width, preview.showing ? bounds.height : top)
+            if filePreview { return }
             gutter.isHidden = preview.showing
             scroll.isHidden = preview.showing
             if preview.showing { return }
@@ -206,7 +220,47 @@ final class Document: Pane, NSTextViewDelegate, NSTextStorageDelegate {
         guard let preview else { return }
         let force = needsPreviewSync
         needsPreviewSync = false
-        preview.update(text.string, force: force)
+        preview.update(filePreview ? nil : text.string, force: force)
+    }
+
+    override func viewDidHide() {
+        super.viewDidHide()
+        cancelSourceLoad()
+        preview?.pause()
+    }
+
+    private func cancelSourceLoad() {
+        guard let loadingSource else { return }
+        loadingSource.cancel()
+        self.loadingSource = nil
+        preview?.setLoadingSource(false)
+    }
+
+    /// Source mode and both find commands share the same deferred HTML load.
+    func showSource(then: @escaping (Document) -> Void = { _ in }) {
+        guard preview?.kind.isTextBacked != false else { return }
+        guard filePreview else { activateSource(then: then); return }
+        guard loadingSource == nil else { return }
+        preview?.setLoadingSource(true)
+        loadingSource = Task { [weak self, url] in
+            let result = await DocumentContent.load(url, forEditing: true)
+            guard let self, !Task.isCancelled else { return }
+            self.loadingSource = nil
+            self.preview?.setLoadingSource(false)
+            guard case let .text(value, index) = result else {
+                _ = Alerts.choose("无法编辑源码", detail: "请确认文件可读取，且内容为不含空字节的 UTF-8 文本。", choices: ["好"])
+                return
+            }
+            self.configureTextEditor()
+            self.apply(value, index: index, syncPreview: false)
+            self.activateSource(then: then)
+        }
+    }
+
+    private func activateSource(then: (Document) -> Void) {
+        if preview?.showing == true { preview?.displaySource() }
+        else { window?.makeFirstResponder(text) }
+        then(self)
     }
 
     // MARK: - Line index & syntax highlighting
@@ -261,11 +315,12 @@ final class Document: Pane, NSTextViewDelegate, NSTextStorageDelegate {
     }
 
     func checkDisk(fileEvent: Bool = false) {
-        if isBinary {
-            persistence.checkBinaryDisk(fileEvent: fileEvent, observeAgain: { [weak self] in
+        if filePreview {
+            persistence.checkPreviewDisk(fileEvent: fileEvent, observeAgain: { [weak self] in
                 self?.checkDisk(fileEvent: true)
             }) { versionChanged, exists in
                 if versionChanged {
+                    cancelSourceLoad()
                     if preview?.editingOffice == true || !exists || !isHidden {
                         preview?.handleExternalDiskChange(exists: exists)
                     } else {
@@ -290,7 +345,7 @@ final class Document: Pane, NSTextViewDelegate, NSTextStorageDelegate {
         )
     }
 
-    private func apply(_ value: String, index: LineIndex? = nil) {
+    private func apply(_ value: String, index: LineIndex? = nil, syncPreview: Bool = true) {
         let cursor = text.selectedRange().location
         let scrollPoint = scroll.contentView.bounds.origin
         persistence.resetBaseline(value)
@@ -300,25 +355,31 @@ final class Document: Pane, NSTextViewDelegate, NSTextStorageDelegate {
         text.string = value
         applying = false
         text.undoManager?.removeAllActions()
-        if window != nil {
+        if syncPreview, window != nil {
             if isHidden { needsPreviewSync = true }
-            else { preview?.update(value) }
+            else { preview?.update(value, force: true) }
         }
         rebuild()
-        text.setSelectedRange(NSRange(location: min(cursor, value.utf16.count), length: 0))
+        text.setSelectedRange(NSRange(location: min(cursor, starts.length), length: 0))
         scroll.contentView.scroll(to: scrollPoint)
     }
 
     private func scheduleSave() {
-        persistence.scheduleSave(isBinary: isBinary) { [weak self] in
-            self?.autosaveWhenIdle()
+        persistence.scheduleSave(filePreview: filePreview) { [weak self] in
+            self?.autosave()
         }
     }
 
-    private func autosaveWhenIdle() {
+    // Idle saves and tab switches can return immediately. Close, move and explicit saves
+    // still join an outstanding write through finishPendingSave().
+    func autosave() {
+        if filePreview {
+            _ = preview?.flushSession(force: false)
+            return
+        }
         guard dirty, !conflict, !persistence.hasPendingSave else { return }
-        guard starts.length > 250_000, !text.hasMarkedText(), preview?.composing != true else {
-            flushAutosave()
+        if text.hasMarkedText() || preview?.composing == true {
+            scheduleSave()
             return
         }
         persistence.startBackgroundSave(text: text.string) { [weak self] in
@@ -327,7 +388,7 @@ final class Document: Pane, NSTextViewDelegate, NSTextStorageDelegate {
     }
 
     private func finishPendingSave() {
-        guard let storage = text.textStorage?.mutableString else { return }
+        guard persistence.hasPendingSave, let storage = text.textStorage?.mutableString else { return }
         persistence.finishPendingSave(
             storage: storage,
             observeAgain: { [weak self] in self?.checkDisk(fileEvent: true) },
@@ -348,7 +409,7 @@ final class Document: Pane, NSTextViewDelegate, NSTextStorageDelegate {
     @discardableResult
     func flushAutosave() -> Bool {
         finishPendingSave()
-        if isBinary { return preview?.flushSession(force: false) ?? true }
+        if filePreview { return preview?.flushSession(force: false) ?? true }
         guard dirty else { return true }
         guard !conflict else { return false }
         if text.hasMarkedText() || preview?.composing == true {
@@ -361,7 +422,7 @@ final class Document: Pane, NSTextViewDelegate, NSTextStorageDelegate {
     @discardableResult
     func save(automatic: Bool = false) -> Bool {
         finishPendingSave()
-        if isBinary { return preview?.flushSession(force: !automatic) ?? true }
+        if filePreview { return preview?.flushSession(force: !automatic) ?? true }
         return persistence.writeSynchronously(
             text: text.string,
             automatic: automatic,
@@ -371,24 +432,10 @@ final class Document: Pane, NSTextViewDelegate, NSTextStorageDelegate {
     }
 
     func mayClose() -> Bool {
-        if isBinary { return preview?.mayCloseSession() ?? true }
+        if filePreview { return preview?.mayCloseSession() ?? true }
         guard dirty, !flushAutosave() else { return true }
         persistence.cancelTimer()
         let choice = Alerts.choose("保存对 \(url.lastPathComponent) 的修改？", detail: url.path, choices: ["保存", "取消", "不保存"])
         return choice == 2 || (choice == 0 && save())
-    }
-
-    static func open(_ url: URL, done: @escaping (Document?) -> Void) {
-        let target = url.resolvingSymlinksInPath()
-        DispatchQueue.global(qos: .userInitiated).async {
-            let binary = PreviewKind(target)?.isTextBacked == false
-            let value: String? = binary
-                ? (FileManager.default.isReadableFile(atPath: target.path) ? "" : nil)
-                : (try? readUTF8File(target, limit: nil))
-            let index = binary ? nil : value.map(LineIndex.init)
-            DispatchQueue.main.async {
-                done(value.map { Document(target, content: $0, index: index) })
-            }
-        }
     }
 }

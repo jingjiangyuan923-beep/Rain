@@ -32,6 +32,7 @@ final class SyntaxCoordinator {
         pending?.cancel()
         pending = nil
         lastPaintRange = nil
+        let hadColor = tree != nil
         if !incremental {
             tree = nil
             edits = TextEdits()
@@ -39,7 +40,8 @@ final class SyntaxCoordinator {
         revision += 1
         let ticket = revision
         guard !suppressed else { return }
-        if incremental, tree == nil, starts.length > Syntax.maximumLength || Grammar(file: file) == nil {
+        // Plain text without previous highlights needs no whole-document attribute removal.
+        if !hadColor, starts.length > Syntax.maximumLength || Grammar(file: file) == nil {
             lastPaintRange = NSRange(location: 0, length: 0)
             return
         }

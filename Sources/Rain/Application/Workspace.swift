@@ -8,10 +8,9 @@ final class Workspace: Pane {
         static let topBar: CGFloat = 32
         static let bottomBar: CGFloat = 26
         static let rule: CGFloat = 1
-        static let chromeHeight: CGFloat = topBar + rule + rule + bottomBar
-        static let contentTop: CGFloat = topBar + rule
+        static let chromeHeight: CGFloat = topBar + bottomTotal
         static let bottomTotal: CGFloat = bottomBar + rule
-        static let editorBodyTop: CGFloat = Tab.height + 28
+        static let editorBodyTop: CGFloat = Tab.height + PathBar.height
         static let minRightPane: CGFloat = 530
         static let minEditorLayout: CGFloat = 125
     }
@@ -23,7 +22,6 @@ final class Workspace: Pane {
     let sidebar = Explorer()
     let search = ProjectSearchView()
     let console = Console()
-    let topRule = Pane(.border)
     let sideRule = Pane(.border)
     let bottomRule = Pane(.border)
     let splitRule = Pane(.border)
@@ -31,16 +29,16 @@ final class Workspace: Pane {
     let horizontal = ResizeDivider(orientation: .vertical)
     let sideButton = Action("sidebar.left", "切换侧边栏  ⌘B", 15)
     let panelButton = Action("rectangle.bottomthird.inset.filled", "切换终端  ⌘J", 15)
-    let folderButton = FolderButton("folder", "打开文件夹  ⌘O", 13, .fg)
+    let folderButton = FolderButton("folder", "打开文件夹  ⌘O", 13)
     let editor = Pane(.bg)
     let welcome = Welcome()
     let tabs = Strip()
     let tabBG = Pane(.bar)
-    let path = label("", FontSize.status, .muted)
+    private let pathBar = PathBar()
     let status = label("", FontSize.status, .muted)
     let detail = label("", FontSize.status, .muted)
     private let stocks = StockStrip()
-    let dot = NSImageView()
+    private let statusIcon = NSImageView()
 
     let store = DocumentStore()
     var documents: [Document] { store.documents }
@@ -74,22 +72,20 @@ final class Workspace: Pane {
         self.preferences = preferences
         super.init(.bg)
 
-        add(top, sidebar, search, editor, console, bottom, topRule, sideRule, bottomRule, splitRule, sideHandle, horizontal)
+        add(top, sidebar, search, editor, console, bottom, sideRule, bottomRule, splitRule, sideHandle, horizontal)
         search.workspace = self
         top.add(sideButton, panelButton, folderButton)
-        bottom.add(dot, status, detail, stocks)
+        bottom.add(statusIcon, status, detail, stocks)
         stocks.countChanged = { [weak self] in self?.needsLayout = true }
-        dot.image = symbol("circle.fill", 7)
-        dot.contentTintColor = .accent
+        statusIcon.contentTintColor = .muted
         detail.alignment = .right
 
         folderButton.imagePosition = .imageLeading
         folderButton.imageHugsTitle = true
         folderButton.imageScaling = .scaleNone
         folderButton.lineBreakMode = .byTruncatingMiddle
-        folderButton.resting = NSColor(0x323844)
         editor.clipsToBounds = true
-        editor.add(tabBG, tabs, path, welcome)
+        editor.add(tabBG, tabs, pathBar, welcome)
 
         wireStore()
         wireSidebar()
@@ -114,14 +110,13 @@ final class Workspace: Pane {
             layoutSubtreeIfNeeded()
             if let doc {
                 doc.becameVisible()
-                // A tree click keeps ⌘C on the row, even if loading finishes after a terminal click.
                 if focusEditor { window?.makeFirstResponder(doc.focusView) }
             } else if !console.isHidden {
                 window?.makeFirstResponder(console.current)
             }
         }
         store.onTabsChanged = { [weak self] in self?.updateTabs() }
-        store.onSelectionChanged = { [weak self] in self?.updateStatus() }
+        store.onSelectionChanged = { [weak self] in self?.updateDetail() }
     }
 
     private func wireSidebar() {
@@ -203,21 +198,20 @@ final class Workspace: Pane {
         panelButton.place(w - 82, buttonY, 31, 24)
         let box = min(w * 0.4, max(195, folderButton.intrinsicContentSize.width + 44))
         folderButton.place((w - box) / 2, buttonY, box, 24)
-        topRule.place(0, Metrics.topBar, w, Metrics.rule)
 
-        if !sidebar.isHidden { sidebar.place(0, Metrics.contentTop, x, content) }
-        if !search.isHidden { search.place(0, Metrics.contentTop, x, content) }
+        if !sidebar.isHidden { sidebar.place(0, Metrics.topBar, x, content) }
+        if !search.isHidden { search.place(0, Metrics.topBar, x, content) }
         sideRule.isHidden = x == 0
-        sideRule.place(x - 1, Metrics.contentTop, 1, content)
-        sideHandle.place(max(0, x - 3), Metrics.contentTop, x == 0 ? 9 : 6, content)
+        sideRule.place(x - 1, Metrics.topBar, 1, content)
+        sideHandle.place(max(0, x - 3), Metrics.topBar, x == 0 ? 9 : 6, content)
 
         editor.isHidden = terminalLayout.mode == .expanded
         if !editor.isHidden {
             let layoutHeight = max(Metrics.minEditorLayout, edit)
-            editor.place(x, Metrics.contentTop, right, edit)
+            editor.place(x, Metrics.topBar, right, edit)
             tabBG.place(0, 0, right, Tab.height)
             tabs.place(0, 0, right, Tab.height)
-            path.place(15, Tab.height + 5, right - 32, 19)
+            pathBar.place(0, Tab.height, right, PathBar.height)
             active?.place(0, Metrics.editorBodyTop, right, layoutHeight - Metrics.editorBodyTop)
             welcome.place(0, 0, right, layoutHeight)
         }
@@ -225,16 +219,16 @@ final class Workspace: Pane {
         // Keep the bottom edge draggable when the console itself is hidden.
         splitRule.isHidden = terminalLayout.mode != .split
         let inset: CGFloat = editor.isHidden ? 0 : 3
-        horizontal.place(x, Metrics.contentTop + edit - inset, right, 4 + inset)
-        splitRule.place(x, Metrics.contentTop - 1 + edit, right, 1)
-        if !console.isHidden { console.place(x, Metrics.contentTop + edit, right, term) }
+        horizontal.place(x, Metrics.topBar + edit - inset, right, 4 + inset)
+        splitRule.place(x, Metrics.topBar - 1 + edit, right, 1)
+        if !console.isHidden { console.place(x, Metrics.topBar + edit, right, term) }
 
         bottomRule.place(0, h - Metrics.bottomTotal, w, Metrics.rule)
         bottom.place(0, h - Metrics.bottomBar, w, Metrics.bottomBar)
-        dot.place(14, 8, 9, 9)
+        statusIcon.place(13, 5, 16, 16)
         let width = stocks.width(available: w - 640)
         stocks.place(w - 330 - width, 0, width, Metrics.bottomBar)
-        status.place(29, 4, w - 352 - width - (width > 0 ? 20 : 0), 18)
+        status.place(36, 4, w - 359 - width - (width > 0 ? 20 : 0), 18)
         detail.place(w - 320, 4, 306, 18)
     }
 
@@ -269,7 +263,7 @@ final class Workspace: Pane {
         console.folder = url
         folderButton.attributedTitle = NSAttributedString(
             string: "  " + (url?.lastPathComponent ?? "打开文件夹"),
-            attributes: [.font: NSFont.systemFont(ofSize: FontSize.ui, weight: .medium), .foregroundColor: NSColor.fg]
+            attributes: [.font: NSFont.systemFont(ofSize: FontSize.header, weight: .medium), .foregroundColor: NSColor.secondaryText]
         )
         folderButton.toolTip = ["打开文件夹  ⌘O", url?.path].compactMap { $0 }.joined(separator: "\n")
         window?.title = url?.lastPathComponent ?? "Rain"
@@ -351,10 +345,9 @@ final class Workspace: Pane {
         entry.url.deletingLastPathComponent().resolvingSymlinksInPath().pathComponents + [entry.url.lastPathComponent]
     }
 
-    func showSource(_ doc: Document) {
+    func showSource(_ doc: Document, then: @escaping (Document) -> Void) {
         if terminalLayout.mode == .expanded || active !== doc { store.show(doc) }
-        if doc.preview?.showing == true { doc.preview?.toggle() }
-        window?.makeFirstResponder(doc.text)
+        doc.showSource(then: then)
     }
 
     func showProjectSearch(replacing: Bool) {
@@ -371,42 +364,37 @@ final class Workspace: Pane {
     }
 
     func openFile(_ url: URL, focusEditor: Bool = true, then: ((Document) -> Void)? = nil) {
-        store.open(url, focusEditor: focusEditor, then: then)
+        // A click in another pane while a file is loading takes precedence.
+        store.open(url, shouldFocus: { [weak self, weak initial = window?.firstResponder] in
+            focusEditor && self?.window?.firstResponder === initial
+        }, then: then)
     }
 
     func updateTabs() {
         store.syncTabs(into: tabs, git: sidebar.git)
-        if let active {
-            var parts = active.url.pathComponents
-            if let folder {
-                let rootParts = folder.resolvingSymlinksInPath().pathComponents
-                if parts.starts(with: rootParts) {
-                    parts.removeFirst(max(0, rootParts.count - 1))
-                }
-            }
-            let notice = active.saveNotice
-            path.stringValue = (notice.isEmpty ? "" : notice + "   ·   ") + parts.joined(separator: "   ›   ")
-            path.textColor = active.warning ? NSColor(0xefb986) : .muted
-        } else {
-            path.stringValue = ""
-        }
+        pathBar.update(file: active?.url, folder: folder, notice: active?.saveNotice ?? "", warning: active?.warning == true)
         updateStatus()
     }
 
     func updateStatus() {
-        var summary = "Rain     /     \(folder?.lastPathComponent ?? "~")"
+        var summary = folder?.lastPathComponent ?? "Rain"
         if let url = active?.url ?? folder, let git = sidebar.git.status(for: url) {
-            summary += "     ·     Git  " + git.branch
+            statusIcon.image = symbol("arrow.triangle.branch", 12)
+            summary = git.branch
             if git.count > 0 { summary += "  (\(git.count) 项变更)" }
-            dot.contentTintColor = git.count > 0 ? NSColor(0xe9bd78) : NSColor(0x87ce91)
-            status.toolTip = summary
+            status.toolTip = "Git · " + summary
         } else {
-            dot.contentTintColor = .accent
-            status.toolTip = nil
+            statusIcon.image = symbol("folder", 12)
+            status.toolTip = folder?.path
         }
         status.stringValue = summary + "     ·     \(console.shells.count) 个终端"
-        detail.stringValue = active?.status ?? "\(console.current?.program ?? "")      UTF-8"
+        updateDetail()
         window?.isDocumentEdited = store.hasDirtyDocuments
+    }
+
+    private func updateDetail() {
+        let value = active?.status ?? "\(console.current?.program ?? "")      UTF-8"
+        if detail.stringValue != value { detail.stringValue = value }
     }
 
     func closeTab() {
