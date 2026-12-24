@@ -70,8 +70,14 @@ indirect enum PaneLayout {
     }
 
     struct Geometry {
+        let bounds: CGRect
         var panes: [Int: CGRect] = [:]
         var dividers: [Int: Divider] = [:]
+
+        func pane(at point: CGPoint, zoomedPane: Int?) -> Int? {
+            guard bounds.contains(point) else { return nil }
+            return zoomedPane ?? panes.first(where: { $0.value.contains(point) })?.key
+        }
 
         // Prefer a pane along the same row/column, then its nearest edge.
         func neighbor(of id: Int, toward direction: Direction) -> Int? {
@@ -95,7 +101,7 @@ indirect enum PaneLayout {
     }
 
     func geometry(in rect: CGRect) -> Geometry {
-        var result = Geometry()
+        var result = Geometry(bounds: rect)
         place(in: rect, result: &result)
         return result
     }

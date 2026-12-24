@@ -1,9 +1,10 @@
 import AppKit
 import ImageIO
+import os
 import UniformTypeIdentifiers
 
 // Quick Look exports a static copy. Keep its local resources while the tab is open.
-final class OfficeCopy {
+final class OfficeCopy: @unchecked Sendable {
     // Quick Look encodes charts as single-page PDFs referenced by <img> tags.
     static func chartImage(_ file: URL) -> Data? {
         guard let pdf = CGPDFDocument(file as CFURL), pdf.isUnlocked,
@@ -32,11 +33,14 @@ final class OfficeCopy {
         return CGImageDestinationFinalize(out) ? buffer as Data : nil
     }
 
+    private struct State {
+        weak var runningTask: Process?
+        var cancelled = false
+    }
+
     let directory = FileManager.default.temporaryDirectory
         .appendingPathComponent("Rain-Preview-\(UUID().uuidString)", isDirectory: true)
-    private let lock = NSLock()
-    private weak var runningTask: Process?
-    private var cancelled = false
+    private let state = OSAllocatedUnfairLock(initialState: State())
 
     deinit {
         cancel()
@@ -44,10 +48,10 @@ final class OfficeCopy {
     }
 
     func cancel() {
-        lock.lock()
-        cancelled = true
-        let task = runningTask
-        lock.unlock()
+        let task = state.withLock { current -> Process? in
+            current.cancelled = true
+            return current.runningTask
+        }
         if let task, task.isRunning { task.terminate() }
     }
 
@@ -63,19 +67,19 @@ final class OfficeCopy {
         task.standardOutput = FileHandle.nullDevice
         task.standardError = FileHandle.nullDevice
 
-        if lock.withLock({ cancelled }) { throw CocoaError(.userCancelled) }
+        if state.withLock({ $0.cancelled }) { throw CocoaError(.userCancelled) }
         try task.run()
         // Closing the tab can race with launching Quick Look.
-        let shouldStop = lock.withLock {
-            runningTask = task
-            return cancelled
+        let shouldStop = state.withLock { current in
+            current.runningTask = task
+            return current.cancelled
         }
         if shouldStop && task.isRunning { task.terminate() }
 
         defer {
-            lock.lock()
-            if runningTask === task { runningTask = nil }
-            lock.unlock()
+            state.withLock { current in
+                if current.runningTask === task { current.runningTask = nil }
+            }
         }
 
         task.waitUntilExit()

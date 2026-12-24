@@ -2,8 +2,8 @@ import Foundation
 
 // Each block stores UTF-16 line starts relative to its first line. Inserting
 // characters shifts a few block bases, without copying every later line.
-struct LineIndex {
-    private struct Block {
+package struct LineIndex: Sendable {
+    private struct Block: Sendable {
         var row: Int
         var base: Int
         var offsets: [Int]
@@ -11,10 +11,10 @@ struct LineIndex {
 
     private static let capacity = 512
     private var blocks: [Block] = []
-    private(set) var count = 0
-    private(set) var length = 0
+    package private(set) var count = 0
+    package private(set) var length = 0
 
-    init(_ string: String = "") {
+    package init(_ string: String = "") {
         var offsets = [0]
         var base = 0
         for unit in string.utf16 {
@@ -41,12 +41,12 @@ struct LineIndex {
         return lo
     }
 
-    subscript(row: Int) -> Int {
+    package subscript(row: Int) -> Int {
         let block = blocks[blockIndex { $0.row <= row }]
         return block.base + block.offsets[row - block.row]
     }
 
-    func row(at position: Int) -> Int {
+    package func row(at position: Int) -> Int {
         let block = blocks[blockIndex { $0.base <= position }]
         var lo = 0, hi = block.offsets.count
         while lo + 1 < hi {
@@ -57,7 +57,7 @@ struct LineIndex {
     }
 
     // NSTextStorage reports the replacement range in the new text.
-    mutating func update(_ text: NSString, range: NSRange, delta: Int) {
+    package mutating func update(_ text: NSString, range: NSRange, delta: Int) {
         let oldEnd = NSMaxRange(range) - delta
         guard length + delta == text.length, oldEnd >= range.location, oldEnd <= length,
               NSMaxRange(range) <= text.length, !(range.location == 0 && oldEnd == length) else {

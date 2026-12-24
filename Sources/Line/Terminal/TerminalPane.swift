@@ -2,10 +2,9 @@ import AppCore
 import AppKit
 import SwiftTerm
 
-final class TerminalPane: LocalProcessTerminalView {
+final class TerminalPane: ShellView {
     let paneID: Int
     private let relay = PaneDelegate()
-    var onExit: ((Int) -> Void)?
     private var clickOrigin: NSPoint?
     private var handledLink = false
 
@@ -30,19 +29,19 @@ final class TerminalPane: LocalProcessTerminalView {
     required init?(coder: NSCoder) { fatalError() }
 
     override func resolveLocalLink(_ link: String, shellDirectory: URL?) -> TerminalLocalLinkResolution {
-        guard let url = LocalPath.resolve(link, directory: directory) else { return .blocked }
+        guard let url = LocalPath.resolve(link, directory: workingDirectory) else { return .blocked }
         return .file(url)
     }
 
     fileprivate func follow(_ request: TerminalLinkRequest) {
         handledLink = true
         if !request.isExplicit, !request.link.contains("://"),
-           LocalPath.resolve(request.link, directory: directory) == nil,
+           LocalPath.resolve(request.link, directory: workingDirectory) == nil,
            let clickOrigin, let url = path(at: clickOrigin) {
             (window as? TerminalWindow)?.openLocal(url)
             return
         }
-        if let url = LocalPath.resolve(request.link, directory: directory),
+        if let url = LocalPath.resolve(request.link, directory: workingDirectory),
            LocalPath.canPreview(url), request.isAllowedByDefaultPolicy(),
            let host = window as? TerminalWindow {
             host.openPreview(url)
@@ -75,7 +74,7 @@ final class TerminalPane: LocalProcessTerminalView {
             cells += width
         }
         for n in row...last { line += rows[n].text }
-        return LocalPath.find(in: line, offset: offset, directory: directory)
+        return LocalPath.find(in: line, offset: offset, directory: workingDirectory)
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -99,7 +98,7 @@ final class TerminalPane: LocalProcessTerminalView {
 
     override func menu(for event: NSEvent) -> NSMenu? {
         guard let url = path(at: event.locationInWindow) ?? getSelection().flatMap({
-            LocalPath.resolve($0, directory: directory)
+            LocalPath.resolve($0, directory: workingDirectory)
         }) else { return super.menu(for: event) }
         let menu = NSMenu.toolContext()
         menu.autoenablesItems = false
@@ -145,39 +144,10 @@ final class TerminalPane: LocalProcessTerminalView {
         startLoginShell(shell, directory: directory, program: "Line", environment: variables)
     }
 
-    /// Read the local shell's real directory. Remote OSC titles are not filesystem paths.
-    var directory: String {
-        var info = proc_vnodepathinfo()
-        let size = Int32(MemoryLayout.size(ofValue: info))
-        guard process.running,
-              proc_pidinfo(process.shellPid, PROC_PIDVNODEPATHINFO, 0, &info, size) == size else {
-            return NSHomeDirectory()
-        }
-        let path = withUnsafeBytes(of: info.pvi_cdir.vip_path) {
-            String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self)
-        }
-        return FileManager.default.isExecutableFile(atPath: path) ? path : NSHomeDirectory()
-    }
-
-    var hasForegroundJob: Bool {
-        guard let group = foregroundProcessGroup else { return false }
-        return group != process.shellPid
-    }
-
     func apply(_ style: TextStyle) {
         if font.pointSize != CGFloat(style.size) { font = style.font }
         nativeForegroundColor = style.color
         needsDisplay = true
-    }
-
-    override func processTerminated(_ source: LocalProcess, exitCode: Int32?) {
-        super.processTerminated(source, exitCode: exitCode)
-        onExit?(paneID)
-    }
-
-    func stop() {
-        onExit = nil
-        if process.running { terminate() }
     }
 }
 

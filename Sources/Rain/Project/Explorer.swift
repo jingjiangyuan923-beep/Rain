@@ -1,28 +1,6 @@
 import AppCore
 import AppKit
 
-final class Entry: NSObject {
-    let url: URL
-    let folder: Bool
-    let depth: Int
-    var children: [Entry] = []
-    var watch: Watch?
-    var generation = 0
-    var pendingReveal: (name: String, expand: Bool)?
-
-    init(_ url: URL, _ folder: Bool, depth: Int = -1) {
-        self.url = url
-        self.folder = folder
-        self.depth = depth
-    }
-
-    func clearWatchesRecursively() {
-        generation += 1
-        watch = nil
-        for child in children { child.clearWatchesRecursively() }
-    }
-}
-
 final class ProjectTree: NSOutlineView {
     static let pathType = NSPasteboard.PasteboardType("com.rainide.project-path")
 
@@ -44,10 +22,9 @@ final class ProjectTree: NSOutlineView {
 }
 
 final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMenuDelegate {
-    private static let resourceKeys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey]
-    private static let resourceKeySet: Set<URLResourceKey> = Set(resourceKeys)
     private static let cellID = NSUserInterfaceItemIdentifier("file")
     private static let headerHeight: CGFloat = 39
+    private static let fileOptions: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
 
     let title = label("资源管理器", FontSize.header, .muted, .medium)
     let create = Action("plus", "在项目根目录新建文件或文件夹", 14)
@@ -55,7 +32,8 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
     let tree = ProjectTree(frame: NSRect(x: 0, y: 0, width: 218, height: 400))
     let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 218, height: 400))
 
-    var root: Entry?
+    private let model = DirectoryTreeModel()
+    var root: Entry? { model.root }
     let git = GitTracker()
     var gitChanged: () -> Void = {}
     var prepareCopy: (Entry) -> Bool = { _ in true }
@@ -65,10 +43,8 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
 
     private let imports = DispatchQueue(label: "rain.import", qos: .userInitiated)
     private let exports = ExportCopy()
-    private let reader = DispatchQueue(label: "rain.explorer", qos: .userInitiated)
     private var deepest = 0
     private var pendingImports = 0
-    private var rootUnreadable = false
 
     init() {
         super.init(.side)
@@ -81,6 +57,15 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
             menu.popUp(positioning: nil, at: NSPoint(x: 0, y: create.bounds.maxY), in: create)
         }
 
+        configureTree()
+        wireModel()
+        refresh.run = { [weak self] in self?.reloadExpanded() }
+        git.changed = { [weak self] in self?.updateVisibleGitBadges() }
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    private func configureTree() {
         tree.setDraggingSourceOperationMask(.copy, forLocal: false)
         tree.setDraggingSourceOperationMask(.copy, forLocal: true)
         tree.verticalMotionCanBeginDrag = true
@@ -114,33 +99,49 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         scroll.documentView = tree
+    }
 
-        refresh.run = { [weak self] in self?.reloadExpanded() }
-        git.changed = { [weak self] in
+    private func wireModel() {
+        model.onGitFolderDetected = { [weak self] url in self?.git.discover(from: url) }
+        model.onRootStateChanged = { [weak self] in self?.updateTitle() }
+        model.onEntryLoaded = { [weak self] entry, changed in
             guard let self else { return }
-            // Newly visible rows get the latest status when AppKit supplies their cells.
-            let rows = tree.rows(in: tree.visibleRect)
-            if rows.length > 0 {
-                for row in rows.location..<NSMaxRange(rows) {
-                    guard let entry = tree.item(atRow: row) as? Entry,
-                          let cell = tree.view(atColumn: 0, row: row, makeIfNecessary: false) as? FileCell else { continue }
-                    cell.decorate(entry, change: git.change(for: entry.url))
-                }
+            defer { revealPendingItem(in: entry) }
+            guard changed else { return }
+            let selected = tree.item(atRow: tree.selectedRow)
+            tree.reloadItem(entry === root ? nil : entry, reloadChildren: true)
+            if let selected, tree.row(forItem: selected) >= 0 {
+                tree.selectRowIndexes(IndexSet(integer: tree.row(forItem: selected)), byExtendingSelection: false)
             }
-            gitChanged()
         }
     }
 
-    required init?(coder: NSCoder) { fatalError() }
+    private func updateVisibleGitBadges() {
+        // Newly visible rows get the latest status when AppKit supplies their cells.
+        let rows = tree.rows(in: tree.visibleRect)
+        if rows.length > 0 {
+            for row in rows.location..<NSMaxRange(rows) {
+                guard let entry = tree.item(atRow: row) as? Entry,
+                      let cell = tree.view(atColumn: 0, row: row, makeIfNecessary: false) as? FileCell else { continue }
+                cell.decorate(entry, change: git.change(for: entry.url))
+            }
+        }
+        gitChanged()
+    }
+
+    func teardown() {
+        model.clearAllWatches()
+        git.reset()
+    }
 
     private func reloadExpanded() {
         guard let root else { return }
         git.refresh()
         git.discover(from: root.url)
-        load(root)
+        model.load(root)
         for row in 0..<tree.numberOfRows {
             if let entry = tree.item(atRow: row) as? Entry, tree.isItemExpanded(entry) {
-                load(entry)
+                model.load(entry)
             }
         }
     }
@@ -149,11 +150,11 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
         let compact = bounds.width < 178 && root != nil
         let value: String
         if pendingImports > 0 { value = compact ? "复制中" : "正在复制…" }
-        else if rootUnreadable { value = compact ? "不可读" : "无法读取目录" }
+        else if model.rootUnreadable { value = compact ? "不可读" : "无法读取目录" }
         else if let root { value = root.url.lastPathComponent }
         else { value = "资源管理器" }
         if title.stringValue != value { title.stringValue = value }
-        title.textColor = (root != nil && pendingImports == 0 && !rootUnreadable) ? .fg : .muted
+        title.textColor = (root != nil && pendingImports == 0 && !model.rootUnreadable) ? .fg : .muted
         title.toolTip = root?.url.path
     }
 
@@ -181,70 +182,14 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
     }
 
     func show(_ url: URL) {
-        root?.clearWatchesRecursively()
         git.reset()
-        let entry = Entry(url.resolvingSymlinksInPath(), true)
-        git.discover(from: entry.url)
         pendingImports = 0
-        rootUnreadable = false
         deepest = 0
         needsLayout = true
-        root = entry
         create.isHidden = false
+        model.reset(to: url)
+        if let root { git.discover(from: root.url) }
         tree.reloadData()
-        load(entry)
-    }
-
-    private func load(_ entry: Entry) {
-        if entry.watch == nil {
-            entry.watch = Watch(entry.url) { [weak self, weak entry] in
-                if let entry { self?.load(entry) }
-            }
-        }
-        entry.generation += 1
-        let ticket = entry.generation
-        let dirURL = entry.url
-        reader.async { [weak self, weak entry] in
-            let files = try? FileManager.default.contentsOfDirectory(at: dirURL, includingPropertiesForKeys: Self.resourceKeys)
-            let hasGit = files?.contains { $0.lastPathComponent == ".git" } == true
-            let items = (files ?? []).compactMap { file -> (URL, Bool)? in
-                if ProjectFiles.ignoredNames.contains(file.lastPathComponent) { return nil }
-                let attrs = try? file.resourceValues(forKeys: Self.resourceKeySet)
-                let folder = attrs?.isDirectory == true && attrs?.isSymbolicLink != true
-                // Preserve the root's path spelling (FileManager may expand /var to /private/var).
-                return (dirURL.appendingPathComponent(file.lastPathComponent, isDirectory: folder), folder)
-            }.sorted {
-                if $0.1 != $1.1 { return $0.1 }
-                return $0.0.lastPathComponent.localizedStandardCompare($1.0.lastPathComponent) == .orderedAscending
-            }
-            DispatchQueue.main.async { [weak self, weak entry] in
-                guard let self, let entry, ticket == entry.generation else { return }
-                if hasGit { git.discover(from: entry.url) }
-                if entry === root {
-                    rootUnreadable = files == nil
-                    updateTitle()
-                }
-                let unchanged = items.count == entry.children.count
-                    && zip(items, entry.children).allSatisfy { next, old in next.0 == old.url && next.1 == old.folder }
-                defer { revealPendingItem(in: entry) }
-                guard !unchanged else { return }
-
-                var existing = Dictionary(uniqueKeysWithValues: entry.children.map { ($0.url, $0) })
-                entry.children = items.map { url, isFolder in
-                    if let cached = existing[url], cached.folder == isFolder {
-                        existing.removeValue(forKey: url)
-                        return cached
-                    }
-                    return Entry(url, isFolder, depth: entry.depth + 1)
-                }
-                for removed in existing.values { removed.clearWatchesRecursively() }
-                let selected = tree.item(atRow: tree.selectedRow)
-                tree.reloadItem(entry === root ? nil : entry, reloadChildren: true)
-                if let selected, tree.row(forItem: selected) >= 0 {
-                    tree.selectRowIndexes(IndexSet(integer: tree.row(forItem: selected)), byExtendingSelection: false)
-                }
-            }
-        }
     }
 
     private func revealPendingItem(in directory: Entry) {
@@ -300,7 +245,7 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
             deepest = entry.depth + 1
             needsLayout = true
         }
-        if entry.watch == nil { load(entry) }
+        if entry.watch == nil { model.load(entry) }
     }
 
     func outlineViewItemDidCollapse(_ notification: Notification) {
@@ -356,7 +301,7 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
         else { tree.expandItem(entry) }
     }
 
-    // MARK: - Import from Finder and other apps
+    // MARK: - Import & file actions
 
     private func parent(of entry: Entry) -> Entry? {
         guard entry !== root, tree.row(forItem: entry) >= 0 else { return nil }
@@ -374,11 +319,9 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
         if directory !== root && !tree.isItemExpanded(directory) {
             tree.expandItem(directory) // outlineViewItemDidExpand loads its children.
         } else {
-            load(directory)
+            model.load(directory)
         }
     }
-
-    private static let fileOptions: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
 
     func outlineView(_ outlineView: NSOutlineView, validateDrop info: NSDraggingInfo,
                      proposedItem item: Any?, proposedChildIndex index: Int) -> NSDragOperation {
@@ -422,8 +365,11 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
                     if let directory, let last { refresh(directory, revealing: last) }
                 }
                 if !errors.isEmpty {
-                    _ = prompt("有 \(errors.count) 项未能复制到「\(destination.lastPathComponent)」",
-                               errors.prefix(5).joined(separator: "\n"), ["好"])
+                    _ = Alerts.choose(
+                        "有 \(errors.count) 项未能复制到「\(destination.lastPathComponent)」",
+                        detail: errors.prefix(5).joined(separator: "\n"),
+                        choices: ["好"]
+                    )
                 }
             }
         }
@@ -461,8 +407,12 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
 
     private func askCreate(_ item: NSMenuItem, folder: Bool) {
         guard let entry = item.representedObject as? Entry, let directory = container(for: entry),
-              let name = askName(folder ? "新建文件夹" : "新建文件", detail: "位置  \(directory.url.path)",
-                                 initial: folder ? "未命名文件夹" : "未命名.txt", confirm: "创建") else { return }
+              let name = Alerts.askText(
+                  folder ? "新建文件夹" : "新建文件",
+                  detail: "位置  \(directory.url.path)",
+                  initial: folder ? "未命名文件夹" : "未命名.txt",
+                  confirm: "创建"
+              ) else { return }
         do {
             let url = try ProjectFiles.create(in: directory.url, name: name, folder: folder)
             refresh(directory, revealing: url)
@@ -472,8 +422,12 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
 
     @objc private func askRename(_ item: NSMenuItem) {
         guard let entry = item.representedObject as? Entry,
-              let name = askName(entry.folder ? "重命名文件夹" : "重命名文件", detail: "",
-                                 initial: entry.url.lastPathComponent, confirm: "重命名") else { return }
+              let name = Alerts.askText(
+                  entry.folder ? "重命名文件夹" : "重命名文件",
+                  detail: "",
+                  initial: entry.url.lastPathComponent,
+                  confirm: "重命名"
+              ) else { return }
         do { try rename(entry, to: name) } catch { NSApp.presentError(error) }
     }
 
@@ -488,9 +442,11 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
 
     @objc private func askTrash(_ item: NSMenuItem) {
         guard let entry = item.representedObject as? Entry,
-              prompt("将「\(entry.url.lastPathComponent)」移到废纸篓？",
-                     entry.folder ? "文件夹内的所有内容也会移到废纸篓。" : entry.url.path,
-                     ["取消", "移到废纸篓"]) == 1 else { return }
+              Alerts.confirm(
+                  "将「\(entry.url.lastPathComponent)」移到废纸篓？",
+                  detail: entry.folder ? "文件夹内的所有内容也会移到废纸篓。" : entry.url.path,
+                  action: "移到废纸篓"
+              ) else { return }
         do { try trash(entry) } catch { NSApp.presentError(error) }
     }
 

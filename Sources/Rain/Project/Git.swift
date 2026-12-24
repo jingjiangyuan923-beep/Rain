@@ -161,10 +161,17 @@ private final class GitRepository {
         self.changed = changed
         var context = FSEventStreamContext(version: 0, info: Unmanaged.passUnretained(self).toOpaque(),
                                            retain: nil, release: nil, copyDescription: nil)
-        stream = FSEventStreamCreate(nil, { _, info, _, _, _, _ in
-            guard let info else { return }
-            Unmanaged<GitRepository>.fromOpaque(info).takeUnretainedValue().refresh()
-        }, &context, paths as CFArray, FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 0.35, 0)
+        let streamFlags = FSEventStreamCreateFlags(kFSEventStreamCreateFlagUseCFTypes | kFSEventStreamCreateFlagFileEvents)
+        stream = FSEventStreamCreate(nil, { _, info, numEvents, eventPaths, eventFlags, _ in
+            guard let info, numEvents > 0 else { return }
+            let repo = Unmanaged<GitRepository>.fromOpaque(info).takeUnretainedValue()
+            guard let paths = Unmanaged<CFArray>.fromOpaque(eventPaths).takeUnretainedValue() as? [String],
+                  paths.count == numEvents else {
+                repo.refresh()
+                return
+            }
+            repo.events(paths, flags: eventFlags)
+        }, &context, paths as CFArray, FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 0.35, streamFlags)
         if let stream {
             FSEventStreamSetDispatchQueue(stream, .main)
             FSEventStreamStart(stream)

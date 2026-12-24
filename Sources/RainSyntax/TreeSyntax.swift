@@ -1,73 +1,15 @@
+import AppCore
+import AppKit
 import Foundation
 import TreeSitter
-import TreeSitterSwift
-import TreeSitterPython
-import TreeSitterJavaScript
-import TreeSitterTypeScript
-import TreeSitterTSX
-import TreeSitterC
-import TreeSitterCPP
-import TreeSitterGo
-import TreeSitterRust
-import TreeSitterBash
-import TreeSitterJSON
 
-enum Grammar: String {
-    case swift, python, javascript, typescript, tsx, c, cpp, go, rust, bash, json
+package final class SyntaxTree {
+    package let grammar: Grammar
+    package let pointer: OpaquePointer
+    package let length: Int
+    package let starts: LineIndex
 
-    init?(file: URL) {
-        switch file.pathExtension.lowercased() {
-        case "swift": self = .swift
-        case "py", "pyw", "pyi": self = .python
-        case "js", "jsx", "mjs", "cjs": self = .javascript
-        case "ts", "mts", "cts": self = .typescript
-        case "tsx": self = .tsx
-        case "c": self = .c
-        case "cpp", "cc", "cxx", "h", "hpp", "hh", "hxx": self = .cpp
-        case "go": self = .go
-        case "rs": self = .rust
-        case "bash", "sh", "zsh": self = .bash
-        case "json", "jsonc", "jsonl": self = .json
-        default:
-            guard [".bashrc", ".bash_profile", ".zshrc", ".zprofile"].contains(file.lastPathComponent) else { return nil }
-            self = .bash
-        }
-    }
-
-    var language: OpaquePointer {
-        switch self {
-        case .swift: tree_sitter_swift()
-        case .python: tree_sitter_python()
-        case .javascript: tree_sitter_javascript()
-        case .typescript: tree_sitter_typescript()
-        case .tsx: tree_sitter_tsx()
-        case .c: tree_sitter_c()
-        case .cpp: tree_sitter_cpp()
-        case .go: tree_sitter_go()
-        case .rust: tree_sitter_rust()
-        case .bash: tree_sitter_bash()
-        case .json: tree_sitter_json()
-        }
-    }
-
-    var queries: [String] {
-        switch self {
-        case .javascript: ["javascript", "jsx"]
-        case .typescript: ["javascript", "typescript"]
-        case .tsx: ["javascript", "typescript", "jsx"]
-        case .cpp: ["c", "cpp"]
-        default: [rawValue]
-        }
-    }
-}
-
-final class SyntaxTree {
-    let grammar: Grammar
-    let pointer: OpaquePointer
-    let length: Int
-    let starts: LineIndex
-
-    init(_ grammar: Grammar, _ pointer: OpaquePointer, length: Int, starts: LineIndex) {
+    package init(_ grammar: Grammar, _ pointer: OpaquePointer, length: Int, starts: LineIndex) {
         self.grammar = grammar
         self.pointer = pointer
         self.length = length
@@ -77,12 +19,12 @@ final class SyntaxTree {
     deinit { ts_tree_delete(pointer) }
 
     // AppKit uses UTF-16 code units. Tree-sitter uses bytes for both offsets and columns.
-    static func point(_ position: Int, starts: LineIndex) -> TSPoint {
+    package static func point(_ position: Int, starts: LineIndex) -> TSPoint {
         let low = starts.row(at: position)
         return TSPoint(row: UInt32(low), column: UInt32((position - starts[low]) * 2))
     }
 
-    func editedCopy(_ edits: TextEdits, length newLength: Int, starts newStarts: LineIndex) -> OpaquePointer? {
+    package func editedCopy(_ edits: TextEdits, length newLength: Int, starts newStarts: LineIndex) -> OpaquePointer? {
         guard edits.prefix >= 0, edits.suffix >= 0, edits.prefix <= min(length, newLength),
               edits.suffix <= min(length, newLength) - edits.prefix,
               let copy = ts_tree_copy(pointer) else { return nil }
@@ -96,7 +38,7 @@ final class SyntaxTree {
         return copy
     }
 
-    func paintRange(after old: OpaquePointer?, edits: TextEdits) -> NSRange {
+    package func paintRange(after old: OpaquePointer?, edits: TextEdits) -> NSRange {
         guard let old else { return NSRange(location: 0, length: length) }
         // Include text edits even when the syntactic structure did not change.
         var lower = edits.prefix, upper = length - edits.suffix
@@ -115,12 +57,12 @@ final class SyntaxTree {
 }
 
 // Only accessed from the serial native highlighting queue.
-final class TreeSyntax {
+package final class TreeSyntax {
     private let parser: OpaquePointer
     private let query: HighlightQuery
     private let grammar: Grammar
 
-    init?(_ grammar: Grammar) {
+    package init?(_ grammar: Grammar) {
         guard let query = HighlightQuery(grammar), let parser = ts_parser_new() else { return nil }
         guard ts_parser_set_language(parser, grammar.language) else {
             ts_parser_delete(parser)
@@ -133,7 +75,7 @@ final class TreeSyntax {
 
     deinit { ts_parser_delete(parser) }
 
-    func highlight(_ source: String, starts: LineIndex, previous: SyntaxTree?, edits: TextEdits) -> Syntax.Result? {
+    package func highlight(_ source: String, starts: LineIndex, previous: SyntaxTree?, edits: TextEdits) -> Syntax.Result? {
         let buffer = Array(source.utf16)
         let old = previous?.grammar == grammar ? previous?.editedCopy(edits, length: buffer.count, starts: starts) : nil
         defer { if let old { ts_tree_delete(old) } }
@@ -146,5 +88,58 @@ final class TreeSyntax {
         let range = tree.paintRange(after: old, edits: edits)
         let spans = query.captures(in: range, tree: parsed, source: source)
         return Syntax.Result(range: range, spans: spans, tree: tree)
+    }
+}
+
+package enum Syntax {
+    package struct Span: Equatable {
+        package let range: NSRange
+        package let rgb: Int
+    }
+
+    package struct Result {
+        package let range: NSRange
+        package let spans: [Span]
+        package let tree: SyntaxTree?
+    }
+
+    private static let queue = DispatchQueue(label: "rain.syntax", qos: .userInitiated)
+    private static var engines: [Grammar: TreeSyntax] = [:]
+
+    package static let maximumLength = 1_000_000
+
+    package static func highlight(
+        _ source: @autoclosure () -> String,
+        file: URL,
+        starts: LineIndex,
+        previous: SyntaxTree?,
+        edits: TextEdits,
+        apply: @escaping (Result) -> Void
+    ) -> DispatchWorkItem? {
+        let length = starts.length
+        let clear = Result(range: NSRange(location: 0, length: length), spans: [], tree: nil)
+        guard length > 0, length <= maximumLength, let grammar = Grammar(file: file) else {
+            apply(clear)
+            return nil
+        }
+        let snapshot = source()
+        let work = DispatchWorkItem {
+            if engines[grammar] == nil { engines[grammar] = TreeSyntax(grammar) }
+            let result = engines[grammar]?.highlight(snapshot, starts: starts, previous: previous, edits: edits)
+            DispatchQueue.main.async { apply(result ?? clear) }
+        }
+        queue.async(execute: work)
+        return work
+    }
+
+    @MainActor
+    package static func paint(_ result: Result, on layout: NSLayoutManager) {
+        layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: result.range)
+        var palette: [Int: NSColor] = [:]
+        for span in result.spans {
+            let color = palette[span.rgb] ?? NSColor(span.rgb)
+            palette[span.rgb] = color
+            layout.addTemporaryAttribute(.foregroundColor, value: color, forCharacterRange: span.range)
+        }
     }
 }

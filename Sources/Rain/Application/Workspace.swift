@@ -1,64 +1,6 @@
 import AppCore
 import AppKit
 
-struct SidebarLayout {
-    let minimumWidth: CGFloat
-    var preferredWidth: CGFloat
-    var collapsed = false
-
-    func width(in available: CGFloat) -> CGFloat {
-        collapsed ? 0 : min(preferredWidth, max(0, available))
-    }
-
-    // Keep the pre-drag width when snapping closed, even after intermediate moves.
-    func dragged(to x: CGFloat, in available: CGFloat) -> Self {
-        var result = self
-        // A short pull from the window edge should reveal a usable panel.
-        result.collapsed = x < (collapsed ? 16 : minimumWidth / 2)
-        if !result.collapsed {
-            result.preferredWidth = max(minimumWidth, min(available, x))
-        }
-        return result
-    }
-}
-
-struct TerminalLayout {
-    enum Mode { case hidden, split, expanded }
-
-    private static let minimumHeight: CGFloat = 72 // Header, padding and one terminal row.
-    private static let topSnap: CGFloat = 32
-    private static let bottomSnap: CGFloat = 48
-    private var ratio: CGFloat = 0.45
-    var mode: Mode = .split
-
-    func height(in available: CGFloat) -> CGFloat {
-        switch mode {
-        case .hidden: return 0
-        case .expanded: return available
-        case .split:
-            let height = max(Self.minimumHeight, (available * ratio).rounded())
-            return min(max(0, available - Self.topSnap), height)
-        }
-    }
-
-    // Always start from the mouse-down layout so restoring after a snap
-    // returns to the split the user had before dragging.
-    func dragged(by delta: CGFloat, in available: CGFloat) -> Self {
-        guard available > 0 else { return self }
-        let target = height(in: available) + delta
-        var result = self
-        if target <= Self.bottomSnap {
-            result.mode = .hidden
-        } else if available - target <= Self.topSnap {
-            result.mode = .expanded
-        } else {
-            result.mode = .split
-            result.ratio = max(Self.minimumHeight, target) / available
-        }
-        return result
-    }
-}
-
 final class Workspace: Pane {
     enum ProjectDestination { case currentWindow, newWindow }
 
@@ -74,14 +16,6 @@ final class Workspace: Pane {
         static let minEditorLayout: CGFloat = 125
     }
 
-    private struct TabKey: Equatable {
-        let id: ObjectIdentifier
-        let title: String
-        let dirty: Bool
-        let active: Bool
-        let git: GitChange?
-    }
-
     private static let projectKey = "lastFolder"
 
     let top = Pane(.bar)
@@ -93,8 +27,8 @@ final class Workspace: Pane {
     let sideRule = Pane(.border)
     let bottomRule = Pane(.border)
     let splitRule = Pane(.border)
-    let sideHandle = Divider()
-    let horizontal = TerminalResizeHandle()
+    let sideHandle = ResizeDivider(orientation: .horizontal)
+    let horizontal = ResizeDivider(orientation: .vertical)
     let sideButton = Action("sidebar.left", "切换侧边栏  ⌘B", 15)
     let panelButton = Action("rectangle.bottomthird.inset.filled", "切换终端  ⌘J", 15)
     let folderButton = FolderButton("folder", "打开文件夹  ⌘O", 13, .fg)
@@ -108,9 +42,11 @@ final class Workspace: Pane {
     private let stocks = StockStrip()
     let dot = NSImageView()
 
-    var documents = [Document]()
-    var active: Document?
+    let store = DocumentStore()
+    var documents: [Document] { store.documents }
+    var active: Document? { store.active }
     var folder: URL? { sidebar.root?.url }
+
     private var filesLayout = SidebarLayout(minimumWidth: 155, preferredWidth: 228)
     private var searchLayout = SidebarLayout(minimumWidth: 260, preferredWidth: 350)
     private(set) var showingSearch = false
@@ -132,11 +68,7 @@ final class Workspace: Pane {
         }
     }
     var openPanel: (ProjectDestination) -> Void = { _ in }
-
     private let preferences: UserDefaults
-    private var ticket = 0
-    private var opening: URL?
-    private var lastTabKeys = [TabKey]()
 
     init(preferences: UserDefaults = .standard) {
         self.preferences = preferences
@@ -159,23 +91,58 @@ final class Workspace: Pane {
         editor.clipsToBounds = true
         editor.add(tabBG, tabs, path, welcome)
 
+        wireStore()
+        wireSidebar()
+        wireControls()
+        wireDividers()
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    private func wireStore() {
+        store.onDocumentAdded = { [weak self] doc in
+            guard let self else { return }
+            sidebar.git.discover(from: doc.url.deletingLastPathComponent())
+            editor.add(doc)
+        }
+        store.onActiveChanged = { [weak self] doc, focusEditor in
+            guard let self else { return }
+            if terminalLayout.mode == .expanded { terminalLayout.mode = .split }
+            welcome.isHidden = doc != nil
+            updateTabs()
+            needsLayout = true
+            layoutSubtreeIfNeeded()
+            if let doc {
+                doc.becameVisible()
+                // A tree click keeps ⌘C on the row, even if loading finishes after a terminal click.
+                if focusEditor { window?.makeFirstResponder(doc.focusView) }
+            } else if !console.isHidden {
+                window?.makeFirstResponder(console.current)
+            }
+        }
+        store.onTabsChanged = { [weak self] in self?.updateTabs() }
+        store.onSelectionChanged = { [weak self] in self?.updateStatus() }
+    }
+
+    private func wireSidebar() {
         sidebar.prepareCopy = { [weak self] entry in
-            guard let self else { return false }
-            let target = entry.url.resolvingSymlinksInPath().pathComponents
-            return documents
-                .filter { $0.url.pathComponents.starts(with: target) }
-                .allSatisfy { $0.flushAutosave() }
+            self?.store.flushMatching(prefix: entry.url.resolvingSymlinksInPath().pathComponents) ?? false
         }
         sidebar.prepareChange = { [weak self] entry in
             guard let self else { return false }
-            let path = self.itemPath(entry)
-            return documents.filter { $0.url.pathComponents.starts(with: path) }
-                .allSatisfy { $0.flushAutosave() }
+            return store.flushMatching(prefix: itemPath(entry))
         }
-        sidebar.didChange = { [weak self] entry, target in self?.itemChanged(entry, target: target) }
-        sidebar.picked = { [weak self] url, focusEditor in self?.openFile(url, focusEditor: focusEditor) }
+        sidebar.didChange = { [weak self] entry, target in
+            guard let self else { return }
+            store.relocateItems(at: itemPath(entry), target: target)
+        }
+        sidebar.picked = { [weak self] url, focusEditor in
+            self?.openFile(url, focusEditor: focusEditor)
+        }
         sidebar.gitChanged = { [weak self] in self?.updateTabs() }
+    }
 
+    private func wireControls() {
         for button in [folderButton, welcome.open] {
             button.run = { [weak self] in self?.openPanel(.currentWindow) }
         }
@@ -187,25 +154,27 @@ final class Workspace: Pane {
         welcome.terminal.run = { [weak self] in self?.newShell() }
         console.zoom.run = { [weak self] in self?.maximize() }
         console.update = { [weak self] in self?.updateStatus() }
+    }
 
+    private func wireDividers() {
         var sideStart = sideLayout
         sideHandle.begin = { [weak self] in
             guard let self else { return }
             sideStart = sideLayout
         }
-        sideHandle.drag = { [weak self] x in
+        sideHandle.dragX = { [weak self] x in
             guard let self else { return }
             sideLayout = sideStart.dragged(to: x, in: bounds.width - Metrics.minRightPane)
         }
-        var start = terminalLayout
+        var termStart = terminalLayout
         for handle in [horizontal, console.leftHandle, console.rightHandle] {
             handle.begin = { [weak self] in
                 guard let self else { return }
-                start = terminalLayout
+                termStart = terminalLayout
             }
-            handle.drag = { [weak self] delta in
+            handle.dragDeltaY = { [weak self] delta in
                 guard let self else { return }
-                let next = start.dragged(by: delta, in: bounds.height - Metrics.chromeHeight)
+                let next = termStart.dragged(by: delta, in: bounds.height - Metrics.chromeHeight)
                 let previous = terminalLayout.mode
                 terminalLayout = next
                 guard previous != next.mode else { return }
@@ -217,8 +186,6 @@ final class Workspace: Pane {
             }
         }
     }
-
-    required init?(coder: NSCoder) { fatalError() }
 
     override func layout() {
         super.layout()
@@ -315,28 +282,26 @@ final class Workspace: Pane {
         guard Self.accessibleDirectory(url),
               url.resolvingSymlinksInPath().path != folder?.resolvingSymlinksInPath().path else { return }
         if console.hasRunningTasks,
-           prompt("切换文件夹？", "当前窗口的终端和运行中的任务都会停止。其他项目窗口不受影响。",
-                  ["切换并停止", "取消"]) != 0 { return }
+           !Alerts.confirm(
+               "切换文件夹？",
+               detail: "当前窗口的终端和运行中的任务都会停止。其他项目窗口不受影响。",
+               action: "切换并停止"
+           ) { return }
         guard mayClose() else { return }
         shutdown()
-        documents.forEach { $0.removeFromSuperview() }
-        documents.removeAll()
-        show(nil)
+        store.removeAll()
         sideLayout.collapsed = false
         begin(url)
     }
 
     func shutdown() {
         search.dismiss(reset: true)
-        ticket += 1
-        opening = nil
-        documents.forEach { $0.teardown() }
-        sidebar.root?.clearWatchesRecursively()
-        sidebar.git.reset()
+        store.teardownAll()
+        sidebar.teardown()
         console.stopAll(quitting: true)
     }
 
-    func mayClose() -> Bool { documents.allSatisfy { $0.mayClose() } }
+    func mayClose() -> Bool { store.mayCloseAll() }
 
     func newShell() {
         if terminalLayout.mode == .hidden { terminalLayout.mode = .split }
@@ -379,52 +344,15 @@ final class Workspace: Pane {
         window?.makeFirstResponder(console.current)
     }
 
-    // MARK: - Documents & tabs
+    // MARK: - Documents, search & status
 
     // Resolve the parent only. Renaming or trashing a symlink leaves its target intact.
     private func itemPath(_ entry: Entry) -> [String] {
         entry.url.deletingLastPathComponent().resolvingSymlinksInPath().pathComponents + [entry.url.lastPathComponent]
     }
 
-    private func itemChanged(_ entry: Entry, target: URL?) {
-        let path = itemPath(entry)
-        let destination = target?.resolvingSymlinksInPath()
-        func relocated(_ url: URL) -> URL? {
-            guard let destination else { return nil }
-            return url.pathComponents.dropFirst(path.count).reduce(destination) {
-                $0.appendingPathComponent($1)
-            }
-        }
-        if let opening, opening.pathComponents.starts(with: path) {
-            ticket += 1
-            self.opening = nil
-            if let next = relocated(opening) { openFile(next) }
-        }
-        let affected = documents.filter { $0.url.pathComponents.starts(with: path) }
-        guard !affected.isEmpty else { return }
-        let previousIndex = documents.firstIndex { $0 === active } ?? 0
-        for doc in affected {
-            if let next = relocated(doc.url),
-               (doc.preview?.kind.isTextBacked == false) == (PreviewKind(next)?.isTextBacked == false) {
-                doc.relocate(to: next)
-            } else {
-                // A change between binary and text formats requires a fresh open.
-                documents.removeAll { $0 === doc }
-                doc.teardown()
-                doc.removeFromSuperview()
-            }
-        }
-        lastTabKeys.removeAll() // Parent-only renames also change tab tooltips.
-        if affected.contains(where: { $0 === active }) {
-            if documents.contains(where: { $0 === active }) { show(active) }
-            else { show(documents.isEmpty ? nil : documents[min(previousIndex, documents.count - 1)]) }
-        } else {
-            updateTabs()
-        }
-    }
-
     func showSource(_ doc: Document) {
-        if terminalLayout.mode == .expanded || active !== doc { show(doc) }
+        if terminalLayout.mode == .expanded || active !== doc { store.show(doc) }
         if doc.preview?.showing == true { doc.preview?.toggle() }
         window?.makeFirstResponder(doc.text)
     }
@@ -443,77 +371,11 @@ final class Workspace: Pane {
     }
 
     func openFile(_ url: URL, focusEditor: Bool = true, then: ((Document) -> Void)? = nil) {
-        ticket += 1
-        let id = ticket
-        let resolved = url.resolvingSymlinksInPath()
-        opening = nil
-        if let doc = documents.first(where: { $0.url == resolved }) {
-            show(doc, focusEditor: focusEditor)
-            then?(doc)
-            return
-        }
-        opening = resolved
-        Document.open(url) { [weak self] doc in
-            guard let self, id == ticket else { return }
-            opening = nil
-            guard let doc else {
-                let detail = PreviewKind(resolved)?.isTextBacked == false
-                    ? "请检查文件是否存在并且有读取权限。"
-                    : "请确认文件存在、有读取权限，且内容为不含空字节的 UTF-8 文本。"
-                _ = prompt("无法打开 \(url.lastPathComponent)", detail, ["好"])
-                return
-            }
-            documents.append(doc)
-            sidebar.git.discover(from: doc.url.deletingLastPathComponent())
-            editor.add(doc)
-            doc.changed = { [weak self] in self?.updateTabs() }
-            doc.selection = { [weak self] in self?.updateStatus() }
-            show(doc, focusEditor: focusEditor)
-            then?(doc)
-        }
-    }
-
-    func show(_ doc: Document?, focusEditor: Bool = true) {
-        if let active, active !== doc, documents.contains(where: { $0 === active }) {
-            active.flushAutosave()
-        }
-        active = doc
-        if terminalLayout.mode == .expanded { terminalLayout.mode = .split }
-        documents.forEach { $0.isHidden = $0 !== doc }
-        welcome.isHidden = doc != nil
-        updateTabs()
-        needsLayout = true
-        layoutSubtreeIfNeeded()
-        if let doc {
-            doc.becameVisible()
-            // A tree click keeps ⌘C on the row, even if loading finishes after a terminal click.
-            if focusEditor { window?.makeFirstResponder(doc.focusView) }
-        } else if !console.isHidden {
-            window?.makeFirstResponder(console.current)
-        }
+        store.open(url, focusEditor: focusEditor, then: then)
     }
 
     func updateTabs() {
-        let keys = documents.map {
-            TabKey(id: ObjectIdentifier($0), title: $0.url.lastPathComponent, dirty: $0.dirty,
-                   active: $0 === active, git: sidebar.git.change(for: $0.url))
-        }
-        if keys != lastTabKeys {
-            lastTabKeys = keys
-            let list = zip(documents, keys).map { doc, key -> Tab in
-                let tab = Tab(key.title, icon: fileStyle(doc.url), active: key.active, titleColor: key.git?.color)
-                tab.choose.toolTip = [doc.url.path, key.git.map { "Git · " + $0.detail }].compactMap { $0 }.joined(separator: "\n")
-                if doc.dirty {
-                    tab.close.image = symbol("circle.fill", 7)
-                    tab.close.contentTintColor = .accent
-                }
-                tab.choose.run = { [weak self, weak doc] in self?.show(doc) }
-                tab.close.run = { [weak self, weak doc] in if let doc { self?.close(doc) } }
-                return tab
-            }
-            tabs.show(list, active: documents.firstIndex { $0 === active } ?? 0)
-        }
-
+        store.syncTabs(into: tabs, git: sidebar.git)
         if let active {
             var parts = active.url.pathComponents
             if let folder {
@@ -544,23 +406,14 @@ final class Workspace: Pane {
         }
         status.stringValue = summary + "     ·     \(console.shells.count) 个终端"
         detail.stringValue = active?.status ?? "\(console.current?.program ?? "")      UTF-8"
-        window?.isDocumentEdited = documents.contains { $0.dirty }
-    }
-
-    func close(_ doc: Document) {
-        guard let index = documents.firstIndex(of: doc), doc.mayClose() else { return }
-        documents.remove(at: index)
-        doc.teardown()
-        doc.removeFromSuperview()
-        let next = active === doc ? (documents.isEmpty ? nil : documents[min(index, documents.count - 1)]) : active
-        show(next)
+        window?.isDocumentEdited = store.hasDirtyDocuments
     }
 
     func closeTab() {
         if !console.isHidden, let current = console.current, window?.firstResponder === current || active == nil {
             console.close(current)
         } else if let active {
-            close(active)
+            store.close(active)
         }
     }
 }

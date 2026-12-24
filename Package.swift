@@ -36,12 +36,20 @@ let package = Package(
     ] + syntaxDependencies,
     targets: [
         .target(name: "AppCore", dependencies: ["SwiftTerm"]),
+        .target(name: "RainSyntax", dependencies: ["AppCore"] + syntaxProducts),
         .executableTarget(
-            name: "Rain", dependencies: shared + syntaxProducts,
+            name: "Rain",
+            dependencies: shared + ["RainSyntax"],
             resources: [.copy("Assets/Markdown"), .copy("Assets/Office")]
         ),
-        .executableTarget(name: "Line", dependencies: shared, resources: [.copy("Assets/Markdown")]),
-        .testTarget(name: "RainTests", dependencies: ["Rain"]),
+        .executableTarget(
+            name: "Line",
+            dependencies: shared,
+            resources: [.copy("Assets/Markdown")]
+        ),
+        .testTarget(name: "AppCoreTests", dependencies: ["AppCore"]),
+        .testTarget(name: "RainSyntaxTests", dependencies: ["RainSyntax"]),
+        .testTarget(name: "RainTests", dependencies: ["Rain", "RainSyntax", "AppCore"]),
         .testTarget(name: "LineTests", dependencies: ["Line", "AppCore"])
     ],
     swiftLanguageModes: [.v5]

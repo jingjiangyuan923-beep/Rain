@@ -181,3 +181,58 @@ final class PageScroll: NSScrollView {
         reflectScrolledClipView(contentView)
     }
 }
+
+@MainActor
+final class PDFPreview: PreviewRenderer {
+    private let url: URL
+    private weak var host: PreviewHost?
+    private var scrollView: PageScroll?
+    private var generation = 0
+
+    var focusView: NSView? { scrollView?.selectionView }
+
+    init(url: URL, host: PreviewHost) {
+        self.url = url
+        self.host = host
+    }
+
+    func refresh(source: String) {
+        generation += 1
+        let ticket = generation
+        let file = url
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            var pages = [CGPDFPage]()
+            if let document = CGPDFDocument(file as CFURL), document.isUnlocked, document.numberOfPages > 0 {
+                pages = (1...document.numberOfPages).compactMap { document.page(at: $0) }
+            }
+            let selectable = PDFDocument(url: file)
+            DispatchQueue.main.async { [weak self] in
+                guard let self, ticket == self.generation else { return }
+                guard !pages.isEmpty else {
+                    self.scrollView = nil
+                    self.host?.rendererDidShowNotice("PDF 已加密或无法读取，请用右上角的按钮在默认应用中打开。")
+                    return
+                }
+                let view = PageScroll(pages, textDocument: selectable)
+                self.scrollView = view
+                self.host?.rendererDidUpdateCaption("PDF   ·   \(view.count) 页")
+                self.host?.rendererDidDisplay(view)
+                self.host?.rendererDidRequestFocus(view.selectionView)
+            }
+        }
+    }
+
+    func zoom(factor: CGFloat) {
+        if let scrollView { scrollView.scale(scrollView.zoom * factor) }
+    }
+
+    func resetZoom() {
+        scrollView?.scale(1)
+    }
+
+    func teardown() {
+        generation += 1
+        scrollView?.removeFromSuperview()
+        scrollView = nil
+    }
+}

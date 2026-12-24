@@ -1,7 +1,6 @@
-import AppCore
 import AppKit
 
-extension NSTextView {
+package extension NSTextView {
     func useEditingMenu() {
         if #available(macOS 15, *) { writingToolsBehavior = .none }
         let editing = NSMenu.toolContext()
@@ -12,14 +11,14 @@ extension NSTextView {
 
 // AppKit rebuilds the field editor's menu when there is a selection. Return the
 // original menu after that step so lookup, translation and services stay out.
-class EditingField: NSTextField, NSTextViewDelegate {
-    func textView(_ view: NSTextView, menu: NSMenu, for event: NSEvent, at index: Int) -> NSMenu? {
+open class EditingField: NSTextField, NSTextViewDelegate {
+    open func textView(_ view: NSTextView, menu: NSMenu, for event: NSEvent, at index: Int) -> NSMenu? {
         view.menu
     }
 }
 
-final class SearchField: NSSearchField, NSTextViewDelegate {
-    func textView(_ view: NSTextView, menu: NSMenu, for event: NSEvent, at index: Int) -> NSMenu? {
+package final class SearchField: NSSearchField, NSTextViewDelegate {
+    package func textView(_ view: NSTextView, menu: NSMenu, for event: NSEvent, at index: Int) -> NSMenu? {
         view.menu
     }
 }

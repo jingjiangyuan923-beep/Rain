@@ -26,38 +26,12 @@ enum FontSize {
     static let notice: CGFloat = 15
 }
 
-class Pane: NSView {
-    override var isFlipped: Bool { true }
-
-    init(_ color: NSColor = .clear) {
-        super.init(frame: .zero)
-        wantsLayer = true
-        layer?.backgroundColor = color.cgColor
-    }
-
-    required init?(coder: NSCoder) { fatalError() }
-
-    func add(_ views: NSView...) { views.forEach(addSubview) }
-}
-
-extension NSView {
-    func place(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) {
-        let rect = NSRect(x: x.rounded(), y: y.rounded(), width: max(0, w.rounded()), height: max(0, h.rounded()))
-        if frame != rect { frame = rect }
-    }
-}
-
 func label(_ value: String, _ size: CGFloat = 12, _ color: NSColor = .fg, _ weight: NSFont.Weight = .regular) -> NSTextField {
-    let field = NSTextField(labelWithString: value)
-    field.font = .systemFont(ofSize: size, weight: weight)
-    field.textColor = color
-    field.lineBreakMode = .byTruncatingTail
-    return field
+    makeLabel(value, size: size, color: color, weight: weight)
 }
 
 func symbol(_ name: String, _ size: CGFloat = 13) -> NSImage? {
-    NSImage(systemSymbolName: name, accessibilityDescription: nil)?
-        .withSymbolConfiguration(.init(pointSize: size, weight: .regular))
+    symbolImage(name, size: size)
 }
 
 class Action: NSButton {
@@ -108,7 +82,7 @@ class Action: NSButton {
 }
 
 func fileStyle(_ url: URL) -> (String, NSColor) {
-    if PreviewKind(url) == .image { return ("photo", NSColor(0xc19aed)) }
+    if FileFormats.isImage(url) { return ("photo", NSColor(0xc19aed)) }
     switch url.pathExtension.lowercased() {
     case "swift": return ("swift", NSColor(0xff926d))
     case "ts", "tsx", "py", "go", "css": return ("chevron.left.forwardslash.chevron.right", NSColor(0x76b8ff))
@@ -117,52 +91,9 @@ func fileStyle(_ url: URL) -> (String, NSColor) {
     case "pdf": return ("doc.richtext", NSColor(0xfa837b))
     case "ppt", "pptx": return ("rectangle.on.rectangle", NSColor(0xf89a6e))
     case "doc", "docx": return ("doc.text.fill", NSColor(0x74abff))
-    case "md", "markdown", "txt": return ("doc.text", NSColor(0x87b6ec))
+    case "md", "markdown", "mdown", "mkd", "txt": return ("doc.text", NSColor(0x87b6ec))
     case "svg": return ("photo", NSColor(0xc19aed))
     case "sh", "zsh": return ("terminal", .accent)
     default: return ("doc", .muted)
     }
-}
-
-final class Divider: Pane {
-    var begin: () -> Void = {}
-    var drag: (CGFloat) -> Void = { _ in }
-
-    override func mouseDown(with event: NSEvent) {
-        begin()
-    }
-
-    override func resetCursorRects() {
-        addCursorRect(bounds, cursor: .resizeLeftRight)
-    }
-
-    override func mouseDragged(with event: NSEvent) {
-        guard let superview else { return }
-        drag(superview.convert(event.locationInWindow, from: nil).x)
-    }
-}
-
-func prompt(_ message: String, _ detail: String, _ choices: [String]) -> Int {
-    let alert = NSAlert()
-    alert.messageText = message
-    alert.informativeText = detail
-    for choice in choices { alert.addButton(withTitle: choice) }
-    return alert.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
-}
-
-func askName(_ message: String, detail: String, initial: String, confirm: String) -> String? {
-    let alert = NSAlert()
-    alert.messageText = message
-    alert.informativeText = detail
-    let field = EditingField(frame: NSRect(x: 0, y: 0, width: 320, height: 24))
-    field.usesSingleLineMode = true
-    field.stringValue = initial
-    alert.accessoryView = field
-    alert.addButton(withTitle: confirm)
-    alert.addButton(withTitle: "取消")
-    alert.window.initialFirstResponder = field
-    field.selectText(nil)
-    (field.currentEditor() as? NSTextView)?.useEditingMenu()
-    guard alert.runModal() == .alertFirstButtonReturn else { return nil }
-    return field.stringValue
 }

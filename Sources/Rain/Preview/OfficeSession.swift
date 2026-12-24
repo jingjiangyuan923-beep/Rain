@@ -1,20 +1,21 @@
+import AppCore
 import AppKit
-import ImageIO
-import UniformTypeIdentifiers
 import WebKit
 
 // A private file editing session per open DOCX/PPTX tab. No external application is opened on edit.
+@MainActor
 final class OfficeSession: NSObject, WKScriptMessageHandler {
     static var backupDirectory: URL?
 
-    private static func backupRoot() throws -> URL {
-        if let backupDirectory { return backupDirectory }
+    private nonisolated static func backupRoot(override: URL?) throws -> URL {
+        if let override { return override }
         return try FileManager.default
             .url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
             .appendingPathComponent("Rain/Backups", isDirectory: true)
     }
 
-    private static let zipSignature: [UInt8] = [80, 75, 3, 4]
+    private nonisolated static let zipSignature: [UInt8] = [80, 75, 3, 4]
+    private static let editorCSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'"
 
     let url: URL
     private let queue = DispatchQueue(label: "rain.office.autosave", qos: .userInitiated)
@@ -75,9 +76,9 @@ final class OfficeSession: NSObject, WKScriptMessageHandler {
         queue.async { [weak self] in
             let same = FileFingerprint.of(url: file) == expectedHash
             DispatchQueue.main.async { [weak self] in
-                guard let self, !invalidated, !same, revision == expectedRevision, writing == 0 else { return }
-                conflict = true
-                status("磁盘文件已变更，已暂停自动保存", failure: true)
+                guard let self, !self.invalidated, !same, self.revision == expectedRevision, self.writing == 0 else { return }
+                self.conflict = true
+                self.status("磁盘文件已变更，已暂停自动保存", failure: true)
             }
         }
     }
@@ -98,14 +99,13 @@ final class OfficeSession: NSObject, WKScriptMessageHandler {
                 let fingerprint = FileFingerprint.of(original)
                 let encoded = original.base64EncodedString()
                 DispatchQueue.main.async { [weak self] in
-                    guard let self, !invalidated, let editor else { return }
-                    initialBackupSource = original
-                    baseFingerprint = fingerprint
-                    let html = """
-                    <!doctype html><html><head><meta charset="utf-8">
-                    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">
-                    </head><body><div hidden id="data" data-format="\(target)">\(encoded)</div></body></html>
-                    """
+                    guard let self, !self.invalidated, let editor = self.editor else { return }
+                    self.initialBackupSource = original
+                    self.baseFingerprint = fingerprint
+                    let html = PreviewHTML.document(
+                        policy: Self.editorCSP,
+                        body: "<div hidden id=\"data\" data-format=\"\(target)\">\(encoded)</div>"
+                    )
                     editor.loadHTMLString(html, baseURL: nil)
                 }
             } catch {
@@ -152,6 +152,7 @@ final class OfficeSession: NSObject, WKScriptMessageHandler {
         let file = url
         let priorBackup = backup
         let backupPayload = initialBackupSource
+        let backupOverride = Self.backupDirectory
         queue.async { [weak self] in
             do {
                 guard let bytes = Data(base64Encoded: encoded),
@@ -160,10 +161,10 @@ final class OfficeSession: NSObject, WKScriptMessageHandler {
                 }
                 guard FileFingerprint.of(url: file) == expectedHash else {
                     DispatchQueue.main.async { [weak self] in
-                        guard let self, !invalidated else { return }
-                        writing = 0
-                        conflict = true
-                        status("磁盘文件已更改，自动保存暂停", failure: true)
+                        guard let self, !self.invalidated else { return }
+                        self.writing = 0
+                        self.conflict = true
+                        self.status("磁盘文件已更改，自动保存暂停", failure: true)
                     }
                     return
                 }
@@ -172,7 +173,7 @@ final class OfficeSession: NSObject, WKScriptMessageHandler {
                     backupURL = priorBackup
                 } else {
                     let fm = FileManager.default
-                    let folder = try Self.backupRoot().appendingPathComponent(UUID().uuidString, isDirectory: true)
+                    let folder = try Self.backupRoot(override: backupOverride).appendingPathComponent(UUID().uuidString, isDirectory: true)
                     try fm.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
                     backupURL = folder.appendingPathComponent(file.lastPathComponent)
                     let originalBytes = try backupPayload ?? Data(contentsOf: file)
@@ -181,23 +182,23 @@ final class OfficeSession: NSObject, WKScriptMessageHandler {
                 try bytes.write(to: file, options: .atomic)
                 let nextHash = FileFingerprint.of(bytes)
                 DispatchQueue.main.async { [weak self] in
-                    guard let self, !invalidated else { return }
-                    initialBackupSource = nil
-                    baseFingerprint = nextHash
-                    backup = backupURL
-                    savedVersion = number
-                    if queued?.0 == number { queued = nil }
-                    revision += 1
-                    writing = 0
-                    status(dirty ? "待保存" : "已自动保存")
-                    didWrite()
-                    if dirty { flush() }
+                    guard let self, !self.invalidated else { return }
+                    self.initialBackupSource = nil
+                    self.baseFingerprint = nextHash
+                    self.backup = backupURL
+                    self.savedVersion = number
+                    if self.queued?.0 == number { self.queued = nil }
+                    self.revision += 1
+                    self.writing = 0
+                    self.status(self.dirty ? "待保存" : "已自动保存")
+                    self.didWrite()
+                    if self.dirty { self.flush() }
                 }
             } catch {
                 DispatchQueue.main.async { [weak self] in
-                    guard let self, !invalidated else { return }
-                    writing = 0
-                    status("保存失败，按 ⌘S 重试", failure: true)
+                    guard let self, !self.invalidated else { return }
+                    self.writing = 0
+                    self.status("保存失败，按 ⌘S 重试", failure: true)
                 }
             }
         }
@@ -226,6 +227,6 @@ final class OfficeSession: NSObject, WKScriptMessageHandler {
         }
         if !dirty { return true }
         let detail = writing != 0 ? "文档仍在写入磁盘，建议稍候再关闭。" : message
-        return prompt("修改尚未写入原文档", detail, ["继续编辑", "放弃本次修改"]) == 1
+        return Alerts.confirm("修改尚未写入原文档", detail: detail, action: "放弃本次修改", cancel: "继续编辑")
     }
 }

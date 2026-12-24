@@ -1,6 +1,7 @@
 import AppCore
 import AppKit
 
+@MainActor
 final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let preferences: UserDefaults
     private(set) var windows = [RainWindow]()
@@ -23,13 +24,11 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let window = RainWindow(preferences: preferences)
         window.delegate = self
         window.center()
-        if let prior = NSApp.keyWindow as? RainWindow ?? windows.last {
-            let topLeft = NSPoint(x: prior.frame.minX + 24, y: prior.frame.maxY - 24)
-            window.setFrameTopLeftPoint(topLeft)
-            window.setFrame(window.constrainFrameRect(window.frame, to: prior.screen), display: false)
-        } else {
-            window.setFrameAutosaveName("Rain.Main")
-        }
+        WindowCascade.position(
+            window,
+            relativeTo: NSApp.keyWindow as? RainWindow ?? windows.last,
+            autosaveName: "Rain.Main"
+        )
         window.space.openPanel = { [weak self, weak window] destination in
             guard let window else { return }
             self?.chooseProjects(in: window, destination: destination)
@@ -78,11 +77,11 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func windowDidResignKey(_ notification: Notification) {
-        (notification.object as? RainWindow)?.space.documents.forEach { $0.flushAutosave() }
+        (notification.object as? RainWindow)?.space.store.flushAllAutosaves()
     }
 
     func windowDidBecomeKey(_ notification: Notification) {
-        (notification.object as? RainWindow)?.space.documents.forEach { $0.checkDisk() }
+        (notification.object as? RainWindow)?.space.store.checkAllDisk()
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {

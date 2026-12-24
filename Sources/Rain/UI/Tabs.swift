@@ -1,3 +1,4 @@
+import AppCore
 import AppKit
 
 private final class TerminalName: EditingField {

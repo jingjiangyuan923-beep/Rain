@@ -1,11 +1,11 @@
 import Foundation
 
 // Debounced kqueue watcher for a single file or directory descriptor.
-final class Watch {
+package final class FileWatch {
     private let source: DispatchSourceFileSystemObject
     private var pending: DispatchWorkItem?
 
-    init?(_ url: URL, changed: @escaping () -> Void) {
+    package init?(_ url: URL, debounce: TimeInterval = 0.16, changed: @escaping () -> Void) {
         let fd = open(url.path, O_EVTONLY)
         guard fd >= 0 else { return nil }
         source = DispatchSource.makeFileSystemObjectSource(
@@ -18,7 +18,7 @@ final class Watch {
             self?.pending?.cancel()
             let job = DispatchWorkItem(block: changed)
             self?.pending = job
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.16, execute: job)
+            DispatchQueue.main.asyncAfter(deadline: .now() + debounce, execute: job)
         }
         source.resume()
     }

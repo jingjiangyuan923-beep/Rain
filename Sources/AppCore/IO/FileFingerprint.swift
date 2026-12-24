@@ -1,16 +1,16 @@
-import Foundation
 import CryptoKit
+import Foundation
 
-struct FileFingerprint: Equatable {
-    let size: Int
-    let digest: Data
+package struct FileFingerprint: Equatable, Sendable {
+    package let size: Int
+    package let digest: Data
 
-    static func of(_ data: Data) -> FileFingerprint {
+    package static func of(_ data: Data) -> FileFingerprint {
         FileFingerprint(size: data.count, digest: Data(SHA256.hash(data: data)))
     }
 
-    // Stream large Office files to avoid holding another full copy in memory.
-    static func of(url: URL) -> FileFingerprint? {
+    // Stream large files to avoid holding another full copy in memory.
+    package static func of(url: URL) -> FileFingerprint? {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
         var hasher = SHA256()

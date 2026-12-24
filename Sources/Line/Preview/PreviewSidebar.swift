@@ -1,38 +1,32 @@
 import AppCore
 import AppKit
 import WebKit
-import UniformTypeIdentifiers
-
-// The document may reference images below its directory, including after symlink resolution.
-private final class LocalImages: NSObject, WKURLSchemeHandler {
-    var directory: URL?
-
-    func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
-        guard let url = task.request.url, url.host == "local", let directory else {
-            task.didFailWithError(URLError(.badURL))
-            return
-        }
-        let file = URL(fileURLWithPath: url.path).standardizedFileURL.resolvingSymlinksInPath()
-        guard file.pathComponents.starts(with: directory.pathComponents),
-              LocalPath.isImage(file),
-              let type = UTType(filenameExtension: file.pathExtension)?.preferredMIMEType,
-              let info = try? file.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]),
-              info.isRegularFile == true, (info.fileSize ?? 0) <= 16 * 1024 * 1024,
-              let data = try? Data(contentsOf: file, options: .mappedIfSafe) else {
-            task.didFailWithError(URLError(.noPermissionsToReadFile))
-            return
-        }
-        task.didReceive(URLResponse(url: url, mimeType: type, expectedContentLength: data.count, textEncodingName: nil))
-        task.didReceive(data)
-        task.didFinish()
-    }
-
-    func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
-}
 
 final class PreviewSidebar: NSView, WKNavigationDelegate {
     override var isFlipped: Bool { true }
-    private let images = LocalImages()
+    private static let policy = "default-src 'none'; style-src 'unsafe-inline'; img-src line-file:; base-uri 'none'; form-action 'none'"
+    private static let stylesheet = """
+        <style>
+        :root{color-scheme:dark;background:#22262e;color:#e1e6ee;font:15px/1.72 -apple-system,sans-serif}
+        body{max-width:760px;margin:auto;padding:20px 24px 60px;overflow-wrap:anywhere}
+        h1,h2,h3,h4{line-height:1.35;margin:1.35em 0 .65em}h1{font-size:1.7em}h2{font-size:1.35em}
+        h1,h2{border-bottom:1px solid #3b424f;padding-bottom:.35em}body>:first-child{margin-top:0}
+        a{color:#71dec6}pre,code{font:13px/1.65 ui-monospace,monospace;background:#2d333e;border-radius:5px}
+        code{padding:2px 4px}pre{overflow:auto;padding:14px}pre code{padding:0}
+        pre.source{background:none;padding:0;white-space:pre-wrap}blockquote{margin:1em 0;padding-left:14px;border-left:3px solid #71dec6;color:#b9c3d1}
+        table{border-collapse:collapse;display:block;overflow:auto}th,td{border:1px solid #414957;padding:5px 10px}
+        th{background:#2d333e}img{max-width:100%}ul,ol{padding-left:1.5em}hr{border:0;border-top:1px solid #414957}
+        a img{cursor:zoom-in;border-radius:5px}.remote{display:inline-block;background:#2d333e;padding:3px 10px;border-radius:6px}
+        body:has(.photo){padding:0;max-width:none}.photo{display:grid;place-items:center;min-height:100vh}
+        .photo img{display:block;max-width:calc(100vw - 28px);max-height:calc(100vh - 28px);cursor:pointer}
+        </style>
+        """
+
+    private let images = LocalAssetSchemeHandler(
+        pathMode: .absolute,
+        allowedExtensions: Set(FileFormats.webImageExtensions),
+        maxFileSize: 16 * 1024 * 1024
+    )
     private let name = NSTextField(labelWithString: "")
     private let path = NSButton()
     private let mode = NSSegmentedControl(labels: ["预览", "源码"], trackingMode: .selectOne, target: nil, action: nil)
@@ -51,7 +45,6 @@ final class PreviewSidebar: NSView, WKNavigationDelegate {
     init(url: URL) {
         self.url = url
         let config = WKWebViewConfiguration()
-        config.websiteDataStore = .nonPersistent()
         config.setURLSchemeHandler(images, forURLScheme: "line-file")
         web = PreviewWebView(configuration: config, editable: false)
         super.init(frame: .zero)
@@ -70,21 +63,11 @@ final class PreviewSidebar: NSView, WKNavigationDelegate {
         path.lineBreakMode = .byTruncatingMiddle
         path.target = self
         path.action = #selector(reveal)
-        func tool(_ button: NSButton, _ image: String, _ title: String, _ action: Selector) {
-            button.bezelStyle = .recessed
-            button.showsBorderOnlyWhileMouseInside = true
-            button.image = NSImage(systemSymbolName: image, accessibilityDescription: title)
-            button.imagePosition = .imageOnly
-            button.toolTip = title
-            button.setAccessibilityLabel(title)
-            button.target = self
-            button.action = action
-        }
-        tool(copyButton, "doc.on.doc", "复制完整路径", #selector(copyPath))
-        tool(backButton, "chevron.left", "返回上一个预览", #selector(goBack))
-        tool(browserButton, "safari", "在浏览器中打开图片", #selector(openImageInBrowser))
-        tool(reloadButton, "arrow.clockwise", "重新载入  ⌘R", #selector(reload))
-        tool(closeButton, "xmark", "关闭侧栏", #selector(closeSidebar))
+        copyButton.configureIconButton(symbol: "doc.on.doc", toolTip: "复制完整路径", target: self, action: #selector(copyPath))
+        backButton.configureIconButton(symbol: "chevron.left", toolTip: "返回上一个预览", target: self, action: #selector(goBack))
+        browserButton.configureIconButton(symbol: "safari", toolTip: "在浏览器中打开图片", target: self, action: #selector(openImageInBrowser))
+        reloadButton.configureIconButton(symbol: "arrow.clockwise", toolTip: "重新载入  ⌘R", target: self, action: #selector(reload))
+        closeButton.configureIconButton(symbol: "xmark", toolTip: "关闭侧栏", target: self, action: #selector(closeSidebar))
         for view in [web, name, mode, path, reloadButton, closeButton, copyButton, backButton, browserButton] {
             addSubview(view)
         }
@@ -120,17 +103,18 @@ final class PreviewSidebar: NSView, WKNavigationDelegate {
         mode.isHidden = LocalPath.isImage(file)
         browserButton.isHidden = !mode.isHidden
         needsLayout = true
-        images.directory = file.deletingLastPathComponent().resolvingSymlinksInPath()
+        images.root = file.deletingLastPathComponent().resolvingSymlinksInPath()
         name.stringValue = file.lastPathComponent
         name.toolTip = file.path
         path.attributedTitle = NSAttributedString(string: file.path, attributes: [
-            .foregroundColor: NSColor.mintAccent, .font: NSFont.systemFont(ofSize: 12)])
+            .foregroundColor: NSColor.mintAccent, .font: NSFont.systemFont(ofSize: 12)
+        ])
         path.toolTip = file.path + "\n在访达中显示"
         if !preserveMode { mode.selectedSegment = 0 }
         rendered = nil
         if LocalPath.isImage(file) {
             web.isHidden = false
-            let src = Self.escape(file.lastPathComponent.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")
+            let src = PreviewHTML.escape(file.lastPathComponent.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")
             display("""
             <div class="photo"><a href="\(src)" title="在浏览器中打开图片">
             <img src="\(src)" alt="无法显示图片，点击用浏览器打开"></a></div>
@@ -148,7 +132,7 @@ final class PreviewSidebar: NSView, WKNavigationDelegate {
                     self.rendered = value
                     self.render()
                 case .failure(let error):
-                    self.display("<p>无法打开文档</p><p>\(Self.escape(error.localizedDescription))</p>")
+                    self.display("<p>无法打开文档</p><p>\(PreviewHTML.escape(error.localizedDescription))</p>")
                 }
             }
         }
@@ -171,14 +155,9 @@ final class PreviewSidebar: NSView, WKNavigationDelegate {
         render()
     }
 
-    private static func escape(_ value: String) -> String {
-        value.replacingOccurrences(of: "&", with: "&amp;")
-            .replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
-    }
-
     @objc private func render() {
         guard let rendered else { return }
-        display(showingSource ? "<pre class='source'>\(Self.escape(rendered.source))</pre>" : rendered.body)
+        display(showingSource ? "<pre class='source'>\(PreviewHTML.escape(rendered.source))</pre>" : rendered.body)
     }
 
     private func display(_ body: String) {
@@ -186,24 +165,10 @@ final class PreviewSidebar: NSView, WKNavigationDelegate {
         base.scheme = "line-file"
         base.host = "local"
         base.path = url.path
-        web.loadHTMLString("""
-        <!doctype html><html><head><meta charset="utf-8">
-        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src line-file:; base-uri 'none'; form-action 'none'">
-        <style>
-        :root{color-scheme:dark;background:#22262e;color:#e1e6ee;font:15px/1.72 -apple-system,sans-serif}
-        body{max-width:760px;margin:auto;padding:20px 24px 60px;overflow-wrap:anywhere}
-        h1,h2,h3,h4{line-height:1.35;margin:1.35em 0 .65em}h1{font-size:1.7em}h2{font-size:1.35em}
-        h1,h2{border-bottom:1px solid #3b424f;padding-bottom:.35em}body>:first-child{margin-top:0}
-        a{color:#71dec6}pre,code{font:13px/1.65 ui-monospace,monospace;background:#2d333e;border-radius:5px}
-        code{padding:2px 4px}pre{overflow:auto;padding:14px}pre code{padding:0}
-        pre.source{background:none;padding:0;white-space:pre-wrap}blockquote{margin:1em 0;padding-left:14px;border-left:3px solid #71dec6;color:#b9c3d1}
-        table{border-collapse:collapse;display:block;overflow:auto}th,td{border:1px solid #414957;padding:5px 10px}
-        th{background:#2d333e}img{max-width:100%}ul,ol{padding-left:1.5em}hr{border:0;border-top:1px solid #414957}
-        a img{cursor:zoom-in;border-radius:5px}.remote{display:inline-block;background:#2d333e;padding:3px 10px;border-radius:6px}
-        body:has(.photo){padding:0;max-width:none}.photo{display:grid;place-items:center;min-height:100vh}
-        .photo img{display:block;max-width:calc(100vw - 28px);max-height:calc(100vh - 28px);cursor:pointer}
-        </style></head><body>\(body)</body></html>
-        """, baseURL: base.url)
+        web.loadHTMLString(
+            PreviewHTML.document(policy: Self.policy, head: Self.stylesheet, body: body),
+            baseURL: base.url
+        )
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,

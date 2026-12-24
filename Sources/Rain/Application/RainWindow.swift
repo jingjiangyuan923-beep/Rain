@@ -59,7 +59,6 @@ final class RainWindow: TerminalHostWindow {
     @discardableResult
     override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
         let accepted = super.makeFirstResponder(responder)
-        if accepted, let shell = firstResponder as? Shell { space.console.focused(shell) }
         if accepted, let field = firstResponder as? NSTextView, field.isFieldEditor {
             field.useEditingMenu()
         }

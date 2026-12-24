@@ -1,6 +1,7 @@
 import AppCore
 import AppKit
 
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var windows: [TerminalWindow] = []
     private var menuBar: MenuBar?
@@ -54,7 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        windows.forEach { $0.canvas.shutdown() }
+        windows.forEach { $0.canvas.shutdown(quitting: true) }
     }
 
     @objc func newWindow() {
@@ -64,11 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if self?.windows.isEmpty == true { self?.panel?.close() }
         }
         window.onSettings = { [weak self] in self?.toggleFonts() }
-        if let other = NSApp.mainWindow {
-            _ = window.cascadeTopLeft(from: NSPoint(x: other.frame.minX + 24, y: other.frame.maxY - 24))
-        } else {
-            window.setFrameAutosaveName("Line.main")
-        }
+        WindowCascade.position(window, relativeTo: NSApp.mainWindow, autosaveName: "Line.main")
         windows.append(window)
         window.makeKeyAndOrderFront(nil)
         NSApp.activate()

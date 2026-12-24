@@ -1,5 +1,5 @@
-@testable import Rain
 import Foundation
+import RainSyntax
 import Testing
 
 @Test func syntaxLanguageSelection() {
@@ -13,5 +13,13 @@ import Testing
     }
     for ext in ["txt", "yaml", "css", "unknown"] {
         #expect(Grammar(file: URL(fileURLWithPath: "/syntax." + ext, isDirectory: false)) == nil)
+    }
+    #expect(Grammar(file: URL(fileURLWithPath: "/Users/test/.zshrc", isDirectory: false)) == .bash)
+}
+
+@Test func allGrammarsDeclareQueriesAndLanguage() {
+    for grammar in Grammar.allCases {
+        #expect(!grammar.queries.isEmpty)
+        _ = grammar.language
     }
 }

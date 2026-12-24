@@ -3,8 +3,8 @@ import TreeSitter
 
 // Run the grammar's highlight queries on the updated tree, keeping matches that
 // start outside the repaint region (for example a multiline comment).
-final class HighlightQuery {
-    static var directory = Bundle.main.resourceURL?.appendingPathComponent("NativeSyntax")
+package final class HighlightQuery {
+    package static var directory = Bundle.main.resourceURL?.appendingPathComponent("NativeSyntax")
     private let query: OpaquePointer
     private var colors = [UInt32: Int]()
     private var genericString: UInt32?
@@ -31,11 +31,11 @@ final class HighlightQuery {
         }
     }
 
-    init?(_ grammar: Grammar) {
+    package init?(_ grammar: Grammar) {
         var rules = ""
         for name in grammar.queries {
-            guard let url = Self.directory?.appendingPathComponent(name + ".scm"), let text = try? String(contentsOf: url, encoding: .utf8)
-            else { return nil }
+            guard let url = Self.directory?.appendingPathComponent(name + ".scm"),
+                  let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
             rules += text + "\n"
         }
         var offset: UInt32 = 0, error = TSQueryErrorNone
@@ -69,7 +69,7 @@ final class HighlightQuery {
 
     deinit { ts_query_delete(query) }
 
-    func captures(in range: NSRange, tree: OpaquePointer, source: String) -> [Syntax.Span] {
+    package func captures(in range: NSRange, tree: OpaquePointer, source: String) -> [Syntax.Span] {
         guard range.length > 0, let cursor = ts_query_cursor_new() else { return [] }
         defer { ts_query_cursor_delete(cursor) }
         ts_query_cursor_set_byte_range(cursor, UInt32(range.location * 2), UInt32(NSMaxRange(range) * 2))

@@ -2,26 +2,6 @@ import AppCore
 import AppKit
 import SwiftTerm
 
-// Measure from the original press in window coordinates as the header itself moves.
-final class TerminalResizeHandle: Pane {
-    var begin: () -> Void = {}
-    var drag: (CGFloat) -> Void = { _ in }
-    private var startY: CGFloat = 0
-
-    override func resetCursorRects() {
-        addCursorRect(bounds, cursor: .resizeUpDown)
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        startY = event.locationInWindow.y
-        begin()
-    }
-
-    override func mouseDragged(with event: NSEvent) {
-        drag(event.locationInWindow.y - startY)
-    }
-}
-
 final class Console: Pane, NSTextFieldDelegate {
     private struct TabKey: Equatable {
         let id: ObjectIdentifier
@@ -30,38 +10,33 @@ final class Console: Pane, NSTextFieldDelegate {
         let selected: Bool
     }
 
-    private struct Split {
-        var leftShells: [Shell]
-        var rightShells: [Shell]
-        var left: Shell
-        var right: Shell
-    }
-
     let strip = Strip()
     let rightStrip = Strip()
     let header = Pane(.bar)
-    let leftHandle = TerminalResizeHandle()
-    let rightHandle = TerminalResizeHandle()
+    let leftHandle = ResizeDivider(orientation: .vertical)
+    let rightHandle = ResizeDivider(orientation: .vertical)
     let empty = Action("plus", "新建终端")
     let create = Action("plus", "新建终端  ⌘T", 14)
     let split = Action("rectangle.split.2x1", "左右分屏  ⌘D", 14)
-    let divider = Divider()
+    let divider = ResizeDivider(orientation: .horizontal)
     private let dividerLine = Pane(.border)
     private let focusLine = Pane(.accent)
     let zoom = Action("chevron.up", "最大化 / 还原终端  ⇧⌘J")
     let hide = Action("xmark", "隐藏终端  ⌘J", 11)
     let line = Pane(.border)
 
-    private(set) var shells = [Shell]()
-    private(set) var current: Shell?
-    private var splitState: Split?
+    private var consoleLayout = ConsoleLayout<Shell>()
+    private let reaper = ProcessReaper()
     private var splitRatio: CGFloat = 0.5
     var update: () -> Void = {}
     var folder: URL?
 
+    var shells: [Shell] { consoleLayout.items }
+    var current: Shell? { consoleLayout.current }
+    var hasRunningTasks: Bool { shells.contains { $0.hasChildProcesses } }
+
     private var sequence = 0
     private var titleTimer: Timer?
-    private var stopping = [Child]()
     private var lastLeftKeys = [TabKey]()
     private var lastRightKeys = [TabKey]()
     private var editing: (shell: Shell, field: NSTextField, original: String)?
@@ -73,7 +48,7 @@ final class Console: Pane, NSTextFieldDelegate {
         divider.isHidden = true
         dividerLine.isHidden = true
         focusLine.isHidden = true
-        divider.drag = { [weak self] x in
+        divider.dragX = { [weak self] x in
             guard let self, bounds.width > 0 else { return }
             splitRatio = splitPosition(x) / bounds.width
             needsLayout = true
@@ -89,10 +64,6 @@ final class Console: Pane, NSTextFieldDelegate {
     required init?(coder: NSCoder) { fatalError() }
 
     deinit { titleTimer?.invalidate() }
-
-    var hasRunningTasks: Bool {
-        shells.contains { Child($0.process.shellPid)?.descendants.isEmpty == false }
-    }
 
     private func monitorPrograms() {
         guard titleTimer == nil else { return }
@@ -136,13 +107,13 @@ final class Console: Pane, NSTextFieldDelegate {
         guard !isHidden else { return }
         let y = bar + 11
         let height = bounds.height - bar - 17
-        func placeStrip(_ tabs: Strip, _ handle: TerminalResizeHandle, x: CGFloat, width: CGFloat) {
+        func placeStrip(_ tabs: Strip, _ handle: ResizeDivider, x: CGFloat, width: CGFloat) {
             tabs.place(x, 0, width, bar)
             let used = min(width, tabs.tabsWidth)
             handle.place(x + used, 0, width - used, bar)
         }
-        rightHandle.isHidden = splitState == nil
-        guard let state = splitState else {
+        rightHandle.isHidden = !consoleLayout.isSplit
+        guard let state = consoleLayout.split else {
             placeStrip(strip, leftHandle, x: 0, width: w - 130)
             current?.place(14, y, w - 20, height)
             return
@@ -160,26 +131,13 @@ final class Console: Pane, NSTextFieldDelegate {
     }
 
     func toggleSplit() {
-        if splitState != nil {
-            splitState = nil
-        } else {
-            if shells.isEmpty { start() }
-            if shells.count == 1 { start() }
-            guard let current, let index = shells.firstIndex(of: current) else { return }
-            let splitAt = min(index + 1, shells.count - 1)
-            let leftShells = Array(shells[..<splitAt])
-            let rightShells = Array(shells[splitAt...])
-            let left = leftShells.contains(current) ? current : leftShells.last!
-            let right = rightShells.contains(current) ? current : rightShells.first!
-            splitState = Split(leftShells: leftShells, rightShells: rightShells, left: left, right: right)
-        }
-        select(current)
+        consoleLayout.toggleSplit { makeAndLaunchShell() }
+        applySelection(focus: true)
     }
 
     // Clicking either visible shell changes focus without moving the panes.
-    func focused(_ shell: Shell) {
-        guard let state = splitState, current !== shell, shell === state.left || shell === state.right else { return }
-        current = shell
+    private func focused(_ shell: Shell) {
+        guard consoleLayout.focusVisible(shell) else { return }
         refreshTabs()
         needsLayout = true
         update()
@@ -193,7 +151,7 @@ final class Console: Pane, NSTextFieldDelegate {
         return entries.joined(separator: ":")
     }
 
-    func start() {
+    private func makeAndLaunchShell() -> Shell {
         let cwd = (folder ?? FileManager.default.homeDirectoryForCurrentUser).path
         sequence += 1
         let shell = Shell(
@@ -214,47 +172,38 @@ final class Console: Pane, NSTextFieldDelegate {
         shell.nativeForegroundColor = .fg
         shell.caretColor = .fg
         shell.selectedTextBackgroundColor = .terminalSelection
-        shell.ended = { [weak self, weak shell] in
-            guard let shell else { return }
-            self?.remove(shell)
+        shell.onFocus = { [weak self, weak shell] in
+            if let shell { self?.focused(shell) }
         }
-        if var state = splitState {
-            if current === state.left {
-                state.leftShells.append(shell)
-                state.left = shell
-            } else {
-                state.rightShells.append(shell)
-                state.right = shell
-            }
-            splitState = state
-            shells = state.leftShells + state.rightShells
-        } else {
-            shells.append(shell)
+        shell.onExit = { [weak self, weak shell] in
+            if let shell { self?.remove(shell) }
         }
         monitorPrograms()
         add(shell)
-        select(shell)
 
         var env = ProcessInfo.processInfo.environment
         env["PATH"] = Self.mergedPath(env["PATH"])
         shell.startLoginShell("/bin/zsh", directory: cwd, program: "Rain", environment: env)
+        return shell
+    }
+
+    func start() {
+        let shell = makeAndLaunchShell()
+        consoleLayout.append(shell)
+        applySelection(focus: true)
     }
 
     func select(_ shell: Shell?, focus: Bool = true) {
         if editing != nil { window?.makeFirstResponder(nil) }
-        if let shell, var state = splitState {
-            if state.leftShells.contains(shell) {
-                state.left = shell
-            } else if state.rightShells.contains(shell) {
-                state.right = shell
-            }
-            splitState = state
-        }
-        current = shell
+        consoleLayout.select(shell)
+        applySelection(focus: focus)
+    }
+
+    private func applySelection(focus: Bool) {
         for item in shells {
-            item.isHidden = item !== shell && item !== splitState?.left && item !== splitState?.right
+            item.isHidden = !consoleLayout.isVisible(item)
         }
-        let single = splitState == nil
+        let single = !consoleLayout.isSplit
         rightStrip.isHidden = single
         divider.isHidden = single
         dividerLine.isHidden = single
@@ -263,11 +212,11 @@ final class Console: Pane, NSTextFieldDelegate {
         let hint = single ? "左右分屏  ⌘D" : "取消分屏  ⌘D"
         split.toolTip = hint
         split.setAccessibilityLabel(hint)
-        empty.isHidden = shell != nil
+        empty.isHidden = current != nil
         refreshTabs()
         needsLayout = true
         layoutSubtreeIfNeeded()
-        if focus, !isHidden, let shell { window?.makeFirstResponder(shell) }
+        if focus, !isHidden, let active = current { window?.makeFirstResponder(active) }
         update()
     }
 
@@ -315,9 +264,9 @@ final class Console: Pane, NSTextFieldDelegate {
             titleTimer?.invalidate()
             titleTimer = nil
         }
-        if let state = splitState {
-            updateStrip(strip, items: state.leftShells, selected: state.left, cache: &lastLeftKeys)
-            updateStrip(rightStrip, items: state.rightShells, selected: state.right, cache: &lastRightKeys)
+        if let state = consoleLayout.split {
+            updateStrip(strip, items: state.leftItems, selected: state.left, cache: &lastLeftKeys)
+            updateStrip(rightStrip, items: state.rightItems, selected: state.right, cache: &lastRightKeys)
         } else {
             updateStrip(strip, items: shells, selected: current, cache: &lastLeftKeys)
             updateStrip(rightStrip, items: [], selected: nil, cache: &lastRightKeys)
@@ -325,13 +274,8 @@ final class Console: Pane, NSTextFieldDelegate {
     }
 
     func tab(for shell: Shell) -> Tab? {
-        if let state = splitState {
-            if let index = state.leftShells.firstIndex(of: shell) { return strip.tab(at: index) }
-            if let index = state.rightShells.firstIndex(of: shell) { return rightStrip.tab(at: index) }
-            return nil
-        }
-        guard let index = shells.firstIndex(of: shell) else { return nil }
-        return strip.tab(at: index)
+        guard let loc = consoleLayout.location(of: shell) else { return nil }
+        return (loc.side == .left ? strip : rightStrip).tab(at: loc.index)
     }
 
     @objc private func renameFromMenu(_ sender: NSMenuItem) {
@@ -386,86 +330,29 @@ final class Console: Pane, NSTextFieldDelegate {
     }
 
     func remove(_ shell: Shell) {
-        guard let index = shells.firstIndex(of: shell) else { return }
         let focused = window?.firstResponder === shell
-        shell.ended = nil
+        guard consoleLayout.remove(shell) else { return }
+        shell.onExit = nil
         shell.removeFromSuperview()
-        shells.remove(at: index)
-        var next = current
-        if var state = splitState {
-            if let i = state.leftShells.firstIndex(of: shell) {
-                state.leftShells.remove(at: i)
-                if state.leftShells.isEmpty {
-                    splitState = nil
-                    next = state.right
-                } else {
-                    if state.left === shell {
-                        state.left = state.leftShells[min(i, state.leftShells.count - 1)]
-                    }
-                    splitState = state
-                    if current === shell { next = state.left }
-                }
-            } else if let i = state.rightShells.firstIndex(of: shell) {
-                state.rightShells.remove(at: i)
-                if state.rightShells.isEmpty {
-                    splitState = nil
-                    next = state.left
-                } else {
-                    if state.right === shell {
-                        state.right = state.rightShells[min(i, state.rightShells.count - 1)]
-                    }
-                    splitState = state
-                    if current === shell { next = state.right }
-                }
-            }
-        } else if current === shell {
-            next = shells.isEmpty ? nil : shells[min(index, shells.count - 1)]
-        }
-        select(next, focus: focused)
+        applySelection(focus: focused)
     }
 
     func close(_ shell: Shell) {
-        if let root = Child(shell.process.shellPid), !root.descendants.isEmpty,
-           prompt("关闭 \(shell.name)？", "终端中正在运行的任务会停止。", ["停止并关闭", "取消"]) != 0 {
+        if shell.hasChildProcesses,
+           !Alerts.confirm("关闭 \(shell.name)？", detail: "终端中正在运行的任务会停止。", action: "停止并关闭") {
             return
         }
-        stop([shell], quitting: false)
+        reaper.stop([shell], quitting: false)
         remove(shell)
     }
 
     func stopAll(quitting: Bool = false) {
-        stop(shells, quitting: quitting)
-        shells.forEach { $0.removeFromSuperview() }
-        shells = []
-        splitState = nil
+        let all = shells
+        reaper.stop(all, quitting: quitting)
+        all.forEach { $0.removeFromSuperview() }
+        consoleLayout.reset()
         splitRatio = 0.5
         sequence = 0
-        select(nil)
-    }
-
-    private func stop(_ items: [Shell], quitting: Bool) {
-        var batch = [Child]()
-        for shell in items {
-            shell.ended = nil
-            if let root = Child(shell.process.shellPid) {
-                let children = root.descendants
-                children.forEach { $0.signal(SIGTERM) }
-                batch += children + [root]
-                root.signal(SIGHUP)
-            }
-            shell.terminate()
-        }
-        stopping += batch
-        let pending = quitting ? stopping : batch
-        let escalate = { [weak self] in
-            pending.forEach { $0.signal(SIGKILL) }
-            self?.stopping.removeAll { !$0.alive }
-        }
-        if quitting {
-            for _ in 0..<35 where pending.contains(where: { $0.alive }) { usleep(10_000) }
-            escalate()
-        } else if !pending.isEmpty {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.7, execute: escalate)
-        }
+        applySelection(focus: false)
     }
 }

@@ -34,7 +34,7 @@ final class StockList: NSObject, NSTextFieldDelegate {
         let alert = NSAlert()
         alert.messageText = "微指标"
         alert.informativeText = "最多输入 3 个不同的代码，用空格或逗号分隔。清空后隐藏并停止更新。"
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 320, height: 24))
+        let field = EditingField(frame: NSRect(x: 0, y: 0, width: 320, height: 24))
         field.usesSingleLineMode = true
         field.placeholderString = "600519   00700   AAPL"
         field.stringValue = items.map(\.symbol.code).joined(separator: "  ")
@@ -44,6 +44,7 @@ final class StockList: NSObject, NSTextFieldDelegate {
         alert.addButton(withTitle: "取消")
         alert.window.initialFirstResponder = field
         field.selectText(nil)
+        (field.currentEditor() as? NSTextView)?.useEditingMenu()
         guard alert.runModal() == .alertFirstButtonReturn,
               let symbols = StockSymbol.parse(field.stringValue) else { return }
         UserDefaults.standard.set(symbols.map(\.code).joined(separator: " "), forKey: key)

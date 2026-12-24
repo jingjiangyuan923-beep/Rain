@@ -1,53 +1,7 @@
 import AppCore
 import AppKit
-import PDFKit
-import WebKit
 
-private enum PreviewScripts {
-    static let markdown = try? Bundle.module.script("editor", in: "Markdown")
-    static let office = try? Bundle.module.script("main", in: "Office")
-}
-
-private final class MarkdownBridge: NSObject, WKScriptMessageHandler {
-    weak var preview: Preview?
-
-    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.frameInfo.isMainFrame, let value = message.body as? [String: Any] else { return }
-        preview?.receiveMarkdown(value)
-    }
-}
-
-private enum MarkdownView {
-    static func render(_ source: String, version: Int) -> String {
-        """
-        <style>
-        :root { color-scheme:dark }
-        body { max-width:860px; margin:auto; padding:20px 36px 60px; background:#292e37; color:#e2e6ed;
-               font:17px/1.75 -apple-system,system-ui; overflow-wrap:anywhere }
-        h1,h2,h3,h4 { line-height:1.35; color:#f0f3f7; margin:1.25em 0 .6em }
-        h1:first-child,h2:first-child { margin-top:.2em }
-        h1,h2 { padding-bottom:.36em; border-bottom:1px solid #414856 }
-        h1 { font-size:1.85em } h2 { font-size:1.45em }
-        code,pre { font:15px/1.65 ui-monospace,monospace; background:#333944; border-radius:5px }
-        code { padding:2px 5px; color:#9ecbff } pre { padding:14px 18px; overflow:auto; background:#21252d }
-        pre code { padding:0; color:#e6ebf2; background:transparent }
-        table { display:block; overflow:auto; border-collapse:collapse }
-        th,td { border:1px solid #454c5a; padding:6px 15px } th,tr:nth-child(even) { background:#2f3540 }
-        img { max-width:100% } blockquote { border-left:3px solid #6cb6ff; padding-left:16px; margin-left:0; color:#bac2d0 }
-        a { color:#79c4f8 } hr { border:0; border-top:1px solid #454c5a } input { accent-color:#6cb6ff }
-        .ProseMirror { outline:none; white-space:pre-wrap; white-space:break-spaces; caret-color:#6cb6ff; min-height:calc(100vh - 90px); overflow-wrap:anywhere }
-        .ProseMirror > :first-child { margin-top:0 }
-        .ProseMirror li > p { margin:.1em 0 }
-        .ProseMirror pre { white-space:pre }
-        .ProseMirror-selectednode { outline:2px solid #6cb6ff }
-        .ProseMirror:has(>p:only-child>br:only-child) p:before { content:"点击开始编辑…"; pointer-events:none; position:absolute; color:#8d95a3 }
-        </style>
-        <div hidden id="rain-source" data-version="\(version)">\(Data(source.utf8).base64EncodedString())</div>
-        """
-    }
-}
-
-final class Preview: Pane, WKNavigationDelegate {
+final class Preview: Pane, PreviewHost {
     static let barHeight: CGFloat = 36
 
     let url: URL
@@ -68,33 +22,24 @@ final class Preview: Pane, WKNavigationDelegate {
     let italic = Action("italic", "斜体")
     let inlineCode = Action("chevron.left.forwardslash.chevron.right", "行内代码")
 
-    private(set) var composing = false
     private(set) var showing = true
-    private(set) var web: WKWebView?
-    private(set) var pdf: PageScroll?
-    private(set) var session: OfficeSession?
+    private var renderer: (any PreviewRenderer)!
+    private var body: NSView?
+    private var started = false
+    private var source = ""
 
     var edited: (String) -> Void = { _ in }
     var modeChanged: () -> Void = {}
     var sessionChanged: () -> Void = {}
     var sessionSaved: () -> Void = {}
 
-    private var office: OfficeCopy?
-    private var assets: LocalAssets?
-    private var body: NSView?
-    var image: ImageScroll? { body as? ImageScroll }
-    private var generation = 0
-    private var started = false
-    private var source = ""
-
-    var editingOffice: Bool { session != nil }
-    var focusView: NSView { pdf?.selectionView ?? body ?? self }
-
-    // Unified session facade so Document doesn't reach into OfficeSession internals directly.
-    var sessionNotice: String? { session?.message }
-    var sessionWarning: Bool { session?.failed == true }
-    var sessionDirty: Bool { session?.dirty ?? false }
-    var sessionConflict: Bool { session?.conflict ?? false }
+    var editingOffice: Bool { renderer.editingOffice }
+    var composing: Bool { renderer.composing }
+    var focusView: NSView { renderer.focusView ?? body ?? self }
+    var sessionNotice: String? { renderer.sessionNotice }
+    var sessionWarning: Bool { renderer.sessionWarning }
+    var sessionDirty: Bool { renderer.sessionDirty }
+    var sessionConflict: Bool { renderer.sessionConflict }
 
     var statusLabel: String {
         let ext = url.pathExtension.uppercased()
@@ -107,6 +52,15 @@ final class Preview: Pane, WKNavigationDelegate {
         self.url = url
         self.editable = kind.isEditable(for: url)
         super.init(.bg)
+
+        let baseCaption = editable ? url.pathExtension.uppercased() : "\(url.pathExtension.uppercased())   ·   只读"
+        switch kind {
+        case .image: renderer = ImagePreview(url: url, baseCaption: baseCaption, host: self)
+        case .pdf: renderer = PDFPreview(url: url, host: self)
+        case .html: renderer = HTMLPreview(url: url, host: self)
+        case .markdown: renderer = MarkdownPreview(url: url, host: self)
+        case .office: renderer = OfficePreview(url: url, baseCaption: baseCaption, host: self)
+        }
 
         add(bar, edge, caption, mode, external, reload, smaller, larger, fit, notice)
         if kind == .markdown {
@@ -123,30 +77,21 @@ final class Preview: Pane, WKNavigationDelegate {
         mode.target = self
         mode.action = #selector(switchMode)
         mode.isHidden = !editable
-        caption.stringValue = defaultCaption()
+        caption.stringValue = baseCaption
 
         external.run = {
-            if !NSWorkspace.shared.open(url) { _ = prompt("无法打开文件", url.path, ["好"]) }
+            if !NSWorkspace.shared.open(url) { _ = Alerts.choose("无法打开文件", detail: url.path, choices: ["好"]) }
         }
         reload.run = { [weak self] in self?.refresh() }
-        smaller.run = { [weak self] in self?.zoom(1 / 1.15) }
-        larger.run = { [weak self] in self?.zoom(1.15) }
-        fit.run = { [weak self] in
-            self?.pdf?.scale(1)
-            self?.image?.scale(1)
-            self?.web?.pageZoom = 1
-        }
+        smaller.run = { [weak self] in self?.renderer.zoom(factor: 1 / 1.15) }
+        larger.run = { [weak self] in self?.renderer.zoom(factor: 1.15) }
+        fit.run = { [weak self] in self?.renderer.resetZoom() }
         updateControls()
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
     deinit { teardown() }
-
-    private func defaultCaption() -> String {
-        let ext = url.pathExtension.uppercased()
-        return editable ? ext : "\(ext)   ·   只读"
-    }
 
     override func layout() {
         super.layout()
@@ -188,143 +133,41 @@ final class Preview: Pane, WKNavigationDelegate {
         needsLayout = true
     }
 
-    // MARK: - Session & lifecycle
+    // MARK: - Public facade
 
-    func flushSession(force: Bool = false) -> Bool {
-        guard let session else { return true }
-        session.flush(force: force)
-        return !session.dirty
-    }
-
-    func mayCloseSession() -> Bool {
-        session?.mayClose() ?? true
-    }
+    func flushSession(force: Bool = false) -> Bool { renderer.flushSession(force: force) }
+    func mayCloseSession() -> Bool { renderer.mayCloseSession() }
 
     func handleExternalDiskChange(exists: Bool) {
-        if let session {
-            session.externalChange(exists: exists)
+        if kind == .office {
+            renderer.handleExternalDiskChange(exists: exists)
             return
         }
         if !exists {
-            generation += 1
-            office?.cancel()
-            office = nil
-            showError("磁盘上的文件已移除或无法访问。")
+            renderer.teardown()
+            rendererDidShowNotice("磁盘上的文件已移除或无法访问。")
             return
         }
         update("", force: true)
     }
 
     func teardown() {
-        generation += 1
-        session?.invalidate()
-        session = nil
-        office?.cancel()
-        office = nil
-        if let web {
-            web.stopLoading()
-            if kind == .markdown {
-                web.configuration.userContentController.removeScriptMessageHandler(forName: "rainChange", contentWorld: .defaultClient)
-            }
-            web.removeFromSuperview()
-        }
-        web = nil
+        renderer.teardown()
         body?.removeFromSuperview()
         body = nil
     }
 
-    // MARK: - Commands & mode switching
-
     func command(_ name: String) {
-        if let session {
-            session.command(name)
-            return
-        }
-        guard kind == .markdown, showing, let web else { return }
-        window?.makeFirstResponder(web)
-        web.callAsyncJavaScript("window.rainCommand(name)", arguments: ["name": name], in: nil, in: .defaultClient, completionHandler: nil)
-    }
-
-    fileprivate func receiveMarkdown(_ data: [String: Any]) {
-        guard kind == .markdown else { return }
-        if let message = data["error"] as? String {
-            NSLog("Markdown preview: %@", message)
-            showError("预览载入失败，请切换到源码编辑。")
-            return
-        }
-        guard let version = data["version"] as? Int, generation == version else { return }
-        if let marked = data["composing"] as? Bool { composing = marked }
-        guard let value = data["text"] as? String, !source.utf8.elementsEqual(value.utf8) else { return }
-        source = value
-        edited(value)
-    }
-
-    private func zoom(_ factor: CGFloat) {
-        guard !editingOffice else { return }
-        if let pdf {
-            pdf.scale(pdf.zoom * factor)
-            return
-        }
-        if let image {
-            image.scale(image.zoom * factor)
-            return
-        }
-        if body === web, let web {
-            web.pageZoom = min(4, max(0.3, web.pageZoom * factor))
-        }
-    }
-
-    private func startOfficeEdit() {
-        guard let script = PreviewScripts.office else {
-            mode.selectedSegment = 1
-            return
-        }
-        generation += 1
-        office?.cancel()
-        office = nil
-        web?.stopLoading()
-        web?.removeFromSuperview()
-        web = nil
-
-        let task = OfficeSession(url)
-        session = task
-        task.changed = { [weak self] in self?.sessionChanged() }
-        task.didWrite = { [weak self] in self?.sessionSaved() }
-
-        let config = WKWebViewConfiguration()
-        config.websiteDataStore = .nonPersistent()
-        let user = config.userContentController
-        user.add(task, contentWorld: .defaultClient, name: "rainOffice")
-        user.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
-
-        let view = PreviewWebView(configuration: config, editable: true)
-        view.navigationDelegate = self
-        view.underPageBackgroundColor = .bg
-        view.pageZoom = 1.15
-        display(view)
-        task.begin(view)
-        caption.stringValue = "正文编辑"
-        sessionChanged()
+        guard showing || editingOffice else { return }
+        renderer.command(name)
     }
 
     @objc private func switchMode() {
         guard editable else { return }
         if kind == .office {
-            if mode.selectedSegment == 0 {
-                if session == nil { startOfficeEdit() }
-            } else {
-                if let session, !session.mayClose() {
-                    mode.selectedSegment = 0
-                    return
-                }
-                session?.invalidate()
-                session = nil
-                sessionChanged()
-                body?.removeFromSuperview()
-                body = nil
-                notice.stringValue = "正在更新预览…"
-                updateControls()
-                refresh()
+            let enteringEdit = mode.selectedSegment == 0
+            if !renderer.setOfficeEditing(enteringEdit) {
+                mode.selectedSegment = enteringEdit ? 1 : 0
             }
             return
         }
@@ -346,7 +189,13 @@ final class Preview: Pane, WKNavigationDelegate {
         refresh()
     }
 
-    private func display(_ view: NSView) {
+    private func refresh() {
+        renderer.refresh(source: source)
+    }
+
+    // MARK: - PreviewHost
+
+    func rendererDidDisplay(_ view: NSView) {
         if body !== view {
             body?.removeFromSuperview()
             body = view
@@ -355,135 +204,27 @@ final class Preview: Pane, WKNavigationDelegate {
         updateControls()
     }
 
-    private func showError(_ message: String) {
+    func rendererDidShowNotice(_ message: String) {
         body?.removeFromSuperview()
         body = nil
         notice.stringValue = message
         updateControls()
     }
 
-    private func refresh() {
-        generation += 1
-        composing = false
-        let request = generation
-        let file = url
+    func rendererDidUpdateCaption(_ text: String) { caption.stringValue = text }
+    func rendererDidChangeControls() { updateControls() }
 
-        switch kind {
-        case .image:
-            notice.stringValue = "正在载入图片…"
-            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                let result = ImageScroll.decode(file)
-                DispatchQueue.main.async { [weak self] in
-                    guard let self, request == generation else { return }
-                    guard let result else {
-                        caption.stringValue = defaultCaption()
-                        showError("无法读取图片，请检查文件格式和读取权限。")
-                        return
-                    }
-                    caption.stringValue = "\(defaultCaption())   ·   \(result.width) × \(result.height)"
-                    display(ImageScroll(result.image))
-                }
-            }
-
-        case .office:
-            if let session {
-                session.externalChange()
-                return
-            }
-            if body == nil { notice.stringValue = "正在本机生成预览…" }
-            office?.cancel()
-            let snapshot = OfficeCopy()
-            office = snapshot
-            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                let result = try? snapshot.convert(file)
-                DispatchQueue.main.async { [weak self] in
-                    guard let self, request == generation else { return }
-                    guard let (htmlFile, html) = result else {
-                        showError("无法生成文档预览，请用右上角的按钮在默认应用中打开。")
-                        return
-                    }
-                    pdf = nil
-                    caption.stringValue = defaultCaption()
-                    renderHTML(html, assetFile: htmlFile)
-                }
-            }
-
-        case .pdf:
-            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                var pages = [CGPDFPage]()
-                if let document = CGPDFDocument(file as CFURL), document.isUnlocked, document.numberOfPages > 0 {
-                    pages = (1...document.numberOfPages).compactMap { document.page(at: $0) }
-                }
-                let selectable = PDFDocument(url: file)
-                DispatchQueue.main.async { [weak self] in
-                    guard let self, request == generation else { return }
-                    guard !pages.isEmpty else {
-                        showError("PDF 已加密或无法读取，请用右上角的按钮在默认应用中打开。")
-                        return
-                    }
-                    let view = PageScroll(pages, textDocument: selectable)
-                    pdf = view
-                    caption.stringValue = "PDF   ·   \(view.count) 页"
-                    display(view)
-                    if !isHiddenOrHasHiddenAncestor && window?.firstResponder === window {
-                        window?.makeFirstResponder(view.selectionView)
-                    }
-                }
-            }
-
-        case .html:
-            renderHTML(source)
-
-        case .markdown:
-            renderHTML(MarkdownView.render(source, version: request))
-        }
+    func rendererDidEditMarkdown(_ text: String) {
+        source = text
+        edited(text)
     }
 
-    private func renderHTML(_ html: String, assetFile: URL? = nil) {
-        if web == nil {
-            let config = WKWebViewConfiguration()
-            config.websiteDataStore = .nonPersistent()
-            if kind == .markdown {
-                guard let script = PreviewScripts.markdown else {
-                    showError("缺少 Markdown 编辑组件。")
-                    return
-                }
-                let bridge = MarkdownBridge()
-                bridge.preview = self
-                let user = config.userContentController
-                user.add(bridge, contentWorld: .defaultClient, name: "rainChange")
-                user.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
-            }
-            let handler = LocalAssets(assetFile ?? url, officeExport: kind == .office)
-            assets = handler
-            config.setURLSchemeHandler(handler, forURLScheme: "rain-local")
+    func rendererDidChangeSession() { sessionChanged() }
+    func rendererDidSaveSession() { sessionSaved() }
 
-            let view = PreviewWebView(configuration: config, editable: kind == .markdown)
-            view.navigationDelegate = self
-            view.underPageBackgroundColor = .bg
-            web = view
-            display(view)
+    func rendererDidRequestFocus(_ view: NSView) {
+        if !isHiddenOrHasHiddenAncestor && window?.firstResponder === window {
+            window?.makeFirstResponder(view)
         }
-
-        if let assetFile {
-            assets?.root = assetFile.deletingLastPathComponent().resolvingSymlinksInPath()
-        }
-        let policy = "default-src 'none'; style-src 'unsafe-inline' rain-local:; img-src data: rain-local:; font-src data: rain-local:; base-uri 'none'; form-action 'none'"
-        let header = "<!doctype html><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"\(policy)\">"
-        // Office exports use unitless CSS lengths that require WebKit's quirks layout mode.
-        let page = kind == .office
-            ? header.replacingOccurrences(of: "<!doctype html>", with: "")
-                + html
-                + "<style>html{background:#2f3540}body{margin:12px auto!important;background:white;width:max-content;min-height:100%;color:black}body:has(.slide){background:none}</style>"
-            : header + html
-        if let web { display(web) }
-        web?.loadHTMLString(page, baseURL: URL(string: "rain-local://local/")!)
-    }
-
-    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        let url = action.request.url
-        let isLocal = url?.scheme == "rain-local" && url?.host == "local" && url?.path == "/"
-        let allow = (isLocal || url?.absoluteString == "about:blank") && action.targetFrame?.isMainFrame == true
-        decisionHandler(allow ? .allow : .cancel)
     }
 }

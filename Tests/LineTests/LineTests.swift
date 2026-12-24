@@ -19,6 +19,19 @@ private let layout = PaneLayout.pane(1).inserting(2, after: 1, axis: .columns)
     #expect(grid.neighbor(of: 1, toward: .down) == nil)
 }
 
+@Test func clickTargetsVisiblePaneIncludingPadding() {
+    let grid = layout.geometry(in: bounds)
+    #expect(grid.pane(at: CGPoint(x: 100, y: 500), zoomedPane: nil) == 1)
+    #expect(grid.pane(at: CGPoint(x: 510, y: 2), zoomedPane: nil) == 2)
+    #expect(grid.pane(at: CGPoint(x: 800, y: 500), zoomedPane: nil) == 3)
+    #expect(grid.pane(at: CGPoint(x: 504, y: 100), zoomedPane: nil) == nil)
+    #expect(grid.pane(at: CGPoint(x: 800, y: 304), zoomedPane: nil) == nil)
+    #expect(grid.pane(at: CGPoint(x: 800, y: 500), zoomedPane: 1) == 1)
+    #expect(grid.pane(at: CGPoint(x: 504, y: 100), zoomedPane: 3) == 3)
+    #expect(grid.pane(at: CGPoint(x: 1100, y: 300), zoomedPane: 2) == nil)
+    #expect(grid.pane(at: CGPoint(x: 100, y: -10), zoomedPane: nil) == nil)
+}
+
 @Test func draggingNestedSplit() throws {
     let grid = layout.geometry(in: bounds)
     let inner = try #require(grid.dividers[3])
@@ -50,14 +63,4 @@ private let layout = PaneLayout.pane(1).inserting(2, after: 1, axis: .columns)
     style.size = 22
     style.rgb = 0xAFD9CC
     #expect(style.color.rgb == style.rgb)
-}
-
-@Test func terminalPathText() {
-    #expect(FileDrop.shellText(paths: ["/项目/Rain.swift"]) == "/项目/Rain.swift")
-    #expect(FileDrop.shellText(paths: ["/a b", "/it's/$x"]) == "'/a b' '/it'\\''s/$x'")
-    #expect(FileDrop.shellText(paths: []) == nil)
-    #expect(FileDrop.shellText(paths: ["relative"]) == nil)
-    for control in ["\n", "\r", "\t", "\u{1B}"] {
-        #expect(FileDrop.shellText(paths: ["/ok", "/bad\(control)name"]) == nil)
-    }
 }

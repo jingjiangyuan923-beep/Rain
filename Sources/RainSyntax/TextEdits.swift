@@ -2,18 +2,20 @@ import Foundation
 
 // The prefix and suffix are unchanged relative to the last save or paint.
 // Length-changing edits shift the suffix but do not change its length.
-struct TextEdits {
-    private(set) var prefix = Int.max
-    private(set) var suffix = Int.max
+package struct TextEdits: Sendable {
+    package private(set) var prefix = Int.max
+    package private(set) var suffix = Int.max
     private var latest = NSRange()
 
-    mutating func include(_ range: NSRange, length: Int) {
+    package init() {}
+
+    package mutating func include(_ range: NSRange, length: Int) {
         prefix = min(prefix, range.location)
         suffix = min(suffix, length - NSMaxRange(range))
         latest = range
     }
 
-    func differs(_ current: NSString, from saved: NSString) -> Bool {
+    package func differs(_ current: NSString, from saved: NSString) -> Bool {
         guard current.length == saved.length else { return true }
         guard prefix != Int.max else { return false }
         let changed = NSRange(location: prefix, length: current.length - suffix - prefix)

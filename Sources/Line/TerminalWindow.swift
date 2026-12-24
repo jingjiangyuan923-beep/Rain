@@ -3,18 +3,8 @@ import AppKit
 import SwiftTerm
 import UniformTypeIdentifiers
 
-private final class SidebarDivider: NSView {
-    var resize: ((CGFloat) -> Void)?
-    override func resetCursorRects() { addCursorRect(bounds, cursor: .resizeLeftRight) }
-    override func mouseDragged(with event: NSEvent) { resize?(event.locationInWindow.x) }
-    override func draw(_ dirtyRect: NSRect) {
-        NSColor.panelDivider.setFill()
-        NSRect(x: 3, y: 0, width: 1, height: bounds.height).fill()
-    }
-}
-
 private final class TerminalContent: NSView {
-    let divider = SidebarDivider()
+    let divider = ResizeDivider(orientation: .horizontal, drawLine: true)
     var sidebarWidth: CGFloat?
 
     override func layout() {
@@ -70,7 +60,7 @@ final class TerminalWindow: TerminalHostWindow, NSWindowDelegate {
         contentView = root
         root.addSubview(canvas)
         root.addSubview(root.divider)
-        root.divider.resize = { [weak self] x in
+        root.divider.dragX = { [weak self] x in
             guard let self else { return }
             root.sidebarWidth = root.bounds.width - x - 4
             root.needsLayout = true
@@ -102,7 +92,7 @@ final class TerminalWindow: TerminalHostWindow, NSWindowDelegate {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = (LocalPath.markdownExtensions + LocalPath.imageExtensions)
             .compactMap { UTType(filenameExtension: $0) }
-        panel.directoryURL = canvas.active.map { URL(fileURLWithPath: $0.directory, isDirectory: true) }
+        panel.directoryURL = canvas.active.map { URL(fileURLWithPath: $0.workingDirectory, isDirectory: true) }
         panel.prompt = "在侧边打开"
         panel.beginSheetModal(for: self) { [weak self] result in
             if result == .OK, let url = panel.url { self?.openPreview(url) }
@@ -148,18 +138,10 @@ final class TerminalWindow: TerminalHostWindow, NSWindowDelegate {
         titlebarTools.addSubview(tools)
         titlebarTools.addSubview(stocks)
         stocks.countChanged = { [weak self] in self?.layoutTitlebar() }
+        let tint = NSColor(0xBDCAD8)
         func add(_ button: NSButton, _ x: CGFloat, _ symbol: String, _ tip: String, _ action: Selector) {
             button.frame = NSRect(x: x, y: 1, width: 32, height: 26)
-            button.title = ""
-            button.bezelStyle = .recessed
-            button.showsBorderOnlyWhileMouseInside = true
-            button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: tip)
-            button.imagePosition = .imageOnly
-            button.contentTintColor = NSColor(0xBDCAD8)
-            button.toolTip = tip
-            button.setAccessibilityLabel(tip)
-            button.target = self
-            button.action = action
+            button.configureIconButton(symbol: symbol, toolTip: tip, target: self, action: action, tint: tint)
             tools.addSubview(button)
         }
         add(restore, 0, "arrow.down.right.and.arrow.up.left", "恢复分屏  ⇧⌘↩", #selector(zoomPane))
@@ -179,14 +161,14 @@ final class TerminalWindow: TerminalHostWindow, NSWindowDelegate {
 
     func windowDidResize(_ notification: Notification) { layoutTitlebar() }
 
-    func isSettingsControl(at windowPoint: NSPoint) -> Bool {
-        settings.bounds.contains(settings.convert(windowPoint, from: nil))
+    override var terminalToRestore: ShellView? { canvas.active }
+
+    override func terminalForClick(at point: NSPoint) -> ShellView? {
+        canvas.pane(atWindowPoint: point)
     }
 
-    override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
-        let accepted = super.makeFirstResponder(responder)
-        if accepted, let pane = firstResponder as? TerminalPane { canvas.focused(pane) }
-        return accepted
+    func isSettingsControl(at windowPoint: NSPoint) -> Bool {
+        settings.bounds.contains(settings.convert(windowPoint, from: nil))
     }
 
     @objc func splitRight() { canvas.split(.columns) }
@@ -220,12 +202,7 @@ final class TerminalWindow: TerminalHostWindow, NSWindowDelegate {
     }
 
     static func confirm(_ action: String) -> Bool {
-        let alert = NSAlert()
-        alert.messageText = "仍有命令正在运行"
-        alert.informativeText = "\(action)可能中断命令或 SSH 连接。"
-        alert.addButton(withTitle: "取消")
-        alert.addButton(withTitle: action)
-        return alert.runModal() == .alertSecondButtonReturn
+        Alerts.confirm("仍有命令正在运行", detail: "\(action)可能中断命令或 SSH 连接。", action: action)
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {

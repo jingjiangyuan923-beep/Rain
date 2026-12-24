@@ -1,3 +1,4 @@
+import AppCore
 import AppKit
 
 final class Welcome: Pane {

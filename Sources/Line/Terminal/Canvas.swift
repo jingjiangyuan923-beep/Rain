@@ -50,7 +50,8 @@ final class Canvas: NSView {
     private var tree = PaneLayout.pane(1)
     private var nextID = 2
     private var handles: [Int: SplitHandle] = [:]
-    private var geometry = PaneLayout.Geometry()
+    private var geometry = PaneLayout.Geometry(bounds: .zero)
+    private let reaper = ProcessReaper()
     private var dropFrame: NSRect? {
         didSet { if oldValue != dropFrame { needsDisplay = true } }
     }
@@ -86,7 +87,8 @@ final class Canvas: NSView {
     private func addTerminal(id: Int, directory: String) {
         let terminal = TerminalPane(id: id, appearance: style)
         terminals[id] = terminal
-        terminal.onExit = { [weak self] in self?.remove(id: $0) }
+        terminal.onFocus = { [weak self] in self?.focused(id) }
+        terminal.onExit = { [weak self] in self?.remove(id: id) }
         addSubview(terminal)
         activeID = id
         updateLayout()
@@ -105,13 +107,13 @@ final class Canvas: NSView {
         zoomed = false
         nextID += 1
         tree = candidate
-        addTerminal(id: id, directory: current.directory)
+        addTerminal(id: id, directory: current.workingDirectory)
     }
 
     func remove(id: Int) {
         guard let pane = terminals.removeValue(forKey: id) else { return }
         let ids = tree.ids
-        pane.stop()
+        reaper.stop([pane], quitting: false)
         pane.removeFromSuperview()
         guard let next = tree.removing(id) else { didCloseLast?(); return }
         tree = next
@@ -125,14 +127,15 @@ final class Canvas: NSView {
         window?.makeFirstResponder(active)
     }
 
-    func shutdown() {
-        for pane in terminals.values { pane.stop() }
+    func shutdown(quitting: Bool = false) {
+        let all = Array(terminals.values)
+        reaper.stop(all, quitting: quitting)
         terminals.removeAll()
     }
 
-    func focused(_ pane: TerminalPane) {
-        guard activeID != pane.paneID, terminals[pane.paneID] != nil else { return }
-        activeID = pane.paneID
+    private func focused(_ id: Int) {
+        guard activeID != id, terminals[id] != nil else { return }
+        activeID = id
         needsDisplay = true
     }
 
@@ -209,16 +212,10 @@ final class Canvas: NSView {
                                         width: 3, height: 21), xRadius: 1.5, yRadius: 1.5).fill()
     }
 
-    private func pane(atWindowPoint point: NSPoint) -> TerminalPane? {
+    func pane(atWindowPoint point: NSPoint) -> TerminalPane? {
         let location = convert(point, from: nil)
-        guard bounds.contains(location) else { return nil }
-        if zoomed { return active }
-        guard let id = geometry.panes.first(where: { $0.value.contains(location) })?.key else { return nil }
+        guard let id = geometry.pane(at: location, zoomedPane: zoomed ? activeID : nil) else { return nil }
         return terminals[id]
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        window?.makeFirstResponder(pane(atWindowPoint: event.locationInWindow) ?? active)
     }
 
     private func dropTarget(_ sender: NSDraggingInfo) -> TerminalPane? {
@@ -243,9 +240,8 @@ final class Canvas: NSView {
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         defer { dropFrame = nil }
         guard let target = dropTarget(sender),
-              let text = FileDrop.shellText(from: sender.draggingPasteboard) else { return false }
-        window?.makeFirstResponder(target)
-        target.pasteText(text)
+              let text = FileDrop.shellText(from: sender.draggingPasteboard),
+              target.pasteDroppedText(text) else { return false }
         if let window, window.isVisible, !window.isKeyWindow {
             window.makeKeyAndOrderFront(nil)
             NSApp.activate()

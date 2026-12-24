@@ -1,3 +1,4 @@
+import AppCore
 import AppKit
 
 private final class SearchRow: NSTableCellView {
@@ -245,9 +246,11 @@ final class ProjectSearchView: Pane, NSSearchFieldDelegate, NSTableViewDataSourc
         let paths = Set(hits.map { $0.url.path })
         let value = replacement.stringValue
         let change = value.isEmpty ? "删除匹配文本" : "替换为「\(value)」"
-        guard prompt("确认修改 \(paths.count) 个文件中的 \(hits.count) 处匹配？",
-                     "将「\(query.stringValue)」\(change)。直接写入磁盘，无法统一撤销。已变更或未保存的文件会跳过。",
-                     ["取消", "确认替换"]) == 1 else { return }
+        guard Alerts.confirm(
+            "确认修改 \(paths.count) 个文件中的 \(hits.count) 处匹配？",
+            detail: "将「\(query.stringValue)」\(change)。直接写入磁盘，无法统一撤销。已变更或未保存的文件会跳过。",
+            action: "确认替换"
+        ) else { return }
         let documents = NSApp.windows.compactMap { ($0 as? RainWindow)?.space }.flatMap(\.documents)
         let protected = Set(documents.filter { $0.dirty || $0.conflict || $0.text.hasMarkedText() || $0.preview?.composing == true }
             .map { $0.url.path })
@@ -269,8 +272,11 @@ final class ProjectSearchView: Pane, NSSearchFieldDelegate, NSTableViewDataSourc
                 for doc in documents where written.contains(doc.url.path) { doc.checkDisk(fileEvent: true) }
                 run(notice: "已替换 \(report.count) 处")
                 if !report.skipped.isEmpty {
-                    _ = prompt("已跳过 \(report.skipped.count) 个文件",
-                               report.skipped.prefix(8).map(\.path).joined(separator: "\n"), ["好"])
+                    _ = Alerts.choose(
+                        "已跳过 \(report.skipped.count) 个文件",
+                        detail: report.skipped.prefix(8).map(\.path).joined(separator: "\n"),
+                        choices: ["好"]
+                    )
                 }
             }
         }

@@ -1,5 +1,5 @@
-@testable import Rain
 import Foundation
+import RainSyntax
 import Testing
 
 @Test func incrementalLineIndex() {

@@ -5,6 +5,7 @@ package final class PreviewWebView: WKWebView {
 
     package init(configuration: WKWebViewConfiguration, editable: Bool) {
         self.editable = editable
+        configuration.websiteDataStore = .nonPersistent()
         configuration.defaultWebpagePreferences.allowsContentJavaScript = false
         if #available(macOS 15, *) { configuration.writingToolsBehavior = .none }
         super.init(frame: .zero, configuration: configuration)
