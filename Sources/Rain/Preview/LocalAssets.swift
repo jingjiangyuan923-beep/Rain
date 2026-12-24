@@ -39,10 +39,9 @@ final class LocalAssets: NSObject, WKURLSchemeHandler {
             var data: Data?
             if file.pathComponents.starts(with: directory.pathComponents),
                Self.allowedExtensions.contains(ext) || isChart,
-               let info = try? file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
-               info.isRegularFile == true,
-               (info.fileSize ?? Int.max) < 32 * 1024 * 1024 {
-                data = isChart ? OfficeCopy.chartImage(file) : (try? Data(contentsOf: file))
+               let info = try? file.resourceValues(forKeys: [.isRegularFileKey]),
+               info.isRegularFile == true {
+                data = isChart ? OfficeCopy.chartImage(file) : (try? Data(contentsOf: file, options: .mappedIfSafe))
             }
             let bytes = data
             DispatchQueue.main.async { [weak self] in

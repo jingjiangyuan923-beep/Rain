@@ -1,8 +1,5 @@
 import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate'
 
-const MAX_UNZIPPED_BYTES = 180 * 1024 * 1024
-const MAX_ENTRY_BYTES = 96 * 1024 * 1024
-const MAX_ENTRIES = 18000
 const PRECOMPRESSED = /\.(png|jpe?g|gif|webp|avif|mp[34]|m4[av]|mov|pdf|woff2?|zip)$/i
 
 // Canonical ECMA-376 CT_RPr element order so Word never reports unreadable XML.
@@ -72,17 +69,14 @@ function toBase64(bytes) {
 function start() {
   const source = document.getElementById('data')
   const isWord = source.dataset.format === 'docx'
-  const packed = Uint8Array.from(atob(source.textContent), c => c.charCodeAt(0))
+  const packed = Uint8Array.fromBase64
+    ? Uint8Array.fromBase64(source.textContent)
+    : strToU8(atob(source.textContent), true)
   source.remove()
 
-  let total = 0
   const keys = new Set()
   const files = unzipSync(packed, {
     filter: file => {
-      total += file.originalSize
-      if (total > MAX_UNZIPPED_BYTES || file.originalSize > MAX_ENTRY_BYTES || keys.size > MAX_ENTRIES) {
-        throw Error('解压后的文档过大，已保留原文件。')
-      }
       if (
         keys.has(file.name) ||
         file.name === '__proto__' ||

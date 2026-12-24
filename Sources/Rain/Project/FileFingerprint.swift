@@ -9,7 +9,7 @@ struct FileFingerprint: Equatable {
         FileFingerprint(size: data.count, digest: Data(SHA256.hash(data: data)))
     }
 
-    // Stream file contents in chunks to verify large Office files without holding another 80 MB copy in RAM.
+    // Stream large Office files to avoid holding another full copy in memory.
     static func of(url: URL) -> FileFingerprint? {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }

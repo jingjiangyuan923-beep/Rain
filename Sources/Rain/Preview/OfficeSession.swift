@@ -14,7 +14,6 @@ final class OfficeSession: NSObject, WKScriptMessageHandler {
             .appendingPathComponent("Rain/Backups", isDirectory: true)
     }
 
-    private static let maxFileBytes = 80 * 1024 * 1024
     private static let zipSignature: [UInt8] = [80, 75, 3, 4]
 
     let url: URL
@@ -90,12 +89,10 @@ final class OfficeSession: NSObject, WKScriptMessageHandler {
         let target = format
         queue.async { [weak self] in
             do {
-                let info = try file.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
-                guard info.isRegularFile == true, let size = info.fileSize, size <= Self.maxFileBytes else {
-                    throw CocoaError(.fileReadTooLarge)
-                }
+                let info = try file.resourceValues(forKeys: [.isRegularFileKey])
+                guard info.isRegularFile == true else { throw CocoaError(.fileReadUnknown) }
                 let original = try Data(contentsOf: file)
-                guard original.starts(with: Self.zipSignature), original.count <= Self.maxFileBytes else {
+                guard original.starts(with: Self.zipSignature) else {
                     throw CocoaError(.fileReadCorruptFile)
                 }
                 let fingerprint = FileFingerprint.of(original)
@@ -113,7 +110,7 @@ final class OfficeSession: NSObject, WKScriptMessageHandler {
                 }
             } catch {
                 DispatchQueue.main.async { [weak self] in
-                    self?.status("无法编辑，文件加密、无效或超过 80 MB", failure: true)
+                    self?.status("无法编辑，请检查文件格式、加密状态和读取权限", failure: true)
                 }
             }
         }
@@ -158,7 +155,6 @@ final class OfficeSession: NSObject, WKScriptMessageHandler {
         queue.async { [weak self] in
             do {
                 guard let bytes = Data(base64Encoded: encoded),
-                      bytes.count <= Self.maxFileBytes,
                       bytes.starts(with: Self.zipSignature) else {
                     throw CocoaError(.fileWriteUnknown)
                 }

@@ -356,7 +356,7 @@ final class Workspace: Pane {
             guard let doc else {
                 let detail = PreviewKind(resolved)?.isTextBacked == false
                     ? "请检查文件是否存在并且有读取权限。"
-                    : "请检查文件类型和读取权限。源码编辑支持不超过 32 MiB 的 UTF-8 文本。"
+                    : "请确认文件存在、有读取权限，且内容为不含空字节的 UTF-8 文本。"
                 _ = prompt("无法打开 \(url.lastPathComponent)", detail, ["好"])
                 return
             }

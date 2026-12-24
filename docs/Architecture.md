@@ -72,7 +72,7 @@ flowchart TD
 
 1. AppKit 的 `NSTextView` 接收输入，`NSTextStorage` 报告修改范围。[LineIndex](../Sources/Rain/Editor/LineIndex.swift) 按块维护 UTF-16 行起点，[TextEdits](../Sources/Rain/Editor/TextEdits.swift) 记录改动边界，供未保存状态判断和增量解析使用。
 2. [Syntax](../Sources/Rain/Editor/Syntax.swift) 在后台串行队列执行解析。Tree-sitter 复用上次已着色的语法树，合并文本改动和语法结构变化。跨行注释等改动可能扩大重绘范围。
-3. 主线程只接受当前文档版本的解析结果，并在对应区间更新临时颜色属性。大文件按需排版。编辑和高亮上限见 [Rain 编辑与保存](Rain.md#编辑与保存)。
+3. 主线程只接受当前文档版本的解析结果，并在对应区间更新临时颜色属性。大文件按需排版。文本加载方式和高亮上限见 [Rain 编辑与保存](Rain.md#编辑与保存)。
 4. 停止输入约一秒后尝试自动保存。较大的文本由 [BackgroundSave](../Sources/Rain/Editor/BackgroundSave.swift) 在后台核对磁盘版本并写入。写入期间继续编辑会保留新修改。检测到外部冲突时暂停覆盖，手动保存或关闭前会等待进行中的写入结束。
 
 ### 文件变化、Git 和搜索

@@ -100,7 +100,7 @@ final class Document: Pane, NSTextViewDelegate, NSTextStorageDelegate {
         self.url = url
         super.init(.bg)
 
-        configurePreview(size: content.utf8.count)
+        configurePreview()
         if isBinary {
             lastVersion = diskVersion()
         } else {
@@ -110,8 +110,7 @@ final class Document: Pane, NSTextViewDelegate, NSTextStorageDelegate {
         observe()
     }
 
-    private func configurePreview(size: Int) {
-        guard size <= TextLimits.preview else { return }
+    private func configurePreview() {
         if let kind = PreviewKind(url) {
             let pane = Preview(kind, url: url)
             preview = pane
@@ -155,7 +154,7 @@ final class Document: Pane, NSTextViewDelegate, NSTextStorageDelegate {
         preview?.removeFromSuperview()
         preview = nil
         url = target
-        configurePreview(size: text.string.utf8.count)
+        configurePreview()
         if !isBinary {
             gutter.isHidden = false
             scroll.isHidden = false
@@ -362,7 +361,7 @@ final class Document: Pane, NSTextViewDelegate, NSTextStorageDelegate {
         let previous = base
         let file = url
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let disk = try? readUTF8File(file, limit: TextLimits.source)
+            let disk = try? readUTF8File(file, limit: nil)
             let differs = disk?.utf8.elementsEqual(previous.utf8) != true
             let index = differs ? disk.map(LineIndex.init) : nil
             DispatchQueue.main.async { [weak self] in
@@ -495,7 +494,7 @@ final class Document: Pane, NSTextViewDelegate, NSTextStorageDelegate {
         saveTimer = nil
 
         diskGeneration += 1
-        let disk = try? readUTF8File(url, limit: TextLimits.source)
+        let disk = try? readUTF8File(url, limit: nil)
         if disk?.utf8.elementsEqual(base.utf8) != true {
             conflict = true
             changed()
@@ -540,7 +539,7 @@ final class Document: Pane, NSTextViewDelegate, NSTextStorageDelegate {
             let binary = PreviewKind(target)?.isTextBacked == false
             let value: String? = binary
                 ? (FileManager.default.isReadableFile(atPath: target.path) ? "" : nil)
-                : (try? readUTF8File(target, limit: TextLimits.source))
+                : (try? readUTF8File(target, limit: nil))
             let index = binary ? nil : value.map(LineIndex.init)
             DispatchQueue.main.async {
                 done(value.map { Document(target, content: $0, index: index) })

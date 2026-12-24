@@ -63,13 +63,14 @@ final class OfficeCopy {
         task.standardOutput = FileHandle.nullDevice
         task.standardError = FileHandle.nullDevice
 
-        lock.lock()
-        if cancelled {
-            lock.unlock()
-            throw CocoaError(.userCancelled)
+        if lock.withLock({ cancelled }) { throw CocoaError(.userCancelled) }
+        try task.run()
+        // Closing the tab can race with launching Quick Look.
+        let shouldStop = lock.withLock {
+            runningTask = task
+            return cancelled
         }
-        runningTask = task
-        lock.unlock()
+        if shouldStop && task.isRunning { task.terminate() }
 
         defer {
             lock.lock()
@@ -77,10 +78,6 @@ final class OfficeCopy {
             lock.unlock()
         }
 
-        try task.run()
-        DispatchQueue.global().asyncAfter(deadline: .now() + 30) { [weak task] in
-            if let task, task.isRunning { task.terminate() }
-        }
         task.waitUntilExit()
         let file = directory.appendingPathComponent(url.lastPathComponent + ".qlpreview/Preview.html")
         let page = try String(contentsOf: file, encoding: .utf8)

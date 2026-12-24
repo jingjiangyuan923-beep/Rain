@@ -18,7 +18,7 @@ final class BackgroundSave {
     init(url: URL, base: String, value: String) {
         self.value = value
         operation = DispatchWorkItem { [box] in
-            guard let disk = try? readUTF8File(url, limit: TextLimits.source),
+            guard let disk = try? readUTF8File(url, limit: nil),
                   disk.utf8.elementsEqual(base.utf8) else { return }
             do {
                 try value.write(to: url, atomically: true, encoding: .utf8)

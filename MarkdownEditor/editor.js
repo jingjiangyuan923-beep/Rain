@@ -168,10 +168,18 @@ function createWriter(source, doc, ranges = []) {
   }
 }
 
+function decodeSource(encoded) {
+  if (Uint8Array.fromBase64) return Uint8Array.fromBase64(encoded)
+  const raw = atob(encoded)
+  const bytes = new Uint8Array(raw.length)
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i)
+  return bytes
+}
+
 function start() {
   const input = document.querySelector('#rain-source')
   const version = Number(input.dataset.version)
-  const bytes = Uint8Array.from(atob(input.textContent), c => c.charCodeAt(0))
+  const bytes = decodeSource(input.textContent)
   const source = new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes)
   input.remove()
 

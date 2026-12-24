@@ -207,6 +207,8 @@ final class Preview: Pane, WKNavigationDelegate {
         }
         if !exists {
             generation += 1
+            office?.cancel()
+            office = nil
             showError("磁盘上的文件已移除或无法访问。")
             return
         }
