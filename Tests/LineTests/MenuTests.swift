@@ -9,6 +9,8 @@ import Testing
     defer { app.mainMenu = original; app.windowsMenu = windows }
     let delegate = AppDelegate()
     delegate.installMenus()
+    let view = try #require(app.mainMenu?.items.compactMap(\.submenu).first { $0.title == "显示" })
+    #expect(view.item(withTitle: "微指标…")?.action != nil)
     let edit = try #require(app.mainMenu?.items.compactMap(\.submenu).first { $0.title == "编辑" })
     #expect(edit.items.map(\.title) == ["复制", "粘贴", "全选"])
     edit.addItem(.separator())

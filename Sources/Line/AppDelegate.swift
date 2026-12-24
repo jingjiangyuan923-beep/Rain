@@ -134,7 +134,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         view.bind("增大字号", #selector(larger), "=", target: self)
         view.bind("减小字号", #selector(smaller), "-", target: self)
         view.bind("默认字号", #selector(actualSize), "0", target: self)
-        view.addItem(.separator())
+        bar.addStockSettings(to: view)
         view.bind("切换全屏", #selector(NSWindow.toggleFullScreen(_:)), "f", [.control, .command])
 
         let window = bar.menu("窗口")

@@ -26,7 +26,7 @@ Rain 和 Line 共用一个 SwiftPM 工程和 AppCore，分别管理窗口、终�
 
 - **打开应用**　运行 `open dist/Release/Rain.app` 或 `open dist/Release/Line.app`。
 - **仅编译**　运行 `swift build -c release --product Rain` 或 `swift build -c release --product Line`。单独编译 Line 时，SwiftPM 仍可能解析整个工程的依赖，Line 目标只链接自身所需的库。
-- **测试范围**　[RainTests](../Tests/RainTests) 检查行号索引、文本改动、语言选择、侧边栏宽度和终端高度计算。[LineTests](../Tests/LineTests) 检查分屏布局、方向切换、菜单、字体样式和共用的终端路径转义逻辑。测试约定见 [AGENTS.md](../AGENTS.md)。
+- **测试范围**　[RainTests](../Tests/RainTests) 检查行号索引、文本改动、语言选择、侧边栏宽度和终端高度计算。[LineTests](../Tests/LineTests) 检查分屏布局、方向切换、菜单、字体样式、终端路径转义和微指标数据解析。测试约定见 [AGENTS.md](../AGENTS.md)。
 
 ## 实现语言
 
@@ -60,6 +60,7 @@ flowchart TD
 | 修改内容 | 从哪里开始 | 职责边界 |
 |---|---|---|
 | 两个应用的菜单和基础界面 | [Desktop.swift](../Sources/AppCore/Desktop.swift)、[Menus.swift](../Sources/AppCore/Menus.swift)、[Colors.swift](../Sources/AppCore/Colors.swift) | 共享启动和菜单过滤规则。各应用声明自己的命令与快捷键 |
+| 微指标 | [StockQuote.swift](../Sources/AppCore/StockQuote.swift)、[StockStrip.swift](../Sources/AppCore/StockStrip.swift) | 每个应用的所有窗口共用一次轮询和内存中的行情。Line 在标题栏布局，Rain 在底栏布局。更新规则见[使用指南](Rain.md#微指标) |
 | Rain 窗口与工作区 | [RainWindow.swift](../Sources/Rain/Application/RainWindow.swift)、[Workspace.swift](../Sources/Rain/Application/Workspace.swift) | 窗口接收命令，工作区协调文件树、标签、搜索和终端 |
 | Rain 文本编辑 | [Document.swift](../Sources/Rain/Editor/Document.swift)、[Editor 目录](../Sources/Rain/Editor) | 每份文档维护编辑状态、行号索引、语法树、保存和冲突状态 |
 | Rain 文件树、Git、搜索 | [Project](../Sources/Rain/Project)、[Search](../Sources/Rain/Search) | 文件树展示项目和版本状态。搜索引擎负责匹配与替换，侧栏负责交互 |

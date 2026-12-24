@@ -105,6 +105,7 @@ final class Workspace: Pane {
     let path = label("", FontSize.status, .muted)
     let status = label("", FontSize.status, .muted)
     let detail = label("", FontSize.status, .muted)
+    private let stocks = StockStrip()
     let dot = NSImageView()
 
     var documents = [Document]()
@@ -144,7 +145,8 @@ final class Workspace: Pane {
         add(top, sidebar, search, editor, console, bottom, topRule, sideRule, bottomRule, splitRule, sideHandle, horizontal)
         search.workspace = self
         top.add(sideButton, panelButton, folderButton)
-        bottom.add(dot, status, detail)
+        bottom.add(dot, status, detail, stocks)
+        stocks.countChanged = { [weak self] in self?.needsLayout = true }
         dot.image = symbol("circle.fill", 7)
         dot.contentTintColor = .accent
         detail.alignment = .right
@@ -263,7 +265,9 @@ final class Workspace: Pane {
         bottomRule.place(0, h - Metrics.bottomTotal, w, Metrics.rule)
         bottom.place(0, h - Metrics.bottomBar, w, Metrics.bottomBar)
         dot.place(14, 8, 9, 9)
-        status.place(29, 4, w - 352, 18)
+        let width = stocks.width(available: w - 640)
+        stocks.place(w - 330 - width, 0, width, Metrics.bottomBar)
+        status.place(29, 4, w - 352 - width - (width > 0 ? 20 : 0), 18)
         detail.place(w - 320, 4, 306, 18)
     }
 

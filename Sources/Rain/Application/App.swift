@@ -137,6 +137,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         view.bind("切换侧边栏", #selector(RainWindow.sidebar), "b")
         view.bind("切换终端", #selector(RainWindow.toggle), "j")
         view.bind("最大化 / 还原终端", #selector(RainWindow.maximize), "j", [.command, .shift])
+        bar.addStockSettings(to: view)
         view.bind("切换全屏", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control])
         let minimize = view.bind("最小化", #selector(NSWindow.performMiniaturize(_:)), "m")
         minimize.isHidden = true

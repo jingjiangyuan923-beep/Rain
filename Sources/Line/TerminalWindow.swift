@@ -55,6 +55,8 @@ final class TerminalWindow: TerminalHostWindow, NSWindowDelegate {
     }
     private let restore = NSButton()
     private let settings = NSButton()
+    private let stocks = StockStrip()
+    private let titlebarTools = NSView(frame: NSRect(x: 0, y: 0, width: 145, height: 28))
 
     init(style: TextStyle) {
         let rect = NSRect(x: 0, y: 0, width: 1000, height: 620)
@@ -141,7 +143,11 @@ final class TerminalWindow: TerminalHostWindow, NSWindowDelegate {
     private func setUpTitlebar() {
         let accessory = NSTitlebarAccessoryViewController()
         accessory.layoutAttribute = .right
-        let tools = NSView(frame: NSRect(x: 0, y: 0, width: 145, height: 28))
+        let tools = NSView(frame: titlebarTools.bounds)
+        tools.autoresizingMask = .minXMargin
+        titlebarTools.addSubview(tools)
+        titlebarTools.addSubview(stocks)
+        stocks.countChanged = { [weak self] in self?.layoutTitlebar() }
         func add(_ button: NSButton, _ x: CGFloat, _ symbol: String, _ tip: String, _ action: Selector) {
             button.frame = NSRect(x: x, y: 1, width: 32, height: 26)
             button.title = ""
@@ -160,9 +166,18 @@ final class TerminalWindow: TerminalHostWindow, NSWindowDelegate {
         add(NSButton(), 34, "rectangle.split.2x1", "左右分屏  ⌘D", #selector(splitRight))
         add(NSButton(), 68, "rectangle.split.1x2", "上下分屏  ⇧⌘D", #selector(splitBelow))
         add(settings, 102, "slider.horizontal.3", "字体设置  ⌘,", #selector(fontSettings))
-        accessory.view = tools
+        layoutTitlebar()
+        accessory.view = titlebarTools
         addTitlebarAccessoryViewController(accessory)
     }
+
+    private func layoutTitlebar() {
+        let width = stocks.width(available: frame.width - 340)
+        titlebarTools.setFrameSize(NSSize(width: 145 + width, height: titlebarTools.frame.height))
+        stocks.frame = NSRect(x: 0, y: 1, width: width, height: 26)
+    }
+
+    func windowDidResize(_ notification: Notification) { layoutTitlebar() }
 
     func isSettingsControl(at windowPoint: NSPoint) -> Bool {
         settings.bounds.contains(settings.convert(windowPoint, from: nil))

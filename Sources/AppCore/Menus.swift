@@ -35,6 +35,14 @@ package final class MenuBar: NSObject, NSMenuDelegate {
         aboutPanel.makeKeyAndOrderFront(nil)
     }
 
+    package func addStockSettings(to menu: NSMenu) {
+        menu.addItem(.separator())
+        menu.bind("微指标…", #selector(editStocks), "", target: self)
+        menu.addItem(.separator())
+    }
+
+    @MainActor @objc private func editStocks() { StockList.shared.edit() }
+
     package func install(windows: NSMenu? = nil, isWindow: @escaping (AnyObject?) -> Bool = { _ in false }) {
         // Snapshot before AppKit injects system commands. Window targets are dynamic.
         let menus = bar.items.compactMap(\.submenu)
