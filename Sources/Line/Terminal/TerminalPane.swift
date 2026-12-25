@@ -5,12 +5,12 @@ import SwiftTerm
 final class TerminalPane: ShellView {
     let paneID: Int
     private let relay = PaneDelegate()
-    private var clickOrigin: NSPoint?
+    private var allowsLocalPathClick = false
     private var handledLink = false
 
     init(id: Int, appearance: TextStyle) {
         paneID = id
-        let options = TerminalOptions(cursorStyle: .steadyBar, scrollback: 10_000)
+        let options = ShellView.terminalOptions(cursorStyle: .steadyBar, scrollback: 10_000)
         super.init(frame: NSRect(x: 0, y: 0, width: 740, height: 420),
                    font: appearance.font, options: options)
         terminalDelegate = relay
@@ -34,10 +34,12 @@ final class TerminalPane: ShellView {
     }
 
     fileprivate func follow(_ request: TerminalLinkRequest) {
+        guard allowsLinkActivation else { return }
         handledLink = true
-        if !request.isExplicit, !request.link.contains("://"),
+        if !request.isExplicit,
+           !request.link.contains("://") || request.link.hasPrefix("file:"),
            LocalPath.resolve(request.link, directory: workingDirectory) == nil,
-           let clickOrigin, let url = path(at: clickOrigin) {
+           let origin = linkClickOrigin, let url = path(at: origin) {
             (window as? TerminalWindow)?.openLocal(url)
             return
         }
@@ -45,7 +47,7 @@ final class TerminalPane: ShellView {
            LocalPath.canPreview(url), request.isAllowedByDefaultPolicy(),
            let host = window as? TerminalWindow {
             host.openPreview(url)
-        } else {
+        } else if request.isAllowedByDefaultPolicy() {
             request.openDefault()
         }
     }
@@ -78,21 +80,23 @@ final class TerminalPane: ShellView {
     }
 
     override func mouseDown(with event: NSEvent) {
-        clickOrigin = event.clickCount == 1 && event.modifierFlags.intersection([.shift, .option, .control]).isEmpty
-            && (event.modifierFlags.contains(.command) || terminalInputStateSnapshot()?.mouseMode == .off)
-            ? event.locationInWindow : nil
+        allowsLocalPathClick = event.modifierFlags.contains(.command)
+            || terminalInputStateSnapshot()?.mouseMode == .off
         super.mouseDown(with: event)
     }
 
     override func mouseUp(with event: NSEvent) {
-        let start = clickOrigin
-        defer { clickOrigin = nil }
+        let allowBarePath = allowsLocalPathClick
+        let origin = linkClickOrigin
+        defer { allowsLocalPathClick = false }
         handledLink = false
         super.mouseUp(with: event)
         // SwiftTerm skips bare names such as README.md. Never open a drag selection.
         let p = event.locationInWindow
-        guard !handledLink, let start, hypot(start.x - p.x, start.y - p.y) < 3,
-              getSelection()?.isEmpty != false, let url = path(at: p) else { return }
+        guard !handledLink, allowBarePath,
+              Self.shouldActivateLink(origin: origin, release: p, clickCount: event.clickCount,
+                                      modifiers: event.modifierFlags, hasSelection: selectionActive),
+              let url = path(at: p) else { return }
         (window as? TerminalWindow)?.openLocal(url)
     }
 
@@ -141,7 +145,7 @@ final class TerminalPane: ShellView {
         for key in ["TMPDIR", "SSH_AUTH_SOCK", "LC_CTYPE", "LANGUAGE", "XDG_CONFIG_HOME", "ZDOTDIR"] {
             variables[key] = env[key]
         }
-        startLoginShell(shell, directory: directory, program: "Line", environment: variables)
+        startLoginShell(shell, directory: directory, environment: variables)
     }
 
     func apply(_ style: TextStyle) {

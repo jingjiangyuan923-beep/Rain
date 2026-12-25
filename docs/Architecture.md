@@ -26,7 +26,7 @@ Rain 和 Line 共用一个 SwiftPM 工程和 AppCore，分别管理窗口、终�
 
 - **打开应用**　运行 `open dist/Release/Rain.app` 或 `open dist/Release/Line.app`。
 - **仅编译**　运行 `swift build -c release --product Rain` 或 `swift build -c release --product Line`。单独编译 Line 时，SwiftPM 仍可能解析整个工程的依赖，Line 目标只链接自身所需的库。
-- **测试范围**　单独测试任一应用时也会运行 [AppCoreTests](../Tests/AppCoreTests)，检查终端焦点恢复、路径转义、文件格式分类、本地资源路径校验和微指标数据解析。[RainSyntaxTests](../Tests/RainSyntaxTests) 检查语法映射、行号索引与文本改动跟踪。[RainTests](../Tests/RainTests) 检查侧边栏宽度、终端高度、标签复用与标记、预览策略与内存分块、控制台分屏状态机、Git 状态解析与增量合并以及项目文件名校验。[LineTests](../Tests/LineTests) 检查分屏布局、点击位置、方向切换、本地路径解析、菜单和字体样式。测试约定见 [AGENTS.md](../AGENTS.md)。
+- **测试范围**　单独测试任一应用时也会运行 [AppCoreTests](../Tests/AppCoreTests)，检查终端焦点恢复、终端环境与图像协议配置、链接点击保护、路径转义、文件格式分类、本地资源路径校验和微指标数据解析。[RainSyntaxTests](../Tests/RainSyntaxTests) 检查语法映射、行号索引与文本改动跟踪。[RainTests](../Tests/RainTests) 检查侧边栏宽度、终端高度、标签复用与标记、预览策略与内存分块、控制台分屏状态机、Git 状态解析与增量合并以及项目文件名校验。[LineTests](../Tests/LineTests) 检查分屏布局、点击位置、方向切换、本地路径解析、菜单和字体样式。测试约定见 [AGENTS.md](../AGENTS.md)。
 
 ## 实现语言
 
@@ -90,7 +90,7 @@ flowchart TD
 
 ### 终端与渲染
 
-[ShellView](../Sources/AppCore/Terminal/TerminalHostWindow.swift) 统一设置 PTY 环境、启动登录 Shell，读取本地工作目录与前台进程名，向应用报告焦点变更和进程退出。[ProcessReaper](../Sources/AppCore/Terminal/ProcessTree.swift) 统一管理子进程树清理（校验进程启动时间防 PID 复用，依次发送 `SIGTERM` / `SIGHUP` 并在超时后升级 `SIGKILL`）。Rain 的 [Console](../Sources/Rain/Terminal/Console.swift) 使用 `/bin/zsh`，由 [ConsoleLayout](../Sources/Rain/Terminal/ConsoleLayout.swift) 管理标签和左右分屏；Line 的 [TerminalPane](../Sources/Line/Terminal/TerminalPane.swift) 读取用户的登录 Shell，分屏各自拥有工作目录和前台进程。
+[ShellView](../Sources/AppCore/Terminal/TerminalHostWindow.swift) 统一设置 PTY 环境、启动登录 Shell，读取本地工作目录与前台进程名，向应用报告焦点变更和进程退出。环境保留 `TERM=xterm-256color` 与 `COLORTERM=truecolor`，清理父进程继承的终端或复用器变量，并将 `TERM_PROGRAM` 设为 `ghostty` 以匹配 SwiftTerm 的 Kitty 图形协议能力；同时将每屏 Kitty 图像缓存上限提高到 128 MiB（仍禁用本地文件/共享内存传输，保持 SSH 会话安全）。终端链接仅在无选区、无拖动且未按住选择修饰键的单击时触发，未通过安全检查或不存在的目标静默忽略，不弹出系统拦截提示。[ProcessReaper](../Sources/AppCore/Terminal/ProcessTree.swift) 统一管理子进程树清理（校验进程启动时间防 PID 复用，依次发送 `SIGTERM` / `SIGHUP` 并在超时后升级 `SIGKILL`）。Rain 的 [Console](../Sources/Rain/Terminal/Console.swift) 使用 `/bin/zsh`，由 [ConsoleLayout](../Sources/Rain/Terminal/ConsoleLayout.swift) 管理标签和左右分屏；Line 的 [TerminalPane](../Sources/Line/Terminal/TerminalPane.swift) 读取用户的登录 Shell，分屏各自拥有工作目录和前台进程。
 
 [TerminalHostWindow](../Sources/AppCore/Terminal/TerminalHostWindow.swift) 在分发鼠标左键事件前将键盘焦点交给目标终端。Rain 从点击命中的子视图向上查找终端，覆盖 Metal 绘图区域。Line 按[分屏布局](../Sources/Line/Terminal/PaneLayout.swift)定位，包含分屏留白和放大区域。
 

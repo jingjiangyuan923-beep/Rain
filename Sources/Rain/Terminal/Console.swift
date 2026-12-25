@@ -152,7 +152,7 @@ final class Console: Pane, NSTextFieldDelegate {
                 height: max(100, bounds.height - Tab.terminalHeight - 17)
             ),
             font: .monospacedSystemFont(ofSize: FontSize.terminal, weight: .regular),
-            options: TerminalOptions(scrollback: 5000)
+            options: ShellView.terminalOptions(scrollback: 5000)
         )
         shell.number = sequence
         shell.registerForDraggedTypes(NSFilePromiseReceiver.readableDraggedTypes.map { NSPasteboard.PasteboardType($0) })
@@ -174,7 +174,7 @@ final class Console: Pane, NSTextFieldDelegate {
 
         var env = ProcessInfo.processInfo.environment
         env["PATH"] = Self.mergedPath(env["PATH"])
-        shell.startLoginShell("/bin/zsh", directory: cwd, program: "Rain", environment: env)
+        shell.startLoginShell("/bin/zsh", directory: cwd, environment: env)
         return shell
     }
 

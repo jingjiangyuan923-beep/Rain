@@ -75,8 +75,117 @@ open class TerminalHostWindow: NSWindow {
 }
 
 open class ShellView: LocalProcessTerminalView {
+    package static let compatibleTermProgram = "ghostty"
+    package static let kittyStorageLimitBytes: UInt32 = 128 * 1024 * 1024
+
+    private static let inheritedTerminalVariables: Set<String> = [
+        "TERM_PROGRAM_VERSION",
+        "TMUX", "TMUX_PANE", "STY",
+        "ZELLIJ", "ZELLIJ_SESSION_NAME",
+        "ITERM_SESSION_ID", "ITERM_PROFILE",
+        "LC_TERMINAL", "LC_TERMINAL_VERSION",
+        "KITTY_WINDOW_ID", "KITTY_PID",
+        "WEZTERM_EXECUTABLE", "WEZTERM_PANE", "WEZTERM_UNIX_SOCKET",
+        "GHOSTTY_RESOURCES_DIR", "GHOSTTY_BIN_DIR",
+        "ALACRITTY_WINDOW_ID", "WT_SESSION"
+    ]
+
     package var onFocus: (() -> Void)?
     package var onExit: (() -> Void)?
+    package private(set) var linkClickOrigin: NSPoint?
+    package private(set) var allowsLinkActivation = false
+
+    package static func terminalOptions(
+        cursorStyle: CursorStyle = .blinkBlock,
+        scrollback: Int
+    ) -> TerminalOptions {
+        TerminalOptions(
+            cursorStyle: cursorStyle,
+            scrollback: scrollback,
+            kittyGraphics: KittyGraphicsConfiguration(
+                storageLimitBytesPerScreen: kittyStorageLimitBytes
+            )
+        )
+    }
+
+    package static func shellEnvironment(
+        base: [String: String],
+        directory: String
+    ) -> [String: String] {
+        var env = base
+        for key in inheritedTerminalVariables {
+            env.removeValue(forKey: key)
+        }
+        env["TERM"] = "xterm-256color"
+        env["COLORTERM"] = "truecolor"
+        // SwiftTerm implements Ghostty-parity Kitty graphics; advertise a known
+        // Kitty-capable TERM_PROGRAM so TUIs that allowlist terminals enable inline images.
+        env["TERM_PROGRAM"] = compatibleTermProgram
+        env["LANG"] = env["LANG"] ?? "en_US.UTF-8"
+        env["PWD"] = directory
+        return env
+    }
+
+    package static func shouldStartLinkClick(
+        clickCount: Int,
+        modifiers: NSEvent.ModifierFlags,
+        hasSelection: Bool
+    ) -> Bool {
+        clickCount == 1
+            && !hasSelection
+            && modifiers.intersection([.shift, .option, .control]).isEmpty
+    }
+
+    package static func shouldActivateLink(
+        origin: NSPoint?,
+        release: NSPoint,
+        clickCount: Int,
+        modifiers: NSEvent.ModifierFlags,
+        hasSelection: Bool
+    ) -> Bool {
+        guard let origin,
+              shouldStartLinkClick(clickCount: clickCount, modifiers: modifiers, hasSelection: hasSelection) else {
+            return false
+        }
+        return hypot(origin.x - release.x, origin.y - release.y) < 3
+    }
+
+    open override func mouseDown(with event: NSEvent) {
+        linkClickOrigin = Self.shouldStartLinkClick(
+            clickCount: event.clickCount,
+            modifiers: event.modifierFlags,
+            hasSelection: selectionActive
+        ) ? event.locationInWindow : nil
+        super.mouseDown(with: event)
+    }
+
+    open override func mouseDragged(with event: NSEvent) {
+        if let origin = linkClickOrigin,
+           hypot(origin.x - event.locationInWindow.x, origin.y - event.locationInWindow.y) >= 3 {
+            linkClickOrigin = nil
+        }
+        super.mouseDragged(with: event)
+    }
+
+    open override func mouseUp(with event: NSEvent) {
+        allowsLinkActivation = Self.shouldActivateLink(
+            origin: linkClickOrigin,
+            release: event.locationInWindow,
+            clickCount: event.clickCount,
+            modifiers: event.modifierFlags,
+            hasSelection: selectionActive
+        )
+        defer {
+            allowsLinkActivation = false
+            linkClickOrigin = nil
+        }
+        super.mouseUp(with: event)
+    }
+
+    open override func requestOpenLink(source: TerminalView, request: TerminalLinkRequest) {
+        guard allowsLinkActivation, request.isAllowedByDefaultPolicy() else { return }
+        request.openDefault()
+    }
 
     public override func processTerminated(_ source: LocalProcess, exitCode: Int32?) {
         super.processTerminated(source, exitCode: exitCode)
@@ -90,13 +199,8 @@ open class ShellView: LocalProcessTerminalView {
     }
 
     // Each app chooses the shell and inherited environment. Keep PTY setup consistent.
-    package func startLoginShell(_ shell: String, directory: String, program: String, environment: [String: String]) {
-        var env = environment
-        env["TERM"] = "xterm-256color"
-        env["COLORTERM"] = "truecolor"
-        env["TERM_PROGRAM"] = program
-        env["LANG"] = env["LANG"] ?? "en_US.UTF-8"
-        env["PWD"] = directory
+    package func startLoginShell(_ shell: String, directory: String, environment: [String: String]) {
+        let env = Self.shellEnvironment(base: environment, directory: directory)
         adaptRenderingToOutput()
         startProcess(executable: shell, args: ["-l"], environment: env.map { "\($0)=\($1)" },
                      currentDirectory: directory)

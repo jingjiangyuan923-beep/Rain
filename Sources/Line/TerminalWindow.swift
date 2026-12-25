@@ -124,7 +124,10 @@ final class TerminalWindow: TerminalHostWindow, NSWindowDelegate {
         if LocalPath.canPreview(url) {
             openPreview(url)
         } else {
-            TerminalLinkRequest(link: url.absoluteString, params: [:], isExplicit: true).openDefault()
+            let request = TerminalLinkRequest(link: url.absoluteString, params: [:], isExplicit: true)
+            if request.isAllowedByDefaultPolicy() {
+                request.openDefault()
+            }
         }
     }
 
