@@ -32,6 +32,17 @@ private let layout = PaneLayout.pane(1).inserting(2, after: 1, axis: .columns)
     #expect(grid.pane(at: CGPoint(x: 100, y: -10), zoomedPane: nil) == nil)
 }
 
+@MainActor
+@Test func stockOverlayPassesClicksThroughItsSubviews() {
+    let root = NSView(frame: bounds)
+    let content = NSView(frame: bounds)
+    let overlay = StockOverlay(frame: NSRect(x: 745, y: 0, width: 252, height: 20))
+    overlay.addSubview(NSView(frame: overlay.bounds))
+    root.addSubview(content)
+    root.addSubview(overlay)
+    #expect(root.hitTest(NSPoint(x: 900, y: 14)) === content)
+}
+
 @Test func draggingNestedSplit() throws {
     let grid = layout.geometry(in: bounds)
     let inner = try #require(grid.dividers[3])

@@ -63,7 +63,7 @@ flowchart TD
 |---|---|---|
 | 两个应用的启动、菜单和基础控件 | [AppCore/App](../Sources/AppCore/App)、[AppCore/UI](../Sources/AppCore/UI) | 共享应用启动、窗口级联、菜单过滤、编辑菜单、配色、弹窗和分割线控件。各应用声明自己的命令与快捷键 |
 | 通用文件与监听能力 | [AppCore/IO](../Sources/AppCore/IO) | 共享 UTF-8 读取、统一格式判断（`FileFormats`）、SHA-256 指纹（`FileFingerprint`）和防抖 kqueue 监听（`FileWatch`） |
-| 微指标 | [StockQuote.swift](../Sources/AppCore/Stocks/StockQuote.swift)、[StockStrip.swift](../Sources/AppCore/Stocks/StockStrip.swift) | 每个应用的所有窗口共用一次轮询和内存中的行情。Line 在标题栏布局，Rain 在底栏布局。更新规则见[使用指南](Rain.md#微指标) |
+| 微指标 | [StockQuote.swift](../Sources/AppCore/Stocks/StockQuote.swift)、[StockStrip.swift](../Sources/AppCore/Stocks/StockStrip.swift) | 每个应用的所有窗口共用一次轮询和内存中的行情。Line 在[终端区域右下角](../Sources/Line/TerminalWindow.swift)叠加可穿透鼠标事件的浮层，Rain 在底栏布局。更新规则见[使用指南](Rain.md#微指标) |
 | 终端基础设施 | [AppCore/Terminal](../Sources/AppCore/Terminal) | 共享 `TerminalHostWindow`、`ShellView`、进程树与安全终止（`ProcessTree`）、路径拖放转义（`FileDrop`）和自适应 Metal 渲染 |
 | 语法高亮与文本索引 | [RainSyntax](../Sources/RainSyntax) | 独立库模块，维护 `Grammar`、`HighlightQuery`、`TreeSyntax`、`LineIndex` 与 `TextEdits` |
 | Rain 窗口与工作区 | [RainWindow.swift](../Sources/Rain/Application/RainWindow.swift)、[Workspace.swift](../Sources/Rain/Application/Workspace.swift)、[WorkspaceLayout.swift](../Sources/Rain/Application/WorkspaceLayout.swift)、[DocumentStore.swift](../Sources/Rain/Application/DocumentStore.swift) | 窗口接收命令，工作区负责布局与事件路由，`DocumentStore` 管理文档集合、标签与路径重定位 |

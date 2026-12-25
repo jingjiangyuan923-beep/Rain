@@ -123,6 +123,7 @@ package final class StockStrip: NSView {
 }
 
 private final class StockCell: NSView {
+    private static let opacity: CGFloat = 0.15
     private var quote: StockQuote?
 
     func update(_ item: StockList.Item) {
@@ -142,7 +143,7 @@ private final class StockCell: NSView {
         let text = String(format: "%+.2f%%", quote.change) as NSString
         let attributes: [NSAttributedString.Key: Any] = [
             .font: NSFont.monospacedDigitSystemFont(ofSize: 10.5, weight: .regular),
-            .foregroundColor: color.withAlphaComponent(0.09)
+            .foregroundColor: color.withAlphaComponent(Self.opacity)
         ]
         let size = text.size(withAttributes: attributes)
         let x = bounds.width - size.width
@@ -160,7 +161,7 @@ private final class StockCell: NSView {
         }
         path.lineJoinStyle = .round
         path.lineWidth = 1
-        color.withAlphaComponent(0.0675).setStroke()
+        color.withAlphaComponent(Self.opacity * 0.75).setStroke()
         path.stroke()
     }
 }
