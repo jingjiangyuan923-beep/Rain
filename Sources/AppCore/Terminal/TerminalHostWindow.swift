@@ -195,6 +195,10 @@ open class ShellView: LocalProcessTerminalView {
     package func pasteDroppedText(_ text: String) -> Bool {
         guard let window, window.makeFirstResponder(self), window.firstResponder === self else { return false }
         pasteText(text)
+        if window.isVisible, !window.isKeyWindow {
+            window.makeKeyAndOrderFront(nil)
+            NSApp.activate()
+        }
         return true
     }
 

@@ -3,9 +3,13 @@ import AppKit
 import SwiftTerm
 
 final class Shell: ShellView {
+    static let draggedTypes: [NSPasteboard.PasteboardType] =
+        [.fileURL] + NSFilePromiseReceiver.readableDraggedTypes.map { NSPasteboard.PasteboardType($0) }
+
     var number = 0
     var program = "zsh"
     private var customName: String?
+    private var validatedDrop: (sequence: Int, text: String?)?
     var name: String { customName ?? "\(program) \(number)" }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -23,26 +27,72 @@ final class Shell: ShellView {
         pasteText(text)
     }
 
-    private func droppedText(_ sender: NSDraggingInfo) -> String? {
-        guard process.running, sender.draggingSourceOperationMask.contains(.copy),
-              let tree = sender.draggingSource as? ProjectTree else { return nil }
-        return tree.draggedText
+    static func droppedText(
+        source: Any?,
+        pasteboard: NSPasteboard,
+        operationMask: NSDragOperation,
+        running: Bool
+    ) -> String? {
+        guard running, operationMask.contains(.copy) else { return nil }
+        return droppedContent(source: source, pasteboard: pasteboard)
+    }
+
+    private static func droppedContent(source: Any?, pasteboard: NSPasteboard) -> String? {
+        if let tree = source as? ProjectTree { return tree.draggedText }
+        return FileDrop.shellText(from: pasteboard)
+    }
+
+    private func resolvedDropText(_ sender: NSDraggingInfo) -> String? {
+        if let cached = validatedDrop, cached.sequence == sender.draggingSequenceNumber {
+            return cached.text
+        }
+        let text = Self.droppedContent(source: sender.draggingSource, pasteboard: sender.draggingPasteboard)
+        validatedDrop = (sender.draggingSequenceNumber, text)
+        return text
+    }
+
+    private func setDropHighlight(_ active: Bool) {
+        if active {
+            layer?.borderColor = NSColor.accent.cgColor
+            layer?.borderWidth = 2
+        } else {
+            layer?.borderWidth = 0
+        }
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        guard droppedText(sender) != nil else { return [] }
-        layer?.borderColor = NSColor.accent.cgColor
-        layer?.borderWidth = 2
-        return .copy
+        draggingUpdated(sender)
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        let accepted = process.running
+            && sender.draggingSourceOperationMask.contains(.copy)
+            && resolvedDropText(sender) != nil
+        setDropHighlight(accepted)
+        return accepted ? .copy : []
     }
 
     override func draggingExited(_ sender: NSDraggingInfo?) {
-        layer?.borderWidth = 0
+        validatedDrop = nil
+        setDropHighlight(false)
+    }
+
+    override func draggingEnded(_ sender: NSDraggingInfo) {
+        validatedDrop = nil
+        setDropHighlight(false)
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        layer?.borderWidth = 0
-        guard let text = droppedText(sender) else { return false }
+        defer {
+            validatedDrop = nil
+            setDropHighlight(false)
+        }
+        guard let text = Self.droppedText(
+            source: sender.draggingSource,
+            pasteboard: sender.draggingPasteboard,
+            operationMask: sender.draggingSourceOperationMask,
+            running: process.running
+        ) else { return false }
         return pasteDroppedText(text)
     }
 

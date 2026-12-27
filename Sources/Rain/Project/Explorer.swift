@@ -5,7 +5,7 @@ final class ProjectTree: NSOutlineView {
     static let pathType = NSPasteboard.PasteboardType("com.rainide.project-path")
 
     // Only local drags need the source path. Finder still receives a file promise.
-    fileprivate(set) var draggedText: String?
+    var draggedText: String?
 
     @objc func copy(_ sender: Any?) {
         guard selectedRow >= 0, let entry = item(atRow: selectedRow) as? Entry else { return }

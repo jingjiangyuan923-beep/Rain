@@ -155,7 +155,7 @@ final class Console: Pane, NSTextFieldDelegate {
             options: ShellView.terminalOptions(scrollback: 5000)
         )
         shell.number = sequence
-        shell.registerForDraggedTypes(NSFilePromiseReceiver.readableDraggedTypes.map { NSPasteboard.PasteboardType($0) })
+        shell.registerForDraggedTypes(Shell.draggedTypes)
         let menu = NSMenu.toolContext()
         menu.addClipboardCommands(includeCut: false, target: shell)
         shell.menu = menu

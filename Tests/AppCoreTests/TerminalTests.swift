@@ -37,6 +37,21 @@ import Testing
 }
 
 @MainActor
+@Test func fileDropReadsFileURLsFromPasteboard() {
+    let board = NSPasteboard.withUniqueName()
+    defer { board.releaseGlobally() }
+
+    let first = URL(fileURLWithPath: "/Users/test/Desktop/demo.png") as NSURL
+    let second = URL(fileURLWithPath: "/Users/test/Desktop/截屏 2026.png") as NSURL
+    board.writeObjects([first, second])
+    #expect(FileDrop.shellText(from: board) == "/Users/test/Desktop/demo.png '/Users/test/Desktop/截屏 2026.png'")
+
+    board.clearContents()
+    board.writeObjects([URL(string: "https://example.com/file.png")! as NSURL])
+    #expect(FileDrop.shellText(from: board) == nil)
+}
+
+@MainActor
 @Test func shellEnvironmentAdvertisesKittyCompatibleTerminalWithoutInheritedWrappers() {
     let base: [String: String] = [
         "PATH": "/opt/homebrew/bin:/usr/bin",

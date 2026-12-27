@@ -26,7 +26,7 @@ Rain 和 Line 共用一个 SwiftPM 工程和 AppCore，分别管理窗口、终�
 
 - **打开应用**　运行 `open dist/Release/Rain.app` 或 `open dist/Release/Line.app`。
 - **仅编译**　运行 `swift build -c release --product Rain` 或 `swift build -c release --product Line`。单独编译 Line 时，SwiftPM 仍可能解析整个工程的依赖，Line 目标只链接自身所需的库。
-- **测试范围**　单独测试任一应用时也会运行 [AppCoreTests](../Tests/AppCoreTests)，检查终端焦点恢复、终端环境与图像协议配置、链接点击保护、路径转义、文件格式分类、本地资源路径校验和微指标数据解析。[RainSyntaxTests](../Tests/RainSyntaxTests) 检查语法映射、行号索引与文本改动跟踪。[RainTests](../Tests/RainTests) 检查侧边栏宽度、终端高度、标签复用与标记、预览策略与内存分块、控制台分屏状态机、Git 状态解析与增量合并以及项目文件名校验。[LineTests](../Tests/LineTests) 检查分屏布局、点击位置、方向切换、本地路径解析、菜单和字体样式。测试约定见 [AGENTS.md](../AGENTS.md)。
+- **测试范围**　单独测试任一应用时也会运行 [AppCoreTests](../Tests/AppCoreTests)，检查终端焦点恢复、终端环境与图像协议配置、链接点击保护、路径转义、文件格式分类、本地资源路径校验和微指标数据解析。[RainSyntaxTests](../Tests/RainSyntaxTests) 检查语法映射、行号索引与文本改动跟踪。[RainTests](../Tests/RainTests) 检查侧边栏宽度、终端高度、终端路径拖放、标签复用与标记、预览策略与内存分块、控制台分屏状态机、Git 状态解析与增量合并以及项目文件名校验。[LineTests](../Tests/LineTests) 检查分屏布局、点击位置、方向切换、本地路径解析、菜单和字体样式。测试约定见 [AGENTS.md](../AGENTS.md)。
 
 ## 实现语言
 
@@ -98,7 +98,7 @@ flowchart TD
 
 用触控板或鼠标滚轮回看历史输出时，指针所在终端的滚动距离为默认值的 2 倍。使用备用屏幕或接管鼠标的程序保留原速。TerminalHostWindow 只在处理本次滚动事件期间调整 SwiftTerm 的滚动灵敏度。
 
-[FileDrop](../Sources/AppCore/Terminal/FileDrop.swift) 统一校验并转义终端路径。Rain 的[目录树](../Sources/Rain/Project/Explorer.swift)在拖拽期间保留源路径，向访达仍提供文件副本。复制路径时，剪贴板保留原始文本并附带路径标记。[Shell](../Sources/Rain/Terminal/Shell.swift) 对目录树拖放和带标记的粘贴使用 SwiftTerm 的 `pasteText`，其余粘贴交给 SwiftTerm 默认处理。
+[FileDrop](../Sources/AppCore/Terminal/FileDrop.swift) 统一校验并转义终端路径。Rain 的[目录树](../Sources/Rain/Project/Explorer.swift)在拖拽期间保留源路径，向访达仍提供文件副本。复制路径时，剪贴板保留原始文本并附带路径标记。[Shell](../Sources/Rain/Terminal/Shell.swift) 同时接收目录树拖放、访达或桌面的本地文件拖放以及带标记的粘贴，并通过 [ShellView](../Sources/AppCore/Terminal/TerminalHostWindow.swift) 使用 SwiftTerm 的 `pasteText` 插入路径并在需要时激活窗口，其余粘贴交给 SwiftTerm 默认处理。
 
 [TerminalRendering](../Sources/AppCore/Terminal/TerminalRendering.swift) 观察输出批次。可见终端持续高频输出时尝试切换到 SwiftTerm 的 Metal 渲染路径，空闲约 12 秒后释放加速资源。初始化失败时保留常规渲染。
 

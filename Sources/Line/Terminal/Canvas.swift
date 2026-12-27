@@ -240,12 +240,7 @@ final class Canvas: NSView {
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         defer { dropFrame = nil }
         guard let target = dropTarget(sender),
-              let text = FileDrop.shellText(from: sender.draggingPasteboard),
-              target.pasteDroppedText(text) else { return false }
-        if let window, window.isVisible, !window.isKeyWindow {
-            window.makeKeyAndOrderFront(nil)
-            NSApp.activate()
-        }
-        return true
+              let text = FileDrop.shellText(from: sender.draggingPasteboard) else { return false }
+        return target.pasteDroppedText(text)
     }
 }
