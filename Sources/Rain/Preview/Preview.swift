@@ -248,6 +248,7 @@ final class Preview: Pane, PreviewHost {
             body?.removeFromSuperview()
             body = view
             add(view)
+            if view is PreviewWebView { EditorPane.deferFileDrops(in: view) }
         }
         updateControls()
     }

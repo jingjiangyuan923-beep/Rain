@@ -185,6 +185,7 @@ final class Document: Pane, NSTextViewDelegate, NSTextStorageDelegate {
 
         scroll.documentView = text
         text.delegate = self
+        EditorPane.deferFileDrops(in: text)
         text.textStorage?.delegate = self
         NotificationCenter.default.addObserver(
             self,

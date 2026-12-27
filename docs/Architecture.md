@@ -26,7 +26,7 @@ Rain 和 Line 共用一个 SwiftPM 工程和 AppCore，分别管理窗口、终�
 
 - **打开应用**　运行 `open dist/Release/Rain.app` 或 `open dist/Release/Line.app`。
 - **仅编译**　运行 `swift build -c release --product Rain` 或 `swift build -c release --product Line`。单独编译 Line 时，SwiftPM 仍可能解析整个工程的依赖，Line 目标只链接自身所需的库。
-- **测试范围**　单独测试任一应用时也会运行 [AppCoreTests](../Tests/AppCoreTests)，检查终端焦点恢复、终端环境与图像协议配置、链接点击保护、路径转义、文件格式分类、本地资源路径校验和微指标数据解析。[RainSyntaxTests](../Tests/RainSyntaxTests) 检查语法映射、行号索引与文本改动跟踪。[RainTests](../Tests/RainTests) 检查侧边栏宽度、终端高度、终端路径拖放、标签复用与标记、预览策略与内存分块、控制台分屏状态机、Git 状态解析与增量合并以及项目文件名校验。[LineTests](../Tests/LineTests) 检查分屏布局、点击位置、方向切换、本地路径解析、菜单和字体样式。测试约定见 [AGENTS.md](../AGENTS.md)。
+- **测试范围**　单独测试任一应用时也会运行 [AppCoreTests](../Tests/AppCoreTests)，检查终端焦点恢复、终端环境与图像协议配置、链接点击保护、路径转义、文件格式分类、本地资源路径校验和微指标数据解析。[RainSyntaxTests](../Tests/RainSyntaxTests) 检查语法映射、行号索引与文本改动跟踪。[RainTests](../Tests/RainTests) 检查侧边栏宽度、终端高度、终端路径拖放、编辑区文件拖放与目录树导入后的预览选择、标签复用与标记、预览策略与内存分块、控制台分屏状态机、Git 状态解析与增量合并以及项目文件名校验。[LineTests](../Tests/LineTests) 检查分屏布局、点击位置、方向切换、本地路径解析、菜单和字体样式。测试约定见 [AGENTS.md](../AGENTS.md)。
 
 ## 实现语言
 

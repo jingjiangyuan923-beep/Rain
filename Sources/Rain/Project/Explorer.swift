@@ -1,6 +1,29 @@
 import AppCore
 import AppKit
 
+// Copies finish in submission order on the serial import queue.
+struct PendingImports {
+    private var count = 0
+    private var previewLatest = false
+
+    var isCopying: Bool { count > 0 }
+
+    mutating func begin(itemCount: Int) {
+        count += 1
+        previewLatest = itemCount == 1
+    }
+
+    mutating func cancelPreview() {
+        previewLatest = false
+    }
+
+    mutating func finish(lastCopy: URL?) -> URL? {
+        count -= 1
+        guard !isCopying, previewLatest, let lastCopy, !lastCopy.hasDirectoryPath else { return nil }
+        return lastCopy
+    }
+}
+
 final class ProjectTree: NSOutlineView {
     static let pathType = NSPasteboard.PasteboardType("com.rainide.project-path")
 
@@ -44,7 +67,7 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
     private let imports = DispatchQueue(label: "rain.import", qos: .userInitiated)
     private let exports = ExportCopy()
     private var deepest = 0
-    private var pendingImports = 0
+    private var pendingImports = PendingImports()
 
     init() {
         super.init(.side)
@@ -131,6 +154,7 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
     }
 
     func teardown() {
+        cancelImportPreview()
         model.clearAllWatches()
         git.reset()
     }
@@ -150,7 +174,7 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
     private func updateTitle() {
         let compact = bounds.width < 178 && root != nil
         let value: String
-        if pendingImports > 0 { value = compact ? "复制中" : "正在复制…" }
+        if pendingImports.isCopying { value = compact ? "复制中" : "正在复制…" }
         else if model.rootUnreadable { value = compact ? "不可读" : "无法读取目录" }
         else if let root { value = root.url.lastPathComponent }
         else { value = "资源管理器" }
@@ -185,7 +209,7 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
 
     func show(_ url: URL) {
         git.reset()
-        pendingImports = 0
+        pendingImports = PendingImports()
         deepest = 0
         needsLayout = true
         create.isHidden = false
@@ -310,6 +334,10 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
 
     // MARK: - Import & file actions
 
+    func cancelImportPreview() {
+        pendingImports.cancelPreview()
+    }
+
     private func parent(of entry: Entry) -> Entry? {
         guard entry !== root, tree.row(forItem: entry) >= 0 else { return nil }
         return (tree.parent(forItem: entry) as? Entry) ?? root
@@ -352,7 +380,7 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
         guard let sources = board.readObjects(forClasses: [NSURL.self], options: Self.fileOptions) as? [URL],
               !sources.isEmpty, let root, directory.folder else { return false }
         let destination = directory.url
-        pendingImports += 1
+        pendingImports.begin(itemCount: sources.count)
         updateTitle()
         imports.async { [weak self, weak root, weak directory] in
             var last: URL?
@@ -367,9 +395,10 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
             DispatchQueue.main.async { [weak self, weak root, weak directory, last, errors] in
                 guard let self else { return }
                 if let root, self.root === root {
-                    pendingImports -= 1
+                    let preview = pendingImports.finish(lastCopy: last)
                     updateTitle()
                     if let directory, let last { refresh(directory, revealing: last) }
+                    if directory != nil, let preview { picked(preview, true) }
                 }
                 if !errors.isEmpty {
                     _ = Alerts.choose(

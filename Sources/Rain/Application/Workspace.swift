@@ -30,7 +30,7 @@ final class Workspace: Pane {
     let sideButton = Action("sidebar.left", "切换侧边栏  ⌘B", 15)
     let panelButton = Action("rectangle.bottomthird.inset.filled", "切换终端  ⌘J", 15)
     let folderButton = FolderButton("folder", "打开文件夹  ⌘O", 13)
-    let editor = Pane(.bg)
+    let editor = EditorPane()
     let welcome = Welcome()
     let tabs = Strip()
     let tabBG = Pane(.bar)
@@ -86,6 +86,7 @@ final class Workspace: Pane {
         folderButton.lineBreakMode = .byTruncatingMiddle
         editor.clipsToBounds = true
         editor.add(tabBG, tabs, pathBar, welcome)
+        editor.openFile = { [weak self] url in self?.openFile(url) }
 
         wireStore()
         wireSidebar()
@@ -103,6 +104,7 @@ final class Workspace: Pane {
         }
         store.onActiveChanged = { [weak self] doc, focusEditor in
             guard let self else { return }
+            sidebar.cancelImportPreview()
             if terminalLayout.mode == .expanded { terminalLayout.mode = .split }
             welcome.isHidden = doc != nil
             updateTabs()
@@ -364,6 +366,7 @@ final class Workspace: Pane {
     }
 
     func openFile(_ url: URL, focusEditor: Bool = true, then: ((Document) -> Void)? = nil) {
+        sidebar.cancelImportPreview()
         // A click in another pane while a file is loading takes precedence.
         store.open(url, shouldFocus: { [weak self, weak initial = window?.firstResponder] in
             focusEditor && self?.window?.firstResponder === initial
