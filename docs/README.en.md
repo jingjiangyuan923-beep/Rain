@@ -6,7 +6,19 @@
 
 <p align="center">
   <strong>A native project editor and split-pane terminal for macOS</strong><br>
-  Swift · AppKit · Apple silicon · macOS 14+
+  Swift · AppKit · Apple silicon
+</p>
+
+<p align="center">
+  <a href="https://github.com/jingjiangyuan923-beep/Rain/releases/latest"><img alt="GitHub Release" src="https://img.shields.io/github/v/release/jingjiangyuan923-beep/Rain"></a>
+  <a href="https://github.com/jingjiangyuan923-beep/Rain/releases"><img alt="GitHub Downloads" src="https://img.shields.io/github/downloads/jingjiangyuan923-beep/Rain/total"></a>
+  <img alt="macOS 14+" src="https://img.shields.io/badge/macOS-14%2B-24292f">
+</p>
+
+<p align="center">
+  <strong><a href="https://github.com/jingjiangyuan923-beep/Rain/releases/download/v1.2.9/Rain-Line.zip">Download for macOS · 6.81 MB</a></strong> ·
+  <a href="https://github.com/jingjiangyuan923-beep/Rain/releases/download/v1.2.9/Rain.zip">Rain 1.2.9</a> ·
+  <a href="https://github.com/jingjiangyuan923-beep/Rain/releases/download/v1.2.9/Line.zip">Line 1.2.7</a>
 </p>
 
 RainIDE provides two independently installable apps for local development. **Rain** brings code editing, Git status, document previews, and a terminal into one project window. **Line** runs multiple shell sessions side by side and lets you inspect generated documents and images alongside the commands that produced them.
@@ -16,8 +28,8 @@ RainIDE provides two independently installable apps for local development. **Rai
 <p align="center"><sub>Interface illustration · Rain’s project workspace (left) and Line’s split panes with a Markdown preview (right).</sub></p>
 
 <p align="center">
+  <a href="#download-and-install">Download and install</a> ·
   <a href="#build-from-source">Build from source</a> ·
-  <a href="#package-sizes">Package sizes</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="#performance-and-limits">Performance and limits</a> ·
   <a href="Architecture.md">Developer guide (中文)</a>
@@ -33,17 +45,19 @@ RainIDE provides two independently installable apps for local development. **Rai
 
 Both apps work with locally installed command-line tools and AI coding assistants. Drag files into a terminal to insert escaped paths, then review the command before running it.
 
-## Package sizes
+## Download and install
 
-Measurements from local **arm64 Release** builds. ZIP sizes reflect the archive files. Unpacked sizes sum the file sizes inside each `.app` bundle. One MB equals 1,000,000 bytes.
+For **Apple silicon Macs running macOS 14 or later**. Download a ZIP to install the apps without Xcode or a local build.
 
-| Archive | App versions | ZIP | Unpacked |
+| [Release v1.2.9](https://github.com/jingjiangyuan923-beep/Rain/releases/tag/v1.2.9) | App versions | ZIP | Unpacked |
 |---|---|---:|---:|
-| `Rain.zip` | Rain 1.2.8 | **4.31 MB** | 19.50 MB |
-| `Line.zip` | Line 1.2.6 | **2.49 MB** | 4.68 MB |
-| `Rain-Line.zip` | Rain 1.2.7 + Line 1.2.6 | **6.80 MB** | 24.18 MB |
+| [Rain-Line.zip](https://github.com/jingjiangyuan923-beep/Rain/releases/download/v1.2.9/Rain-Line.zip) | Rain 1.2.9 + Line 1.2.7 | **6.81 MB** | 24.18 MB |
+| [Rain.zip](https://github.com/jingjiangyuan923-beep/Rain/releases/download/v1.2.9/Rain.zip) | Rain 1.2.9 | **4.31 MB** | 19.50 MB |
+| [Line.zip](https://github.com/jingjiangyuan923-beep/Rain/releases/download/v1.2.9/Line.zip) | Line 1.2.7 | **2.49 MB** | 4.68 MB |
 
-Building a single app leaves the existing combined archive unchanged. Sizes may vary by version.
+Extract the archive and drag the apps you want to Applications. The apps are ad hoc signed and have not been notarized by Apple. If macOS blocks the first launch, review [Apple’s guidance](https://support.apple.com/guide/mac-help/mh40616/mac).
+
+[SHA-256 checksums](https://github.com/jingjiangyuan923-beep/Rain/releases/download/v1.2.9/SHA256SUMS.txt) · To verify a download, run `shasum -a 256 Rain-Line.zip` with the name of your archive and compare the matching entry. Unpacked sizes sum the files in each app bundle. One MB equals 1,000,000 bytes.
 
 ## Architecture
 
@@ -92,7 +106,7 @@ To build one app, replace the last line with `./build.sh rain` or `./build.sh li
 | Rain | `open dist/Release/Rain.app` | `Rain.zip` |
 | Line | `open dist/Release/Line.app` | `Line.zip` |
 
-Building both apps also produces `Rain-Line.zip`. The apps are ad hoc signed and haven’t been notarized by Apple. See the [installation notes (中文)](Architecture.md#安装说明).
+Building both apps also produces `Rain-Line.zip`. Building a single app leaves the existing combined archive unchanged.
 
 ## Contributing
 

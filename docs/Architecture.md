@@ -8,7 +8,11 @@ Rain 和 Line 共用一个 SwiftPM 工程和 AppCore，分别管理窗口、终�
 
 ## 安装说明
 
-发布包适用于搭载 Apple 芯片、运行 macOS 14 或更高版本的 Mac。Rain 和 Line 可以单独安装。解压 ZIP，将所需的应用移到「应用程序」目录。当前发布包使用本机临时签名，未经 Apple 公证。
+发布包适用于搭载 Apple 芯片、运行 macOS 14 或更高版本的 Mac。Rain 和 Line 可以单独安装。
+
+1. 从[首页下载区](../README.md#下载与安装)选择 `Rain.zip`、`Line.zip` 或包含两款应用的 `Rain-Line.zip`。GitHub 自动提供的 Source code 压缩包仅含源码。
+2. 如需校验，请在下载目录中运行 `shasum -a 256 Rain-Line.zip`，按实际下载的文件名替换参数。将输出与同一版本 Release 附带的 `SHA256SUMS.txt` 中对应文件的校验值比较。若不一致，请停止安装并重新下载。
+3. 解压 ZIP，将所需的 `.app` 拖入「应用程序」目录。当前发布包使用本机临时签名，未经 Apple 公证。若 macOS 阻止首次打开，请先确认下载来源，再参阅 [Apple 的说明](https://support.apple.com/zh-cn/guide/mac-help/mh40616/mac)。
 
 文档预览和编辑使用系统框架及随应用打包的离线组件，无需安装 Office、LibreOffice、WPS 或 Node.js。终端中运行的开发工具由本机提供。
 
