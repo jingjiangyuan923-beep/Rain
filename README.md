@@ -16,9 +16,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/jingjiangyuan923/Rain/releases/download/v1.2.9/Rain-Line.zip"><img src="docs/assets/download-macos-zh.svg" width="280" height="60" alt="下载 macOS 合集 · Rain + Line · 6.81 MB"></a>
-  <a href="https://github.com/jingjiangyuan923/Rain/releases/download/v1.2.9/Rain.zip"><img src="docs/assets/download-rain.svg" width="144" height="60" alt="下载 Rain 1.2.9 · 4.31 MB"></a>
-  <a href="https://github.com/jingjiangyuan923/Rain/releases/download/v1.2.9/Line.zip"><img src="docs/assets/download-line.svg" width="144" height="60" alt="下载 Line 1.2.7 · 2.49 MB"></a>
+  <a href="https://github.com/jingjiangyuan923/Rain/releases/download/v1.3.0/Rain-Line.zip"><img src="docs/assets/download-macos-zh.svg" width="280" height="60" alt="下载 macOS 合集 · Rain + Line · 6.81 MB"></a>
+  <a href="https://github.com/jingjiangyuan923/Rain/releases/download/v1.3.0/Rain.zip"><img src="docs/assets/download-rain.svg" width="144" height="60" alt="下载 Rain 1.3.0 · 4.31 MB"></a>
+  <a href="https://github.com/jingjiangyuan923/Rain/releases/download/v1.3.0/Line.zip"><img src="docs/assets/download-line.svg" width="144" height="60" alt="下载 Line 1.2.8 · 2.49 MB"></a>
 </p>
 
 RainIDE 为本地开发提供两款可独立安装的应用。**Rain** 把代码编辑、Git 状态、文档预览和终端集成到同一个项目窗口。**Line** 以命令行为主，支持并行运行多个 Shell 会话，在终端旁直接查看命令生成的文档和图片。
@@ -49,15 +49,15 @@ RainIDE 为本地开发提供两款可独立安装的应用。**Rain** 把代码
 
 适用于搭载 **Apple 芯片**、运行 **macOS 14 或更高版本** 的 Mac。直接下载 ZIP 即可安装，无需编译源码或安装 Xcode。
 
-| [v1.2.9 发布包](https://github.com/jingjiangyuan923/Rain/releases/tag/v1.2.9) | 应用版本 | ZIP | 解压后 |
+| [v1.3.0 发布包](https://github.com/jingjiangyuan923/Rain/releases/tag/v1.3.0) | 应用版本 | ZIP | 解压后 |
 |---|---|---:|---:|
-| [Rain-Line.zip](https://github.com/jingjiangyuan923/Rain/releases/download/v1.2.9/Rain-Line.zip) | Rain 1.2.9 + Line 1.2.7 | **6.81 MB** | 24.18 MB |
-| [Rain.zip](https://github.com/jingjiangyuan923/Rain/releases/download/v1.2.9/Rain.zip) | Rain 1.2.9 | **4.31 MB** | 19.50 MB |
-| [Line.zip](https://github.com/jingjiangyuan923/Rain/releases/download/v1.2.9/Line.zip) | Line 1.2.7 | **2.49 MB** | 4.68 MB |
+| [Rain-Line.zip](https://github.com/jingjiangyuan923/Rain/releases/download/v1.3.0/Rain-Line.zip) | Rain 1.3.0 + Line 1.2.8 | **6.81 MB** | 24.18 MB |
+| [Rain.zip](https://github.com/jingjiangyuan923/Rain/releases/download/v1.3.0/Rain.zip) | Rain 1.3.0 | **4.31 MB** | 19.50 MB |
+| [Line.zip](https://github.com/jingjiangyuan923/Rain/releases/download/v1.3.0/Line.zip) | Line 1.2.8 | **2.49 MB** | 4.68 MB |
 
 解压后，将需要的应用拖到「应用程序」目录。应用使用本机临时签名，未经 Apple 公证，macOS 可能阻止首次打开。详见[安装与校验说明](docs/Architecture.md#安装说明)。
 
-[SHA-256 校验文件](https://github.com/jingjiangyuan923/Rain/releases/download/v1.2.9/SHA256SUMS.txt) · 解压后大小按应用包内文件的总字节数计算，1 MB = 1,000,000 字节。
+[SHA-256 校验文件](https://github.com/jingjiangyuan923/Rain/releases/download/v1.3.0/SHA256SUMS.txt) · 解压后大小按应用包内文件的总字节数计算，1 MB = 1,000,000 字节。
 
 ## 技术架构
 
