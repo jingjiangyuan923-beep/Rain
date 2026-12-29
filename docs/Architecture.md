@@ -14,9 +14,13 @@ Rain 和 Line 共用一个 SwiftPM 工程和 AppCore，分别管理窗口、终�
 
 ## 构建与测试
 
-在 Mac 上安装 Swift 6.2 或更高版本的工具链。首次解析依赖需要联网。[Package.swift](../Package.swift) 定义目标和依赖，使用 Swift 5 语言模式，依赖版本锁定在 [Package.resolved](../Package.resolved)。常规构建直接使用仓库中的编辑器脚本，无需安装 Node.js。
+首次构建可按[首页的步骤](../README.md#从源码构建)检查开发环境、克隆仓库并启动应用。以下命令均在包含 [Package.swift](../Package.swift) 的仓库根目录运行。工程使用 Swift 5 语言模式，解析工程清单仍需要 **Swift 6.2 或更高版本**。SwiftPM 首次构建时联网获取 [Package.resolved](../Package.resolved) 锁定的依赖。
 
-在仓库根目录运行下列命令。[构建脚本](../build.sh) 和 [测试脚本](../test.sh) 独立执行，省略参数时均默认选择两个应用。构建不会自动运行测试。
+**仅编译代码**　运行 `swift build -c release` 编译两个目标，或指定 `swift build -c release --product Rain`、`swift build -c release --product Line`。用 `swift build -c release --show-bin-path` 查看输出目录。单独编译 Line 时，SwiftPM 仍可能解析整个工程的依赖，Line 目标只链接自身所需的库。
+
+**构建可安装的应用**　[构建脚本](../build.sh) 以 `swift build -c release --arch arm64` 编译，再把可执行文件、图标、资源包和许可组装为 `.app`。Rain 的 Tree-sitter 高亮查询也在这一步放入应用包。打包成功后会回写所选应用的 `Resources/<应用名>/Info.plist`。版本规则和签名流程见[打包与发布](#打包与发布)。
+
+**独立运行测试**　[测试脚本](../test.sh) 调用 `swift test -c release`。构建脚本不会自动运行测试。两个脚本省略参数时均默认选择 `all`。仅编译或运行测试不会生成安装包或更新版本号。
 
 | 目标 | 构建并打包 | 轻量测试 | `dist/Release/` 下的产物 |
 |---|---|---|---|
@@ -24,9 +28,16 @@ Rain 和 Line 共用一个 SwiftPM 工程和 AppCore，分别管理窗口、终�
 | Line | `./build.sh line` | `./test.sh line` | `Line.app`、`Line.zip` |
 | 两个应用 | `./build.sh all` | `./test.sh all` | 上述四项及 `Rain-Line.zip` |
 
-- **打开应用**　运行 `open dist/Release/Rain.app` 或 `open dist/Release/Line.app`。
-- **仅编译**　运行 `swift build -c release --product Rain` 或 `swift build -c release --product Line`。单独编译 Line 时，SwiftPM 仍可能解析整个工程的依赖，Line 目标只链接自身所需的库。
-- **测试范围**　单独测试任一应用时也会运行 [AppCoreTests](../Tests/AppCoreTests)，检查终端焦点恢复、终端环境与图像协议配置、链接点击保护、路径转义、文件格式分类、本地资源路径校验和微指标数据解析。[RainSyntaxTests](../Tests/RainSyntaxTests) 检查语法映射、行号索引与文本改动跟踪。[RainTests](../Tests/RainTests) 检查侧边栏宽度、终端高度、终端路径拖放、编辑区文件拖放与目录树导入后的预览选择、标签复用与标记、预览策略与内存分块、控制台分屏状态机、Git 状态解析与增量合并以及项目文件名校验。[LineTests](../Tests/LineTests) 检查分屏布局、点击位置、方向切换、本地路径解析、菜单和字体样式。测试约定见 [AGENTS.md](../AGENTS.md)。
+**常见问题**
+
+| 现象 | 检查方法 |
+|---|---|
+| 提示 Swift tools version 过低或找不到 macOS SDK | 运行 `swift --version` 和 `xcrun --sdk macosx --show-sdk-path`，确认终端正在使用的工具链和 SDK。可用 `xcode-select -p` 查看当前开发者目录 |
+| 首次构建停在下载依赖或报错 | 在仓库根目录单独运行 `swift package resolve`，根据报错检查对应依赖仓库的网络连接和访问权限 |
+| 编译成功但找不到 `.app` 或 Rain 没有语法高亮 | 运行上表对应的打包命令，打开 `dist/Release/` 下的应用。直接运行 SwiftPM 生成的可执行文件会缺少打包阶段加入的高亮查询 |
+| 修改编辑器脚本后应用仍显示旧内容 | 常规构建使用已生成的 JavaScript 文件。先按[资源维护](#编辑器和语法高亮)重新生成对应脚本，再打包 Rain。只有重建这些脚本时才需要 Node.js |
+
+**测试范围**　单独测试任一应用时也会运行 [AppCoreTests](../Tests/AppCoreTests)，检查终端焦点恢复、终端环境与图像协议配置、链接点击保护、路径转义、文件格式分类、本地资源路径校验和微指标数据解析。[RainSyntaxTests](../Tests/RainSyntaxTests) 检查语法映射、行号索引与文本改动跟踪。[RainTests](../Tests/RainTests) 检查侧边栏宽度、终端高度、终端路径拖放、编辑区文件拖放与目录树导入后的预览选择、标签复用与标记、预览策略与内存分块、控制台分屏状态机、Git 状态解析与增量合并以及项目文件名校验。[LineTests](../Tests/LineTests) 检查分屏布局、点击位置、方向切换、本地路径解析、菜单和字体样式。测试约定见 [AGENTS.md](../AGENTS.md)。
 
 ## 实现语言
 

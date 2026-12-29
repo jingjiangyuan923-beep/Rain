@@ -16,7 +16,7 @@ RainIDE provides two independently installable apps for local development. **Rai
 <p align="center"><sub>Interface illustration · Rain’s project workspace (left) and Line’s split panes with a Markdown preview (right).</sub></p>
 
 <p align="center">
-  <a href="#quick-start">Quick start</a> ·
+  <a href="#build-from-source">Build from source</a> ·
   <a href="#package-sizes">Package sizes</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="#performance-and-limits">Performance and limits</a> ·
@@ -66,9 +66,16 @@ Swift Package Manager manages dependencies and build targets. Both apps share te
 
 The project has yet to publish reproducible benchmarks for startup time, peak memory use, or terminal throughput. The figures above describe implementation thresholds and capacity limits.
 
-## Quick start
+## Build from source
 
-The packaging script targets **Apple silicon Macs running macOS 14 or later**. Building from source requires Swift 6.2 or later and an internet connection to fetch dependencies on the first build.
+**1. Check the toolchain.** The packaged apps target Apple silicon Macs running macOS 14 or later. Building requires Git, the macOS SDK, and **Swift 6.2 or later**. You can [install the developer tools with Xcode](https://www.swift.org/install/macos/). Check the active Swift version and SDK path in Terminal.
+
+```sh
+swift --version
+xcrun --sdk macosx --show-sdk-path
+```
+
+**2. Clone the repository and package the apps.** Swift Package Manager downloads dependencies on the first build. The repository includes the bundled document editor scripts, so the standard build requires no Node.js installation.
 
 ```sh
 git clone https://github.com/jingjiangyuan923-beep/Rain.git
@@ -76,12 +83,19 @@ cd Rain
 ./build.sh all
 ```
 
-Open `Rain.app` or `Line.app` in `dist/Release/`. To build just one app, replace `all` with `rain` or `line`. The standard build requires no Node.js installation. Office previews work without Microsoft Office installed.
+To build one app, replace the last line with `./build.sh rain` or `./build.sh line`. The [build script](../build.sh) compiles for arm64 in Release mode, assembles the resources, signs the apps, and creates ZIP archives. Each successful packaging run increments the version and build number in each selected app’s `Info.plist`.
 
-The script increments the version of each selected app. The resulting apps are ad hoc signed and haven’t been notarized by Apple. See the [installation notes (中文)](Architecture.md#安装说明) and [build and test instructions (中文)](Architecture.md#构建与测试).
+**3. Launch an app.** The script writes the build products to `dist/Release/`. Run the command for the app you built or drag its `.app` bundle to Applications.
+
+| App | Launch command | Archive |
+|---|---|---|
+| Rain | `open dist/Release/Rain.app` | `Rain.zip` |
+| Line | `open dist/Release/Line.app` | `Line.zip` |
+
+Building both apps also produces `Rain-Line.zip`. The apps are ad hoc signed and haven’t been notarized by Apple. See the [installation notes (中文)](Architecture.md#安装说明).
 
 ## Contributing
 
-The [module map (中文)](Architecture.md#模块依赖) links features to source files. Tests run separately from packaging. Use `./test.sh rain` or `./test.sh line` to run the lightweight checks for each app.
+To check compilation without creating app bundles or changing version numbers, run `swift build -c release`. Packaging skips tests. Run `./test.sh all` separately for the lightweight checks. See the [build and test instructions (中文)](Architecture.md#构建与测试) and [module map (中文)](Architecture.md#模块依赖).
 
 Share a use case or report a bug in [Issues](https://github.com/jingjiangyuan923-beep/Rain/issues). For bugs, please include the app name and version, your macOS version, steps to reproduce, and what you expected and observed.

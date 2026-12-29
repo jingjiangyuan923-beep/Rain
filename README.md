@@ -16,7 +16,7 @@ RainIDE 为本地开发提供两款可独立安装的应用。**Rain** 把代码
 <p align="center"><sub>界面示意图 · 左侧为 Rain 项目工作区，右侧为 Line 分屏终端与 Markdown 预览。</sub></p>
 
 <p align="center">
-  <a href="#快速开始">快速开始</a> ·
+  <a href="#从源码构建">从源码构建</a> ·
   <a href="#发布包大小">发布包大小</a> ·
   <a href="#技术架构">技术架构</a> ·
   <a href="#性能与限制">性能与限制</a> ·
@@ -66,9 +66,16 @@ RainIDE 为本地开发提供两款可独立安装的应用。**Rain** 把代码
 
 项目尚未发布可复现的启动耗时、峰值内存或终端吞吐量基准。以上数字描述当前实现中的阈值和容量。
 
-## 快速开始
+## 从源码构建
 
-以下步骤适用于搭载 **Apple 芯片**、运行 **macOS 14 或更高版本** 的 Mac。请先安装 Swift 6.2 或更高版本的工具链，首次构建需要联网下载依赖。
+**1. 准备环境**　发布包面向搭载 Apple 芯片、运行 macOS 14 或更高版本的 Mac。构建需要 Git、macOS SDK 和 **Swift 6.2 或更高版本**。可通过 [Xcode 安装开发工具](https://www.swift.org/install/macos/)。在终端确认 Swift 版本和 SDK 路径。
+
+```sh
+swift --version
+xcrun --sdk macosx --show-sdk-path
+```
+
+**2. 获取源码并打包**　首次构建时，Swift Package Manager 会联网下载依赖。仓库已包含编译好的文档编辑脚本，常规构建无需安装 Node.js。
 
 ```sh
 git clone https://github.com/jingjiangyuan923-beep/Rain.git
@@ -76,12 +83,19 @@ cd Rain
 ./build.sh all
 ```
 
-在 `dist/Release/` 中打开 `Rain.app` 或 `Line.app`。只需要一款应用时，把 `all` 换成 `rain` 或 `line` 即可。常规构建无需安装 Node.js，查看 Office 文档也无需安装 Office。
+只构建一款应用时，将最后一行替换为 `./build.sh rain` 或 `./build.sh line`。[构建脚本](build.sh) 以 Release 模式编译 arm64 程序，组装资源、签名并生成 ZIP。每次打包成功后，脚本会更新所选应用的 `Info.plist` 中的版本号和构建号。
 
-构建脚本会更新所选应用的版本号。生成的应用使用本机临时签名，未经 Apple 公证。详见[安装说明](docs/Architecture.md#安装说明)和[构建与测试](docs/Architecture.md#构建与测试)。
+**3. 打开应用**　构建产物位于 `dist/Release/`。按需执行下表中的启动命令，或将 `.app` 拖到「应用程序」目录。
+
+| 应用 | 启动命令 | 压缩包 |
+|---|---|---|
+| Rain | `open dist/Release/Rain.app` | `Rain.zip` |
+| Line | `open dist/Release/Line.app` | `Line.zip` |
+
+同时打包会额外生成 `Rain-Line.zip`。应用使用本机临时签名，未经 Apple 公证。详见[安装说明](docs/Architecture.md#安装说明)。
 
 ## 参与开发
 
-[模块依赖图](docs/Architecture.md#模块依赖)列出了各功能的源码入口。构建与测试独立执行，可用 `./test.sh rain` 或 `./test.sh line` 运行相应的轻量测试。
+只检查编译时，运行 `swift build -c release`。该命令不会生成 `.app` 或修改版本号。打包不会自动运行测试，运行 `./test.sh all` 可单独执行轻量测试。详见[构建与测试](docs/Architecture.md#构建与测试)和[模块依赖图](docs/Architecture.md#模块依赖)。
 
 欢迎通过 [Issues](https://github.com/jingjiangyuan923-beep/Rain/issues) 分享使用场景或反馈问题。报告问题时，请附上应用名称和版本、macOS 版本、复现步骤，以及预期和实际结果。
