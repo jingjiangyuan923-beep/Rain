@@ -1,0 +1,194 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 404" width="1200" height="404" role="img" aria-labelledby="title desc">
+  <title id="title">RainIDE · Rain (macOS), Line (macOS), and Rio (Windows 11)</title>
+  <desc id="desc">Three native desktop tools: Rain and Line on macOS, and Rio on Windows 11.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#131c27"/>
+      <stop offset="0.52" stop-color="#1a2938"/>
+      <stop offset="1" stop-color="#152430"/>
+    </linearGradient>
+    <linearGradient id="glow1" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5da0e8" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#5da0e8" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="area" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#71dec6" stop-opacity="0.42"/>
+      <stop offset="1" stop-color="#71dec6" stop-opacity="0"/>
+    </linearGradient>
+    <pattern id="rain" width="96" height="96" patternUnits="userSpaceOnUse">
+      <path d="M22 10l-6 18M74 34l-7 21M46 66l-5 16" fill="none" stroke="#a9cbe8" stroke-opacity="0.14" stroke-linecap="round" stroke-width="1.4"/>
+    </pattern>
+    <clipPath id="outer"><rect width="1200" height="404" rx="18"/></clipPath>
+    <style>
+      text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif; font-size: 13px; fill: #dfe6f0; }
+      .wtitle { font-size: 14px; font-weight: 650; fill: #eef3fa; }
+      .badge { font-size: 11px; font-weight: 600; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.8px; }
+      .soft { fill: #8e9cb0; }
+      .dim { fill: #637083; }
+      .mint { fill: #71dec6; }
+      .blue { fill: #8bb8f8; }
+      .amber { fill: #efb986; }
+      .kw { fill: #d6a6ff; }
+    </style>
+  </defs>
+
+  <g clip-path="url(#outer)">
+    <rect width="1200" height="404" fill="url(#bg)"/>
+    <ellipse cx="320" cy="40" rx="420" ry="180" fill="url(#glow1)"/>
+    <ellipse cx="940" cy="380" rx="380" ry="150" fill="url(#glow1)"/>
+    <rect width="1200" height="404" fill="url(#rain)"/>
+  </g>
+  <rect x="0.75" y="0.75" width="1198.5" height="402.5" rx="17.25" fill="none" stroke="#ffffff" stroke-opacity="0.1"/>
+
+  <!-- 1. Rain (macOS): Project editor + integrated terminal -->
+  <g transform="translate(24 33)">
+    <rect x="0" y="6" width="382" height="338" rx="13" fill="#080d14" opacity="0.42"/>
+    <rect width="382" height="338" rx="13" fill="#191d23" stroke="#394454"/>
+    <!-- Titlebar -->
+    <circle cx="18" cy="19" r="5.2" fill="#ff5f57"/>
+    <circle cx="34" cy="19" r="5.2" fill="#febc2e"/>
+    <circle cx="50" cy="19" r="5.2" fill="#28c840"/>
+    <text class="wtitle" x="191" y="24" text-anchor="middle">Rain</text>
+    <rect x="318" y="9" width="52" height="20" rx="6" fill="#263140"/>
+    <text class="badge blue" x="344" y="23" text-anchor="middle">macOS</text>
+
+    <!-- Panel backgrounds & dividers -->
+    <path fill="#15191e" d="M1 38h117v274H1z"/>
+    <path fill="#14171c" d="M1 312h380v25H1z"/>
+    <path d="M0 38h382M118 38v274M118 68h264M118 206h264M0 312h382" stroke="#2c333f"/>
+    <path d="M119 39h92" stroke="#8bb8f8" stroke-width="2.4"/>
+
+    <!-- Sidebar -->
+    <text x="14" y="58" font-weight="600">Drizzle</text>
+    <text x="100" y="58" class="soft">+</text>
+    <text x="14" y="84" class="soft">▾ Sources</text>
+    <rect x="7" y="94" width="104" height="24" rx="5" fill="#263346"/>
+    <text x="18" y="110">main.swift</text>
+    <text x="98" y="110" class="amber" font-size="11.5" font-weight="600">M</text>
+    <text x="18" y="136" class="soft">Guide.md</text>
+    <text x="18" y="160" class="soft">Package.swift</text>
+
+    <!-- Editor tabs & code -->
+    <text x="132" y="57">main.swift</text>
+    <text x="224" y="57" class="soft">Guide.md</text>
+    <g class="dim mono" text-anchor="end">
+      <text class="dim mono" x="140" y="94">1</text>
+      <text class="dim mono" x="140" y="118">2</text>
+      <text class="dim mono" x="140" y="142">3</text>
+      <text class="dim mono" x="140" y="166">4</text>
+    </g>
+    <text class="mono" x="152" y="94"><tspan class="kw">import</tspan> RainKit</text>
+    <text class="mono" x="152" y="118"><tspan class="kw">let</tspan> app = <tspan class="blue">Workspace</tspan>()</text>
+    <text class="mono" x="152" y="142"><tspan class="kw">await</tspan> app.save()</text>
+    <text class="mono" x="152" y="166"><tspan class="blue">print</tspan>(<tspan class="amber">"Ready"</tspan>)</text>
+
+    <!-- Integrated terminal -->
+    <text x="130" y="226" class="soft" font-size="12">›_  zsh 1</text>
+    <text x="362" y="226" class="soft">+</text>
+    <text class="mono" x="130" y="254"><tspan class="mint">❯</tspan> ./test.sh rain</text>
+    <text class="mono mint" x="130" y="278">✔ 68 tests passed</text>
+
+    <!-- Status bar -->
+    <text x="14" y="329" class="soft" font-size="11.5">⎇ main · 1 项变更</text>
+    <text x="368" y="329" class="soft" font-size="11.5" text-anchor="end">UTF-8 · Swift</text>
+  </g>
+
+  <!-- 2. Line (macOS): Multi-directional split terminal + preview sidebar -->
+  <g transform="translate(426 33)">
+    <rect x="0" y="6" width="340" height="338" rx="13" fill="#080d14" opacity="0.42"/>
+    <rect width="340" height="338" rx="13" fill="#1d222a" stroke="#3c4959"/>
+    <!-- Titlebar -->
+    <circle cx="18" cy="19" r="5.2" fill="#ff5f57"/>
+    <circle cx="34" cy="19" r="5.2" fill="#febc2e"/>
+    <circle cx="50" cy="19" r="5.2" fill="#28c840"/>
+    <text class="wtitle" x="170" y="24" text-anchor="middle">Line</text>
+    <rect x="276" y="9" width="52" height="20" rx="6" fill="#263140"/>
+    <text class="badge mint" x="302" y="23" text-anchor="middle">macOS</text>
+
+    <!-- Split dividers -->
+    <path fill="#181c23" d="M182 38h157v299H182z"/>
+    <path d="M0 38h340M182 38v300M0 188h182M182 68h158" stroke="#2f3744"/>
+    <path d="M14 39h38" stroke="#71dec6" stroke-width="2.4" stroke-linecap="round"/>
+
+    <!-- Top-left shell -->
+    <text class="mono" x="14" y="68"><tspan class="mint">❯</tspan> git status -s</text>
+    <text class="mono" x="14" y="92"><tspan class="amber"> M</tspan> src/main.swift</text>
+    <text class="mono" x="14" y="116"><tspan class="mint">??</tspan> Notes.md</text>
+    <text class="mono" x="14" y="144"><tspan class="mint">❯</tspan> _</text>
+
+    <!-- Bottom-left shell -->
+    <text class="mono" x="14" y="218"><tspan class="mint">❯</tspan> ls *.md</text>
+    <text class="mono" x="14" y="244">README.md</text>
+    <text class="mono mint" x="14" y="268" text-decoration="underline">Notes.md</text>
+    <text class="soft" x="14" y="302" font-size="11.5">点击路径直接预览 →</text>
+
+    <!-- Right Markdown preview sidebar -->
+    <text x="194" y="57" font-size="12.5">Notes.md</text>
+    <text x="320" y="57" class="soft">×</text>
+    <text x="194" y="94" font-size="15" font-weight="700">Release Check</text>
+    <text x="194" y="116" class="soft" font-size="12">All targets verified</text>
+    <rect x="194" y="132" width="132" height="86" rx="7" fill="#232a35" stroke="#313b49"/>
+    <text x="204" y="152" class="soft" font-size="11">Throughput</text>
+    <path d="M204 198l22-10 22 5 26-28 22 10 20-16v46H204z" fill="url(#area)"/>
+    <path d="M204 198l22-10 22 5 26-28 22 10 20-16" fill="none" stroke="#71dec6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="194" y="246" font-size="12"><tspan class="mint">✓</tspan> Rain · Swift 6</text>
+    <text x="194" y="270" font-size="12"><tspan class="mint">✓</tspan> Rio · Rust GPUI</text>
+  </g>
+
+  <!-- 3. Rio (Windows 11): Native project editor + hybrid Linux/Windows terminal -->
+  <g transform="translate(786 33)">
+    <rect x="0" y="6" width="390" height="338" rx="10" fill="#080d14" opacity="0.42"/>
+    <rect width="390" height="338" rx="10" fill="#181c22" stroke="#3a4759"/>
+    <!-- Windows 11 unified 38px titlebar -->
+    <text class="wtitle" x="16" y="24">Rio</text>
+    <rect x="48" y="9" width="84" height="20" rx="5" fill="#17385c"/>
+    <text class="badge" x="90" y="23" fill="#7cc0ff" text-anchor="middle">Windows 11</text>
+    <rect x="156" y="8" width="84" height="22" rx="6" fill="#232933" stroke="#343d4b"/>
+    <text x="198" y="23" class="soft" font-size="12" text-anchor="middle">rio-core</text>
+    <!-- Win11 caption controls -->
+    <path d="M308 19h10" stroke="#9aa7b8" stroke-width="1.3"/>
+    <rect x="335" y="14" width="9" height="9" fill="none" stroke="#9aa7b8" stroke-width="1.3"/>
+    <path d="M363 14l9 9m0-9l-9 9" stroke="#9aa7b8" stroke-width="1.3"/>
+
+    <!-- Panel backgrounds & dividers -->
+    <path fill="#14181d" d="M1 38h115v274H1z"/>
+    <path fill="#13171c" d="M1 312h388v25H1z"/>
+    <path d="M0 38h390M116 38v274M116 68h274M116 206h274M0 312h390" stroke="#2b3340"/>
+    <path d="M117 39h88" stroke="#56a8ff" stroke-width="2.4"/>
+
+    <!-- Sidebar -->
+    <text x="14" y="58" font-weight="600">rio-core</text>
+    <text x="98" y="58" class="soft">+</text>
+    <text x="14" y="84" class="soft">▾ src</text>
+    <rect x="7" y="94" width="102" height="24" rx="5" fill="#213247"/>
+    <text x="18" y="110">main.rs</text>
+    <text x="96" y="110" class="amber" font-size="11.5" font-weight="600">M</text>
+    <text x="18" y="136" class="soft">keymap.rs</text>
+    <text x="14" y="160" class="soft">Cargo.toml</text>
+
+    <!-- Editor tabs & Rust code -->
+    <text x="130" y="57">main.rs</text>
+    <text x="214" y="57" class="soft">keymap.rs</text>
+    <g class="dim mono" text-anchor="end">
+      <text class="dim mono" x="138" y="94">1</text>
+      <text class="dim mono" x="138" y="118">2</text>
+      <text class="dim mono" x="138" y="142">3</text>
+      <text class="dim mono" x="138" y="166">4</text>
+    </g>
+    <text class="mono" x="150" y="94"><tspan class="kw">fn</tspan> <tspan class="blue">main</tspan>() -&gt; Result&lt;()&gt; {</text>
+    <text class="mono" x="164" y="118">rio::<tspan class="blue">launch_dx11</tspan>()?;</text>
+    <text class="mono" x="164" y="142"><tspan class="mint">Ok</tspan>(())</text>
+    <text class="mono" x="150" y="166">}</text>
+
+    <!-- Hybrid Linux + Windows terminal -->
+    <text x="128" y="226" class="soft" font-size="12">›_  sh 1 · Linux + Win</text>
+    <text x="370" y="226" class="soft">+</text>
+    <text class="mono" x="128" y="254"><tspan class="blue">$</tspan> ls src &amp;&amp; cargo test -q</text>
+    <text class="mono mint" x="128" y="278">ok. 60 passed in 0.7s</text>
+
+    <!-- Status bar -->
+    <text x="14" y="329" class="soft" font-size="11.5">⎇ main · ConPTY</text>
+    <text x="376" y="329" class="soft" font-size="11.5" text-anchor="end">Direct3D 11 · Rust</text>
+  </g>
+</svg>
