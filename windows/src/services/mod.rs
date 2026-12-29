@@ -11,7 +11,7 @@ pub mod syntax_service;
 
 use crate::core::git::GitStatus;
 use crate::core::persistence::SaveOutcome;
-use crate::core::search::SearchResults;
+use crate::core::search::{IndexedFile, SearchResults};
 use crate::core::stocks::StockQuote;
 use crate::editor::document::OpenDocument;
 use crate::editor::large_file::SparseLineIndex;
@@ -27,7 +27,7 @@ pub enum BgMessage {
     },
     ProjectFilesIndexed {
         root: PathBuf,
-        files: Vec<PathBuf>,
+        files: Vec<IndexedFile>,
     },
     SyntaxDone {
         doc_id: u64,
@@ -40,6 +40,7 @@ pub enum BgMessage {
     },
     SaveDone {
         doc_id: u64,
+        saved_version: u64,
         automatic: bool,
         outcome: SaveOutcome,
     },

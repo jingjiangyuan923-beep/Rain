@@ -44,8 +44,7 @@ impl SyntaxService {
                             latest_by_doc.insert(nd, (nv, ng, nr));
                         }
                         if let Some((ver, gram, doc_rope)) = latest_by_doc.remove(&d) {
-                            let source = doc_rope.to_string();
-                            if let Some((_tree, spans)) = engine.highlight_full(gram, &source) {
+                            if let Some((_tree, spans)) = engine.highlight_rope(gram, &doc_rope) {
                                 let _ = bg_tx.send(BgMessage::SyntaxDone {
                                     doc_id: d,
                                     version: ver,

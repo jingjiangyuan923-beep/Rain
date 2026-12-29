@@ -67,7 +67,9 @@ pub struct PreviewWebHost {
 struct RawHandleWrapper(RawWindowHandle);
 
 impl HasWindowHandle for RawHandleWrapper {
-    fn window_handle(&self) -> Result<raw_window_handle::WindowHandle<'_>, raw_window_handle::HandleError> {
+    fn window_handle(
+        &self,
+    ) -> Result<raw_window_handle::WindowHandle<'_>, raw_window_handle::HandleError> {
         // Safety: the parent GPUI window outlives the child WebView owned by workspace state.
         Ok(unsafe { raw_window_handle::WindowHandle::borrow_raw(self.0) })
     }
@@ -108,8 +110,9 @@ impl PreviewWebHost {
 
         match target.kind {
             PreviewKind::Markdown => {
-                let script = load_bundled_script("Markdown", "editor.js")
-                    .ok_or_else(|| "缺少 Markdown 编辑脚本 (assets/Markdown/editor.js)".to_string())?;
+                let script = load_bundled_script("Markdown", "editor.js").ok_or_else(|| {
+                    "缺少 Markdown 编辑脚本 (assets/Markdown/editor.js)".to_string()
+                })?;
                 let root_dir = target
                     .path
                     .parent()
@@ -120,7 +123,7 @@ impl PreviewWebHost {
                 );
                 builder = builder
                     .with_initialization_script(WEBKIT_TO_WEBVIEW2_SHIM)
-                    .with_initialization_script(&wrap_on_dom_ready(&script))
+                    .with_initialization_script(wrap_on_dom_ready(&script))
                     .with_ipc_handler(move |req| {
                         if let Some(ev) = parse_bridge_message(req.body()) {
                             let _ = tx_ipc.send(ev);
@@ -143,7 +146,8 @@ impl PreviewWebHost {
                 // Serve Office HTML via rio-local custom protocol so documents >2 MB bypass
                 // WebView2's `NavigateToString` (`with_html`) 2 MB IPC payload limit.
                 if FileFormats::is_spreadsheet_preview(&target.path) {
-                    let html_bytes = Arc::new(prepare_xlsx_preview_html(&target.path)?.into_bytes());
+                    let html_bytes =
+                        Arc::new(prepare_xlsx_preview_html(&target.path)?.into_bytes());
                     builder = builder
                         .with_custom_protocol("rio-local".into(), move |_id, request| {
                             if request.uri().path() == "/__rio_doc__.html" {
@@ -153,18 +157,23 @@ impl PreviewWebHost {
                                     Cow::Owned(html_bytes.as_ref().clone()),
                                 );
                             }
-                            build_response(StatusCode::FORBIDDEN, None, Cow::Borrowed(&b"Forbidden"[..]))
+                            build_response(
+                                StatusCode::FORBIDDEN,
+                                None,
+                                Cow::Borrowed(&b"Forbidden"[..]),
+                            )
                         })
                         .with_url(local_doc_url);
                 } else {
-                    let script = load_bundled_script("Office", "main.js")
-                        .ok_or_else(|| "缺少 Office 编辑脚本 (assets/Office/main.js)".to_string())?;
+                    let script = load_bundled_script("Office", "main.js").ok_or_else(|| {
+                        "缺少 Office 编辑脚本 (assets/Office/main.js)".to_string()
+                    })?;
                     let mut session = OfficeSession::new(target.path.clone());
                     let html_bytes = Arc::new(session.prepare_host_html()?.into_bytes());
                     office_session = Some(session);
                     builder = builder
                         .with_initialization_script(WEBKIT_TO_WEBVIEW2_SHIM)
-                        .with_initialization_script(&wrap_on_dom_ready(&script))
+                        .with_initialization_script(wrap_on_dom_ready(&script))
                         .with_ipc_handler(move |req| {
                             if let Some(ev) = parse_bridge_message(req.body()) {
                                 let _ = tx_ipc.send(ev);
@@ -178,7 +187,11 @@ impl PreviewWebHost {
                                     Cow::Owned(html_bytes.as_ref().clone()),
                                 );
                             }
-                            build_response(StatusCode::FORBIDDEN, None, Cow::Borrowed(&b"Forbidden"[..]))
+                            build_response(
+                                StatusCode::FORBIDDEN,
+                                None,
+                                Cow::Borrowed(&b"Forbidden"[..]),
+                            )
                         })
                         .with_url(local_doc_url);
                 }
@@ -224,7 +237,11 @@ impl PreviewWebHost {
                                     Cow::Owned(full_bytes.as_ref().clone()),
                                 );
                             }
-                            build_response(StatusCode::FORBIDDEN, None, Cow::Borrowed(&b"Forbidden"[..]))
+                            build_response(
+                                StatusCode::FORBIDDEN,
+                                None,
+                                Cow::Borrowed(&b"Forbidden"[..]),
+                            )
                         })
                         .with_url(local_doc_url);
                 }
@@ -254,10 +271,8 @@ impl PreviewWebHost {
                                 Cow::Borrowed(player_html),
                             ),
                             "/__rio_video__" => {
-                                let range_hdr = request
-                                    .headers()
-                                    .get("range")
-                                    .and_then(|v| v.to_str().ok());
+                                let range_hdr =
+                                    request.headers().get("range").and_then(|v| v.to_str().ok());
                                 serve_video_range(&video_path, mime, range_hdr)
                             }
                             _ => build_response(
@@ -275,9 +290,9 @@ impl PreviewWebHost {
         }
 
         let wrapper = RawHandleWrapper(parent_handle);
-        let webview = builder
-            .build_as_child(&wrapper)
-            .map_err(|e| format!("初始化 WebView2 预览失败（请确认 Win11 WebView2 Runtime 可用）：{e}"))?;
+        let webview = builder.build_as_child(&wrapper).map_err(|e| {
+            format!("初始化 WebView2 预览失败（请确认 Win11 WebView2 Runtime 可用）：{e}")
+        })?;
 
         Ok(Self {
             webview,
@@ -319,7 +334,10 @@ impl PreviewWebHost {
     }
 
     pub fn flush_office(&self, force: bool) {
-        let js = format!("window.flushRain && window.flushRain({});", if force { "true" } else { "false" });
+        let js = format!(
+            "window.flushRain && window.flushRain({});",
+            if force { "true" } else { "false" }
+        );
         let _ = self.webview.evaluate_script(&js);
     }
 
@@ -357,10 +375,18 @@ fn serve_video_range(
     range_header: Option<&str>,
 ) -> Response<Cow<'static, [u8]>> {
     let Ok(mut file) = File::open(path) else {
-        return build_response(StatusCode::NOT_FOUND, None, Cow::Borrowed(&b"Not Found"[..]));
+        return build_response(
+            StatusCode::NOT_FOUND,
+            None,
+            Cow::Borrowed(&b"Not Found"[..]),
+        );
     };
     let Ok(meta) = file.metadata() else {
-        return build_response(StatusCode::NOT_FOUND, None, Cow::Borrowed(&b"Not Found"[..]));
+        return build_response(
+            StatusCode::NOT_FOUND,
+            None,
+            Cow::Borrowed(&b"Not Found"[..]),
+        );
     };
     let total_len = meta.len();
     if total_len == 0 {
@@ -373,42 +399,43 @@ fn serve_video_range(
             .unwrap_or_else(|_| Response::new(Cow::Borrowed(&b""[..])));
     }
 
-    let (start, end, is_partial) = if let Some(raw) = range_header.and_then(|h| h.strip_prefix("bytes=")) {
-        let first_range = raw.split(',').next().unwrap_or("").trim();
-        let mut parts = first_range.splitn(2, '-');
-        let start_str = parts.next().unwrap_or("").trim();
-        let end_str = parts.next().unwrap_or("").trim();
-        let (s, e) = if start_str.is_empty() {
-            // Suffix range: bytes=-N
-            let suffix = end_str.parse::<u64>().unwrap_or(0).min(total_len);
-            (total_len.saturating_sub(suffix), total_len - 1)
-        } else {
-            let s = start_str.parse::<u64>().unwrap_or(0);
-            let e = if end_str.is_empty() {
-                (s + MAX_VIDEO_RANGE_CHUNK - 1).min(total_len - 1)
+    let (start, end, is_partial) =
+        if let Some(raw) = range_header.and_then(|h| h.strip_prefix("bytes=")) {
+            let first_range = raw.split(',').next().unwrap_or("").trim();
+            let mut parts = first_range.splitn(2, '-');
+            let start_str = parts.next().unwrap_or("").trim();
+            let end_str = parts.next().unwrap_or("").trim();
+            let (s, e) = if start_str.is_empty() {
+                // Suffix range: bytes=-N
+                let suffix = end_str.parse::<u64>().unwrap_or(0).min(total_len);
+                (total_len.saturating_sub(suffix), total_len - 1)
             } else {
-                end_str
-                    .parse::<u64>()
-                    .unwrap_or(total_len - 1)
-                    .min(s + MAX_VIDEO_RANGE_CHUNK - 1)
-                    .min(total_len - 1)
+                let s = start_str.parse::<u64>().unwrap_or(0);
+                let e = if end_str.is_empty() {
+                    (s + MAX_VIDEO_RANGE_CHUNK - 1).min(total_len - 1)
+                } else {
+                    end_str
+                        .parse::<u64>()
+                        .unwrap_or(total_len - 1)
+                        .min(s + MAX_VIDEO_RANGE_CHUNK - 1)
+                        .min(total_len - 1)
+                };
+                (s, e)
             };
-            (s, e)
+            if s >= total_len || s > e {
+                return Response::builder()
+                    .status(StatusCode::RANGE_NOT_SATISFIABLE)
+                    .header("Content-Range", format!("bytes */{total_len}"))
+                    .body(Cow::Borrowed(&b""[..]))
+                    .unwrap_or_else(|_| Response::new(Cow::Borrowed(&b""[..])));
+            }
+            (s, e, true)
+        } else if total_len > MAX_VIDEO_RANGE_CHUNK {
+            // Large video without explicit Range header: return first 2 MiB as 206 so player switches to range requests.
+            (0, MAX_VIDEO_RANGE_CHUNK - 1, true)
+        } else {
+            (0, total_len - 1, false)
         };
-        if s >= total_len || s > e {
-            return Response::builder()
-                .status(StatusCode::RANGE_NOT_SATISFIABLE)
-                .header("Content-Range", format!("bytes */{total_len}"))
-                .body(Cow::Borrowed(&b""[..]))
-                .unwrap_or_else(|_| Response::new(Cow::Borrowed(&b""[..])));
-        }
-        (s, e, true)
-    } else if total_len > MAX_VIDEO_RANGE_CHUNK {
-        // Large video without explicit Range header: return first 2 MiB as 206 so player switches to range requests.
-        (0, MAX_VIDEO_RANGE_CHUNK - 1, true)
-    } else {
-        (0, total_len - 1, false)
-    };
 
     let chunk_len = (end - start + 1) as usize;
     let mut buf = vec![0u8; chunk_len];
@@ -471,7 +498,11 @@ fn serve_local_asset(req_path: &str, root: &Path) -> Response<Cow<'static, [u8]>
             return build_response(StatusCode::OK, Some(mime), Cow::Owned(bytes));
         }
     }
-    build_response(StatusCode::FORBIDDEN, None, Cow::Borrowed(&b"Forbidden"[..]))
+    build_response(
+        StatusCode::FORBIDDEN,
+        None,
+        Cow::Borrowed(&b"Forbidden"[..]),
+    )
 }
 
 fn percent_decode(input: &str) -> String {
@@ -495,7 +526,8 @@ fn percent_decode(input: &str) -> String {
 }
 
 fn path_to_file_url(path: &Path) -> String {
-    let s = crate::core::path_util::strip_verbatim_prefix(&path.to_string_lossy()).replace('\\', "/");
+    let s =
+        crate::core::path_util::strip_verbatim_prefix(&path.to_string_lossy()).replace('\\', "/");
     let encoded: String = s
         .bytes()
         .map(|b| match b {

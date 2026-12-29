@@ -1,3 +1,5 @@
+//! Rio executable entry point: installs the panic crash logger and launches the GPUI app.
+
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 use rio::core::prefs::Preferences;
@@ -19,9 +21,8 @@ fn install_crash_logger() {
         } else {
             "non-string panic payload".to_string()
         };
-        let entry = format!(
-            "=== Rio panic ===\nlocation: {loc}\nmessage: {payload}\nbacktrace:\n{bt}\n\n"
-        );
+        let entry =
+            format!("=== Rio panic ===\nlocation: {loc}\nmessage: {payload}\nbacktrace:\n{bt}\n\n");
         eprintln!("{entry}");
         if let Some(dir) = Preferences::log_dir() {
             let _ = std::fs::create_dir_all(&dir);

@@ -134,7 +134,10 @@ fn escape_single_path(path: &str, shell: ShellKind) -> String {
         ShellKind::PowerShell => {
             let safe = path.chars().all(|c| {
                 c.is_alphanumeric()
-                    || matches!(c, '\\' | '/' | ':' | '-' | '.' | '_' | '+' | '@' | '%' | '=')
+                    || matches!(
+                        c,
+                        '\\' | '/' | ':' | '-' | '.' | '_' | '+' | '@' | '%' | '='
+                    )
             });
             if safe {
                 path.to_string()
@@ -143,9 +146,10 @@ fn escape_single_path(path: &str, shell: ShellKind) -> String {
             }
         }
         ShellKind::Cmd => {
-            let needs_quote = path
-                .chars()
-                .any(|c| c.is_whitespace() || matches!(c, '&' | '|' | '<' | '>' | '^' | '(' | ')' | '%' | '!'));
+            let needs_quote = path.chars().any(|c| {
+                c.is_whitespace()
+                    || matches!(c, '&' | '|' | '<' | '>' | '^' | '(' | ')' | '%' | '!')
+            });
             if !needs_quote && !path.contains('"') {
                 path.to_string()
             } else {
@@ -158,15 +162,12 @@ fn escape_single_path(path: &str, shell: ShellKind) -> String {
             // Convert Windows drive backslashes (e.g. `C:\Users\...`) to forward slashes for
             // BusyBox-w32 / Git Bash while preserving pure POSIX paths untouched.
             let b = path.as_bytes();
-            let normalized: std::borrow::Cow<'_, str> = if b.len() >= 3
-                && b[0].is_ascii_alphabetic()
-                && b[1] == b':'
-                && b[2] == b'\\'
-            {
-                std::borrow::Cow::Owned(path.replace('\\', "/"))
-            } else {
-                std::borrow::Cow::Borrowed(path)
-            };
+            let normalized: std::borrow::Cow<'_, str> =
+                if b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && b[2] == b'\\' {
+                    std::borrow::Cow::Owned(path.replace('\\', "/"))
+                } else {
+                    std::borrow::Cow::Borrowed(path)
+                };
             let safe = normalized.chars().all(|c| {
                 c.is_alphanumeric()
                     || matches!(c, '/' | '-' | '.' | '_' | '+' | '@' | '%' | ':' | ',' | '=')
@@ -228,14 +229,14 @@ mod tests {
 
     #[test]
     fn verbatim_prefix_and_case_insensitive_key() {
-        assert_eq!(strip_verbatim_prefix(r"\\?\C:\Users\Fan"), r"C:\Users\Fan");
+        assert_eq!(strip_verbatim_prefix(r"\\?\C:\Users\dev"), r"C:\Users\dev");
         assert_eq!(
             strip_verbatim_prefix(r"\\?\UNC\server\share\a.txt"),
             r"\\server\share\a.txt"
         );
         assert_eq!(
-            normalized_key(Path::new(r"C:\Users\Fan\Rain\"), true),
-            "c:/users/fan/rain"
+            normalized_key(Path::new(r"C:\Users\dev\Rain\"), true),
+            "c:/users/dev/rain"
         );
     }
 }

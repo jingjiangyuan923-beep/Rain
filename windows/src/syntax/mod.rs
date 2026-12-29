@@ -4,12 +4,13 @@
 
 use crate::core::theme::colors;
 use regex::Regex;
-use std::collections::HashMap;
+use ropey::Rope;
+use std::collections::{hash_map::Entry, HashMap};
 use std::ops::Range;
 use std::path::Path;
 use tree_sitter::{
-    InputEdit, Language, Parser, Point, Query, QueryCursor, QueryPredicateArg, StreamingIterator,
-    Tree,
+    InputEdit, Language, Node, Parser, Point, Query, QueryCursor, QueryPredicateArg,
+    StreamingIterator, TextProvider, Tree,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -184,7 +185,12 @@ impl CompiledQuery {
         })
     }
 
-    pub fn captures(&self, tree: &Tree, source: &str, byte_range: Range<usize>) -> Vec<HighlightSpan> {
+    pub fn captures(
+        &self,
+        tree: &Tree,
+        source: &str,
+        byte_range: Range<usize>,
+    ) -> Vec<HighlightSpan> {
         if byte_range.is_empty() {
             return Vec::new();
         }
@@ -225,6 +231,73 @@ impl CompiledQuery {
         }
         flatten_spans(spans)
     }
+
+    /// Run Tree-sitter highlight captures directly over `ropey::Rope` chunks without allocating a
+    /// contiguous copy of the document.
+    pub fn captures_rope(
+        &self,
+        tree: &Tree,
+        rope: &Rope,
+        byte_range: Range<usize>,
+    ) -> Vec<HighlightSpan> {
+        if byte_range.is_empty() {
+            return Vec::new();
+        }
+        let mut cursor = QueryCursor::new();
+        cursor.set_byte_range(byte_range.clone());
+        let mut spans: Vec<HighlightSpan> = Vec::new();
+        let mut iter = cursor.captures(&self.query, tree.root_node(), RopeTextProvider(rope));
+        while let Some((m, cap_idx)) = iter.next() {
+            let cap = m.captures[*cap_idx];
+            let Some(rgb) = self.colors.get(cap.index as usize).copied().flatten() else {
+                continue;
+            };
+            let full = cap.node.start_byte()..cap.node.end_byte();
+            let start = full.start.max(byte_range.start);
+            let end = full.end.min(byte_range.end);
+            if start >= end || full.end > rope.len_bytes() {
+                continue;
+            }
+            if let Some(re) = self.predicates.get(&m.pattern_index) {
+                let slice = rope.byte_slice(full);
+                let matched = match slice.as_str() {
+                    Some(s) => re.is_match(s),
+                    None => re.is_match(&slice.to_string()),
+                };
+                if !matched {
+                    continue;
+                }
+            }
+            let clipped = start..end;
+            if spans.last().map(|s| s.range == clipped).unwrap_or(false) {
+                if Some(cap.index) == self.generic_string {
+                    continue;
+                }
+                spans.pop();
+            }
+            spans.push(HighlightSpan {
+                range: clipped,
+                rgb,
+            });
+        }
+        flatten_spans(spans)
+    }
+}
+
+struct RopeTextProvider<'a>(&'a Rope);
+
+impl<'a> TextProvider<&'a [u8]> for RopeTextProvider<'a> {
+    type I = std::iter::Map<ropey::iter::Chunks<'a>, fn(&'a str) -> &'a [u8]>;
+
+    fn text(&mut self, node: Node) -> Self::I {
+        let len = self.0.len_bytes();
+        let start = node.start_byte().min(len);
+        let end = node.end_byte().min(len).max(start);
+        self.0
+            .byte_slice(start..end)
+            .chunks()
+            .map(str::as_bytes as fn(&'a str) -> &'a [u8])
+    }
 }
 
 /// Normalize potentially nested/overlapping Tree-sitter captures into strictly disjoint,
@@ -238,16 +311,21 @@ pub fn flatten_spans(raw: Vec<HighlightSpan>) -> Vec<HighlightSpan> {
         if span.range.is_empty() {
             continue;
         }
-        if out.last().map(|last| span.range.start >= last.range.end).unwrap_or(true) {
+        if out
+            .last()
+            .map(|last| span.range.start >= last.range.end)
+            .unwrap_or(true)
+        {
             out.push(span);
             continue;
         }
         tail.clear();
-        while let Some(last) = out.last() {
-            if last.range.end > span.range.start {
-                tail.push(out.pop().unwrap());
-            } else {
-                break;
+        while out
+            .last()
+            .is_some_and(|last| last.range.end > span.range.start)
+        {
+            if let Some(popped) = out.pop() {
+                tail.push(popped);
             }
         }
         tail.reverse();
@@ -291,7 +369,11 @@ impl SyntaxEngine {
         }
     }
 
-    pub fn highlight_full(&mut self, grammar: Grammar, source: &str) -> Option<(Tree, Vec<HighlightSpan>)> {
+    pub fn highlight_full(
+        &mut self,
+        grammar: Grammar,
+        source: &str,
+    ) -> Option<(Tree, Vec<HighlightSpan>)> {
         if source.is_empty() {
             return None;
         }
@@ -299,6 +381,31 @@ impl SyntaxEngine {
         let tree = parser.parse(source, None)?;
         let query = self.ensure_query(grammar)?;
         let spans = query.captures(&tree, source, 0..source.len());
+        Some((tree, spans))
+    }
+
+    /// Parse and highlight a `ropey::Rope` snapshot directly from its internal UTF-8 chunks
+    /// without copying the document into a flat `String`.
+    pub fn highlight_rope(
+        &mut self,
+        grammar: Grammar,
+        rope: &Rope,
+    ) -> Option<(Tree, Vec<HighlightSpan>)> {
+        let total_bytes = rope.len_bytes();
+        if total_bytes == 0 {
+            return None;
+        }
+        let parser = self.ensure_parser(grammar)?;
+        let mut read_chunk = |byte_offset: usize, _position: Point| -> &[u8] {
+            if byte_offset >= total_bytes {
+                return &[];
+            }
+            let (chunk, chunk_byte_idx, _, _) = rope.chunk_at_byte(byte_offset);
+            &chunk.as_bytes()[byte_offset - chunk_byte_idx..]
+        };
+        let tree = parser.parse_with_options(&mut read_chunk, None, None)?;
+        let query = self.ensure_query(grammar)?;
+        let spans = query.captures_rope(&tree, rope, 0..total_bytes);
         Some((tree, spans))
     }
 
@@ -326,18 +433,18 @@ impl SyntaxEngine {
     }
 
     fn ensure_parser(&mut self, grammar: Grammar) -> Option<&mut Parser> {
-        if !self.parsers.contains_key(&grammar) {
+        if let Entry::Vacant(e) = self.parsers.entry(grammar) {
             let mut p = Parser::new();
             p.set_language(&grammar.language()).ok()?;
-            self.parsers.insert(grammar, p);
+            e.insert(p);
         }
         self.parsers.get_mut(&grammar)
     }
 
     fn ensure_query(&mut self, grammar: Grammar) -> Option<&CompiledQuery> {
-        if !self.queries.contains_key(&grammar) {
+        if let Entry::Vacant(e) = self.queries.entry(grammar) {
             let q = CompiledQuery::compile(grammar)?;
-            self.queries.insert(grammar, q);
+            e.insert(q);
         }
         self.queries.get(&grammar)
     }
@@ -367,10 +474,19 @@ mod tests {
 
     #[test]
     fn maps_all_rain_extensions() {
-        assert_eq!(Grammar::from_path(Path::new("a.swift")), Some(Grammar::Swift));
+        assert_eq!(
+            Grammar::from_path(Path::new("a.swift")),
+            Some(Grammar::Swift)
+        );
         assert_eq!(Grammar::from_path(Path::new("a.py")), Some(Grammar::Python));
-        assert_eq!(Grammar::from_path(Path::new("a.jsx")), Some(Grammar::JavaScript));
-        assert_eq!(Grammar::from_path(Path::new("a.ts")), Some(Grammar::TypeScript));
+        assert_eq!(
+            Grammar::from_path(Path::new("a.jsx")),
+            Some(Grammar::JavaScript)
+        );
+        assert_eq!(
+            Grammar::from_path(Path::new("a.ts")),
+            Some(Grammar::TypeScript)
+        );
         assert_eq!(Grammar::from_path(Path::new("a.tsx")), Some(Grammar::Tsx));
         assert_eq!(Grammar::from_path(Path::new("a.c")), Some(Grammar::C));
         assert_eq!(Grammar::from_path(Path::new("a.hpp")), Some(Grammar::Cpp));
@@ -386,8 +502,14 @@ mod tests {
         let mut engine = SyntaxEngine::new();
         let samples: &[(Grammar, &str)] = &[
             (Grammar::Rust, "fn main() { let x = \"中文\"; // ok\n}"),
-            (Grammar::Python, "def greet(name):\n    return f'hi {name}'\n"),
-            (Grammar::JavaScript, "export function f(x) { return x + 1; }"),
+            (
+                Grammar::Python,
+                "def greet(name):\n    return f'hi {name}'\n",
+            ),
+            (
+                Grammar::JavaScript,
+                "export function f(x) { return x + 1; }",
+            ),
             (Grammar::TypeScript, "const n: number = 42;"),
             (Grammar::Tsx, "export const C = () => <div>hi</div>;"),
             (Grammar::C, "int main(void) { return 0; }"),
@@ -408,23 +530,80 @@ mod tests {
     #[test]
     fn flatten_spans_handles_nested_multiline_and_keeps_disjoint_order() {
         let raw = vec![
-            HighlightSpan { range: 0..50, rgb: colors::SYN_STRING },
-            HighlightSpan { range: 10..12, rgb: colors::SYN_BUILTIN },
-            HighlightSpan { range: 20..30, rgb: colors::SYN_EMBEDDED },
-            HighlightSpan { range: 22..26, rgb: colors::SYN_KEYWORD },
+            HighlightSpan {
+                range: 0..50,
+                rgb: colors::SYN_STRING,
+            },
+            HighlightSpan {
+                range: 10..12,
+                rgb: colors::SYN_BUILTIN,
+            },
+            HighlightSpan {
+                range: 20..30,
+                rgb: colors::SYN_EMBEDDED,
+            },
+            HighlightSpan {
+                range: 22..26,
+                rgb: colors::SYN_KEYWORD,
+            },
         ];
         let flat = flatten_spans(raw);
         for w in flat.windows(2) {
-            assert!(w[0].range.end <= w[1].range.start, "spans must be disjoint: {flat:?}");
+            assert!(
+                w[0].range.end <= w[1].range.start,
+                "spans must be disjoint: {flat:?}"
+            );
         }
         assert_eq!(flat.len(), 7);
-        assert_eq!(flat[0], HighlightSpan { range: 0..10, rgb: colors::SYN_STRING });
-        assert_eq!(flat[1], HighlightSpan { range: 10..12, rgb: colors::SYN_BUILTIN });
-        assert_eq!(flat[2], HighlightSpan { range: 12..20, rgb: colors::SYN_STRING });
-        assert_eq!(flat[3], HighlightSpan { range: 20..22, rgb: colors::SYN_EMBEDDED });
-        assert_eq!(flat[4], HighlightSpan { range: 22..26, rgb: colors::SYN_KEYWORD });
-        assert_eq!(flat[5], HighlightSpan { range: 26..30, rgb: colors::SYN_EMBEDDED });
-        assert_eq!(flat[6], HighlightSpan { range: 30..50, rgb: colors::SYN_STRING });
+        assert_eq!(
+            flat[0],
+            HighlightSpan {
+                range: 0..10,
+                rgb: colors::SYN_STRING
+            }
+        );
+        assert_eq!(
+            flat[1],
+            HighlightSpan {
+                range: 10..12,
+                rgb: colors::SYN_BUILTIN
+            }
+        );
+        assert_eq!(
+            flat[2],
+            HighlightSpan {
+                range: 12..20,
+                rgb: colors::SYN_STRING
+            }
+        );
+        assert_eq!(
+            flat[3],
+            HighlightSpan {
+                range: 20..22,
+                rgb: colors::SYN_EMBEDDED
+            }
+        );
+        assert_eq!(
+            flat[4],
+            HighlightSpan {
+                range: 22..26,
+                rgb: colors::SYN_KEYWORD
+            }
+        );
+        assert_eq!(
+            flat[5],
+            HighlightSpan {
+                range: 26..30,
+                rgb: colors::SYN_EMBEDDED
+            }
+        );
+        assert_eq!(
+            flat[6],
+            HighlightSpan {
+                range: 30..50,
+                rgb: colors::SYN_STRING
+            }
+        );
     }
 
     #[test]
@@ -432,9 +611,28 @@ mod tests {
         let mut engine = SyntaxEngine::new();
         let src = "{\"key\": \"val\"}";
         let (_, spans) = engine.highlight_full(Grammar::Json, src).unwrap();
-        let key_span = spans.iter().find(|s| &src[s.range.clone()] == "\"key\"").unwrap();
-        let val_span = spans.iter().find(|s| &src[s.range.clone()] == "\"val\"").unwrap();
+        let key_span = spans
+            .iter()
+            .find(|s| &src[s.range.clone()] == "\"key\"")
+            .unwrap();
+        let val_span = spans
+            .iter()
+            .find(|s| &src[s.range.clone()] == "\"val\"")
+            .unwrap();
         assert_eq!(key_span.rgb, colors::SYN_PROPERTY);
         assert_eq!(val_span.rgb, colors::SYN_STRING);
+    }
+
+    #[test]
+    fn highlight_rope_matches_highlight_full_across_multi_chunk_utf8() {
+        let mut engine = SyntaxEngine::new();
+        let unit = "pub struct MyWidget { pub label: &'static str }\nfn greet() -> &'static str { \"中文高亮测试\" }\n";
+        let large = unit.repeat(600); // ~53 KB -> guaranteed multiple ropey chunks
+        let rope = Rope::from_str(&large);
+        assert!(rope.chunks().count() > 1);
+
+        let (_, full_spans) = engine.highlight_full(Grammar::Rust, &large).unwrap();
+        let (_, rope_spans) = engine.highlight_rope(Grammar::Rust, &rope).unwrap();
+        assert_eq!(rope_spans, full_spans);
     }
 }

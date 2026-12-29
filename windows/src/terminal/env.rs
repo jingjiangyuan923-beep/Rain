@@ -295,7 +295,13 @@ fn find_git_bash() -> Option<PathBuf> {
                 PathBuf::from(r"C:\Program Files (x86)\Git\bin\bash.exe"),
             ];
             if let Some(local) = dirs::data_local_dir() {
-                candidates.push(local.join("Programs").join("Git").join("bin").join("bash.exe"));
+                candidates.push(
+                    local
+                        .join("Programs")
+                        .join("Git")
+                        .join("bin")
+                        .join("bash.exe"),
+                );
             }
             for c in candidates {
                 if c.is_file() {
@@ -468,9 +474,7 @@ fn read_registry_path(
     use std::os::windows::ffi::OsStrExt;
     use windows::core::PCWSTR;
     use windows::Win32::Foundation::ERROR_SUCCESS;
-    use windows::Win32::System::Registry::{
-        RegGetValueW, RRF_RT_REG_EXPAND_SZ, RRF_RT_REG_SZ,
-    };
+    use windows::Win32::System::Registry::{RegGetValueW, RRF_RT_REG_EXPAND_SZ, RRF_RT_REG_SZ};
 
     let sub_w: Vec<u16> = std::ffi::OsStr::new(subkey)
         .encode_wide()
@@ -496,7 +500,7 @@ fn read_registry_path(
         if err != ERROR_SUCCESS || bytes < 2 {
             return None;
         }
-        let mut buf = vec![0u16; (bytes as usize + 1) / 2];
+        let mut buf = vec![0u16; (bytes as usize).div_ceil(2)];
         let err2 = RegGetValueW(
             root,
             PCWSTR(sub_w.as_ptr()),
@@ -544,7 +548,11 @@ pub struct ClickModifiers {
 }
 
 /// Only allow link clicks on single unmodified (or Ctrl/Cmd) clicks without an active selection.
-pub fn should_start_link_click(click_count: u32, mods: ClickModifiers, has_selection: bool) -> bool {
+pub fn should_start_link_click(
+    click_count: u32,
+    mods: ClickModifiers,
+    has_selection: bool,
+) -> bool {
     if click_count != 1 || has_selection {
         return false;
     }
@@ -579,7 +587,10 @@ mod tests {
         assert_eq!(ShellChoice::from_pref("sh"), ShellChoice::BuiltinSh);
         assert_eq!(ShellChoice::from_pref("git-bash"), ShellChoice::GitBash);
         assert_eq!(ShellChoice::from_pref("wsl"), ShellChoice::Wsl);
-        assert_eq!(ShellChoice::from_pref("powershell"), ShellChoice::PowerShell);
+        assert_eq!(
+            ShellChoice::from_pref("powershell"),
+            ShellChoice::PowerShell
+        );
         assert_eq!(ShellChoice::from_pref("cmd"), ShellChoice::Cmd);
         assert_eq!(ShellChoice::BuiltinSh.as_pref(), "sh");
     }
@@ -607,8 +618,14 @@ mod tests {
     #[test]
     fn link_click_guard_rejects_drag_and_selection() {
         let plain = ClickModifiers::default();
-        let ctrl = ClickModifiers { ctrl: true, ..Default::default() };
-        let shift = ClickModifiers { shift: true, ..Default::default() };
+        let ctrl = ClickModifiers {
+            ctrl: true,
+            ..Default::default()
+        };
+        let shift = ClickModifiers {
+            shift: true,
+            ..Default::default()
+        };
 
         assert!(should_start_link_click(1, plain, false));
         assert!(should_start_link_click(1, ctrl, false));
@@ -616,8 +633,20 @@ mod tests {
         assert!(!should_start_link_click(1, plain, true));
         assert!(!should_start_link_click(1, shift, false));
 
-        assert!(should_activate_link(Some((100.0, 100.0)), (101.0, 101.0), 1, plain, false));
-        assert!(!should_activate_link(Some((100.0, 100.0)), (104.0, 100.0), 1, plain, false));
+        assert!(should_activate_link(
+            Some((100.0, 100.0)),
+            (101.0, 101.0),
+            1,
+            plain,
+            false
+        ));
+        assert!(!should_activate_link(
+            Some((100.0, 100.0)),
+            (104.0, 100.0),
+            1,
+            plain,
+            false
+        ));
         assert!(!should_activate_link(None, (100.0, 100.0), 1, plain, false));
     }
 }

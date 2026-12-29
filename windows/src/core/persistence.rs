@@ -123,7 +123,10 @@ impl DocumentPersistence {
     }
 
     /// Check disk fingerprint against baseline and decide whether to reload or flag conflict.
-    pub fn evaluate_external_disk(&mut self, disk_fp: Option<FileFingerprint>) -> ExternalDiskAction {
+    pub fn evaluate_external_disk(
+        &mut self,
+        disk_fp: Option<FileFingerprint>,
+    ) -> ExternalDiskAction {
         let differs = disk_fp != self.base_fingerprint;
         if !differs {
             self.conflict = false;
@@ -161,12 +164,7 @@ impl DocumentPersistence {
     }
 
     /// Apply outcome of a completed save while preserving edits made during the save.
-    pub fn apply_save_outcome(
-        &mut self,
-        outcome: SaveOutcome,
-        automatic: bool,
-        latest_text: &str,
-    ) {
+    pub fn apply_save_outcome(&mut self, outcome: SaveOutcome, automatic: bool, latest_text: &str) {
         self.pending_save = false;
         match outcome {
             SaveOutcome::Written(new_fp) => {
@@ -177,6 +175,34 @@ impl DocumentPersistence {
                 self.dirty = FileFingerprint::of_bytes(&latest_bytes) != new_fp;
                 self.conflict = false;
                 self.did_autosave = automatic && !self.dirty;
+                self.save_failure = None;
+            }
+            SaveOutcome::Conflict => {
+                self.conflict = true;
+            }
+            SaveOutcome::Failed(msg) => {
+                self.save_failure = Some(msg);
+            }
+        }
+    }
+
+    /// O(1) UI-thread completion path for background autosaves: compares the buffer version
+    /// captured when the `Rope` snapshot was taken (`unchanged_since_snapshot`) instead of
+    /// copying and SHA-256-hashing the entire document on the main thread.
+    pub fn apply_save_outcome_versioned(
+        &mut self,
+        outcome: SaveOutcome,
+        automatic: bool,
+        unchanged_since_snapshot: bool,
+    ) {
+        self.pending_save = false;
+        match outcome {
+            SaveOutcome::Written(new_fp) => {
+                self.base_fingerprint = Some(new_fp);
+                self.disk_token = Self::disk_version_token(&self.path);
+                self.dirty = !unchanged_since_snapshot;
+                self.conflict = false;
+                self.did_autosave = automatic && unchanged_since_snapshot;
                 self.save_failure = None;
             }
             SaveOutcome::Conflict => {
@@ -227,7 +253,10 @@ mod tests {
         assert_eq!(p.save_notice(), "待保存");
 
         let external = FileFingerprint::of_bytes(b"externally edited");
-        assert_eq!(p.evaluate_external_disk(Some(external)), ExternalDiskAction::Conflict);
+        assert_eq!(
+            p.evaluate_external_disk(Some(external)),
+            ExternalDiskAction::Conflict
+        );
         assert!(p.conflict);
         assert!(p.has_warning());
         assert_eq!(p.save_notice(), "磁盘已更改，自动保存暂停");
@@ -243,31 +272,37 @@ mod tests {
 
     #[test]
     fn clean_document_reloads_on_external_change() {
-        let mut p = DocumentPersistence::new(
-            PathBuf::from(r"C:\proj\a.rs"),
-            false,
-            LineEnding::Lf,
-            b"v1",
-        );
+        let mut p =
+            DocumentPersistence::new(PathBuf::from(r"C:\proj\a.rs"), false, LineEnding::Lf, b"v1");
         let v2 = FileFingerprint::of_bytes(b"v2");
-        assert_eq!(p.evaluate_external_disk(Some(v2)), ExternalDiskAction::ReloadFromDisk);
+        assert_eq!(
+            p.evaluate_external_disk(Some(v2)),
+            ExternalDiskAction::ReloadFromDisk
+        );
         assert!(!p.conflict);
     }
 
     #[test]
     fn edits_made_during_background_save_keep_dirty_true() {
-        let mut p = DocumentPersistence::new(
-            PathBuf::from(r"C:\proj\a.rs"),
-            false,
-            LineEnding::Lf,
-            b"v1",
-        );
+        let mut p =
+            DocumentPersistence::new(PathBuf::from(r"C:\proj\a.rs"), false, LineEnding::Lf, b"v1");
         p.mark_modified("v2");
         p.pending_save = true;
         let saved_fp = FileFingerprint::of_bytes(b"v2");
         // User typed "v3" while "v2" was being written.
-        p.apply_save_outcome(SaveOutcome::Written(saved_fp), true, "v3");
+        p.apply_save_outcome(SaveOutcome::Written(saved_fp.clone()), true, "v3");
         assert!(p.dirty);
         assert!(!p.did_autosave);
+
+        // Versioned fast path marks clean when snapshot version still matches, dirty otherwise.
+        p.pending_save = true;
+        p.apply_save_outcome_versioned(SaveOutcome::Written(saved_fp.clone()), true, false);
+        assert!(p.dirty);
+        assert!(!p.did_autosave);
+
+        p.pending_save = true;
+        p.apply_save_outcome_versioned(SaveOutcome::Written(saved_fp), true, true);
+        assert!(!p.dirty);
+        assert!(p.did_autosave);
     }
 }

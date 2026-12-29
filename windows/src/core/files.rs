@@ -51,8 +51,7 @@ pub fn destination(parent: &Path, name: &str) -> Result<PathBuf, FileOpError> {
         || name.ends_with('.')
         || name.ends_with(' ')
         || name.chars().any(|c| {
-            c.is_control()
-                || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
+            c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
         })
     {
         return Err(FileOpError::InvalidName);
@@ -117,6 +116,14 @@ pub fn create_entry(parent: &Path, name: &str, folder: bool) -> Result<PathBuf, 
             .map_err(|e| FileOpError::Io(e.to_string()))?;
     }
     Ok(target)
+}
+
+/// Returns `true` when `new_name` (trimmed) is byte-for-byte identical to `source`'s current
+/// filename — so submitting an unedited rename modal can close as a pure no-op while still
+/// allowing case-only renames (such as `readme.md` -> `README.md`) on Windows NTFS.
+pub fn is_unchanged_rename(source: &Path, new_name: &str) -> bool {
+    let trimmed = new_name.trim();
+    !trimmed.is_empty() && source.file_name().and_then(|n| n.to_str()) == Some(trimmed)
 }
 
 /// Rename a file or folder, allowing case-only renames on Windows NTFS while preventing
@@ -221,10 +228,27 @@ mod tests {
         assert!(destination(parent, "笔记 副本.md").is_ok());
 
         for bad in [
-            "", "   ", ".", "..", "a/b", r"a\b", "a:b", "a*b", "a?b", "a|b", "CON", "nul.txt",
-            "trailing.", "trailing ", "bad\0name",
+            "",
+            "   ",
+            ".",
+            "..",
+            "a/b",
+            r"a\b",
+            "a:b",
+            "a*b",
+            "a?b",
+            "a|b",
+            "CON",
+            "nul.txt",
+            "trailing.",
+            "trailing ",
+            "bad\0name",
         ] {
-            assert_eq!(destination(parent, bad), Err(FileOpError::InvalidName), "name={bad:?}");
+            assert_eq!(
+                destination(parent, bad),
+                Err(FileOpError::InvalidName),
+                "name={bad:?}"
+            );
         }
         for hidden in [".git", ".build", ".DS_Store"] {
             assert_eq!(destination(parent, hidden), Err(FileOpError::HiddenName));
@@ -245,7 +269,10 @@ mod tests {
         imports.begin(1);
         assert_eq!(imports.finish(Some((PathBuf::from("a.txt"), false))), None);
         assert!(imports.is_copying());
-        assert_eq!(imports.finish(Some((file.clone(), false))), Some(file.clone()));
+        assert_eq!(
+            imports.finish(Some((file.clone(), false))),
+            Some(file.clone())
+        );
         assert!(!imports.is_copying());
 
         imports.begin(1);
@@ -255,5 +282,14 @@ mod tests {
         imports.begin(1);
         imports.cancel_preview();
         assert_eq!(imports.finish(Some((file, false))), None);
+    }
+
+    #[test]
+    fn unchanged_rename_detects_exact_same_name_but_allows_case_change() {
+        let src = Path::new("/project/readme.md");
+        assert!(is_unchanged_rename(src, "readme.md"));
+        assert!(is_unchanged_rename(src, "  readme.md "));
+        assert!(!is_unchanged_rename(src, "README.md"));
+        assert!(!is_unchanged_rename(src, "notes.md"));
     }
 }

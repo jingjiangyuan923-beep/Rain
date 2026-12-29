@@ -103,10 +103,18 @@ mod tests {
 
     #[test]
     fn filters_vcs_build_and_temp_noise_paths() {
-        assert!(should_ignore_fs_event_path(Path::new("/proj/.git/index.lock")));
-        assert!(should_ignore_fs_event_path(Path::new("/proj/target/debug/rio")));
-        assert!(should_ignore_fs_event_path(Path::new("/proj/node_modules/a/b.js")));
-        assert!(should_ignore_fs_event_path(Path::new("/proj/.a.rs.rio-tmp-123")));
+        assert!(should_ignore_fs_event_path(Path::new(
+            "/proj/.git/index.lock"
+        )));
+        assert!(should_ignore_fs_event_path(Path::new(
+            "/proj/target/debug/rio"
+        )));
+        assert!(should_ignore_fs_event_path(Path::new(
+            "/proj/node_modules/a/b.js"
+        )));
+        assert!(should_ignore_fs_event_path(Path::new(
+            "/proj/.a.rs.rio-tmp-123"
+        )));
         assert!(!should_ignore_fs_event_path(Path::new("/proj/src/main.rs")));
 
         let mut svc = FsWatchService::new();

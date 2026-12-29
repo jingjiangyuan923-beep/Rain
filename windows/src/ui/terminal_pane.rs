@@ -4,6 +4,7 @@
 
 use crate::core::layout::TerminalMode;
 use crate::core::path_util::shell_drop_text;
+use crate::core::scroll::scroll_terminal_lines;
 use crate::core::theme::{colors, font_size};
 use crate::terminal::env::{ShellChoice, ShellLaunchSpec};
 use crate::terminal::session::TerminalSession;
@@ -11,10 +12,10 @@ use crate::terminal::view::{render_terminal_grid, TERM_CHAR_WIDTH_PX, TERM_LINE_
 use crate::ui::icons::{icon, Icon};
 use crate::ui::state::{DragKind, FocusRegion, ModalKind, PopupMenu, TOP_BAR_H};
 use crate::ui::widgets::icon_action_btn;
-use crate::ui::workspace::RioWorkspace;
+use crate::ui::workspace::{gpui_wheel_delta, RioWorkspace};
 use gpui::{
     div, prelude::*, px, rgb, Context, Div, ExternalPaths, MouseButton, MouseDownEvent,
-    ScrollDelta, ScrollEvent, SharedString, Stateful,
+    ScrollEvent, SharedString, Stateful,
 };
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -128,6 +129,9 @@ impl RioWorkspace {
             if let Some(term) = self.terminals.get(&id) {
                 if term.has_running_task() {
                     self.popup_menu = None;
+                    if self.focus_region != FocusRegion::Modal {
+                        self.pre_modal_focus = Some(self.focus_region);
+                    }
                     self.modal = Some(ModalKind::ConfirmCloseTerminal { term_id: id });
                     self.modal_select_all = false;
                     self.focus_region = FocusRegion::Modal;
@@ -162,8 +166,7 @@ impl RioWorkspace {
     }
 
     pub(super) fn sync_terminal_sizes(&mut self) {
-        if self.dragging.is_some()
-            && self.last_term_resize_at.elapsed() < Duration::from_millis(60)
+        if self.dragging.is_some() && self.last_term_resize_at.elapsed() < Duration::from_millis(60)
         {
             self.term_resize_deferred = true;
             return;
@@ -341,12 +344,7 @@ impl RioWorkspace {
             )
     }
 
-    fn render_terminal_pane(
-        &self,
-        term_id: u64,
-        is_focused: bool,
-        cx: &mut Context<Self>,
-    ) -> Div {
+    fn render_terminal_pane(&self, term_id: u64, is_focused: bool, cx: &mut Context<Self>) -> Div {
         let pane_body = match self.term_snapshots.get(&term_id) {
             Some(snap) => render_terminal_grid(snap, is_focused),
             None => div()
@@ -396,10 +394,7 @@ impl RioWorkspace {
                 }),
             )
             .on_scroll(cx.listener(move |this, ev: &ScrollEvent, _, cx| {
-                let lines = match ev.delta {
-                    ScrollDelta::Lines(p) => p.y.round() as i32,
-                    ScrollDelta::Pixels(p) => (f32::from(p.y) / TERM_LINE_HEIGHT_PX).round() as i32,
-                };
+                let lines = scroll_terminal_lines(gpui_wheel_delta(ev.delta), TERM_LINE_HEIGHT_PX);
                 if lines == 0 {
                     return;
                 }
@@ -439,7 +434,8 @@ impl RioWorkspace {
         let side_w = self
             .active_sidebar_layout()
             .width((self.window_size.0 - 530.0).max(0.0));
-        let right_w = (self.window_size.0 - side_w - if side_w > 0.0 { 5.0 } else { 0.0 }).max(200.0);
+        let right_w =
+            (self.window_size.0 - side_w - if side_w > 0.0 { 5.0 } else { 0.0 }).max(200.0);
         let split_x = self.terminal_split_x(right_w);
 
         let controls = div()
@@ -580,7 +576,13 @@ impl RioWorkspace {
                 .w_full()
                 .bg(rgb(colors::BAR))
                 .child(left_strip)
-                .child(div().w(px(1.0)).h_full().flex_shrink_0().bg(rgb(colors::BORDER)))
+                .child(
+                    div()
+                        .w(px(1.0))
+                        .h_full()
+                        .flex_shrink_0()
+                        .bg(rgb(colors::BORDER)),
+                )
                 .child(right_strip)
                 .child(controls);
 
@@ -596,18 +598,32 @@ impl RioWorkspace {
                     div()
                         .w(px(split_x))
                         .flex_shrink_0()
-                        .h(px(if left_active && term_focused { 2.0 } else { 1.0 }))
+                        .h(px(if left_active && term_focused {
+                            2.0
+                        } else {
+                            1.0
+                        }))
                         .bg(rgb(if left_active && term_focused {
                             colors::ACCENT
                         } else {
                             colors::BORDER
                         })),
                 )
-                .child(div().w(px(1.0)).h_full().flex_shrink_0().bg(rgb(colors::BORDER)))
+                .child(
+                    div()
+                        .w(px(1.0))
+                        .h_full()
+                        .flex_shrink_0()
+                        .bg(rgb(colors::BORDER)),
+                )
                 .child(
                     div()
                         .flex_1()
-                        .h(px(if !left_active && term_focused { 2.0 } else { 1.0 }))
+                        .h(px(if !left_active && term_focused {
+                            2.0
+                        } else {
+                            1.0
+                        }))
                         .bg(rgb(if !left_active && term_focused {
                             colors::ACCENT
                         } else {
@@ -629,13 +645,7 @@ impl RioWorkspace {
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, ev: &MouseDownEvent, _, _| {
-                        this.dragging = Some((
-                            DragKind::TerminalSplit,
-                            f32::from(ev.position.x),
-                            this.active_sidebar_layout(),
-                            this.terminal_layout,
-                            this.terminal_split_ratio,
-                        ));
+                        this.begin_drag(DragKind::TerminalSplit, f32::from(ev.position.x));
                     }),
                 )
                 .child(div().w(px(1.0)).h_full().bg(rgb(colors::BORDER)));
@@ -661,11 +671,7 @@ impl RioWorkspace {
                         )),
                 )
                 .child(split_handle)
-                .child(self.render_terminal_pane(
-                    split.right,
-                    term_focused && !left_active,
-                    cx,
-                ));
+                .child(self.render_terminal_pane(split.right, term_focused && !left_active, cx));
 
             (header, focus_rule, panes)
         } else {

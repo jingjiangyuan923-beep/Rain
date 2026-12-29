@@ -123,9 +123,7 @@ impl ProjectSearch {
                     | Err(crate::core::text_file::TextReadError::NotRegularFile) => {
                         return (Vec::new(), false)
                     }
-                    Err(crate::core::text_file::TextReadError::Io(_)) => {
-                        return (Vec::new(), true)
-                    }
+                    Err(crate::core::text_file::TextReadError::Io(_)) => return (Vec::new(), true),
                 }
             };
             let hits = find_hits_in_text(
@@ -170,7 +168,14 @@ impl ProjectSearch {
                 read_git_status(r, &[])
             }
         });
-        Self::collect_files(root, inherited.as_ref(), cancelled, false, &mut out, &mut unreadable);
+        Self::collect_files(
+            root,
+            inherited.as_ref(),
+            cancelled,
+            false,
+            &mut out,
+            &mut unreadable,
+        );
         out
     }
 
@@ -224,14 +229,13 @@ impl ProjectSearch {
             }
             if meta.is_dir() {
                 Self::collect_files(&path, git, cancelled, text_only, out, unreadable);
-            } else if meta.is_file() {
-                if !text_only
+            } else if meta.is_file()
+                && (!text_only
                     || PreviewKind::from_path(&path)
                         .map(|k| k.is_text_backed())
-                        .unwrap_or(true)
-                {
-                    out.push(path);
-                }
+                        .unwrap_or(true))
+            {
+                out.push(path);
             }
         }
     }
@@ -426,23 +430,19 @@ pub fn find_literal_ranges(
 
 fn extract_snippet(text: &str, range: Range<usize>) -> (String, Range<usize>) {
     let mut start = range.start;
-    let mut back_chars = 0usize;
-    for (idx, ch) in text[..range.start].char_indices().rev() {
+    for (back_chars, (idx, ch)) in text[..range.start].char_indices().rev().enumerate() {
         if ch == '\n' || ch == '\r' || back_chars >= 28 {
             break;
         }
         start = idx;
-        back_chars += 1;
     }
 
     let mut end = range.end;
-    let mut fwd_chars = 0usize;
-    for (rel, ch) in text[range.end..].char_indices() {
+    for (fwd_chars, (rel, ch)) in text[range.end..].char_indices().enumerate() {
         if ch == '\n' || ch == '\r' || fwd_chars >= 80 {
             break;
         }
         end = range.end + rel + ch.len_utf8();
-        fwd_chars += 1;
     }
 
     let snippet = text[start..end].to_string();
@@ -450,26 +450,59 @@ fn extract_snippet(text: &str, range: Range<usize>) -> (String, Range<usize>) {
     (snippet, highlight)
 }
 
+/// Pre-normalized Quick Open index entry avoiding per-frame path stripping and lowercasing.
+#[derive(Debug, Clone)]
+pub struct IndexedFile {
+    pub path: PathBuf,
+    pub rel: String,
+    rel_lower: String,
+}
+
+impl IndexedFile {
+    pub fn new(path: PathBuf, root: Option<&Path>) -> Self {
+        let rel = root
+            .and_then(|r| path.strip_prefix(r).ok())
+            .unwrap_or(&path)
+            .to_string_lossy()
+            .replace('\\', "/");
+        let rel_lower = rel.to_lowercase();
+        Self {
+            path,
+            rel,
+            rel_lower,
+        }
+    }
+
+    /// Zero-allocation fuzzy match against an already trimmed & lowercased query.
+    pub fn score_lowered_query(&self, query_lower: &str) -> Option<i32> {
+        fuzzy_match_normalized(query_lower, &self.rel_lower)
+    }
+}
+
 /// Score how well `query` matches a project-relative path for Ctrl+P Quick Open.
 /// Higher scores rank first; returns `None` when characters of `query` do not match in order.
 pub fn fuzzy_match_path(query: &str, rel_path: &str) -> Option<i32> {
     let q = query.trim().to_lowercase();
-    if q.is_empty() {
-        return Some(-(rel_path.len() as i32));
-    }
     let normalized = rel_path.replace('\\', "/").to_lowercase();
-    let file_name = normalized.rsplit('/').next().unwrap_or(&normalized);
+    fuzzy_match_normalized(&q, &normalized)
+}
+
+fn fuzzy_match_normalized(q: &str, normalized: &str) -> Option<i32> {
+    if q.is_empty() {
+        return Some(-(normalized.len() as i32));
+    }
+    let file_name = normalized.rsplit('/').next().unwrap_or(normalized);
 
     if file_name == q {
         return Some(10_000 - normalized.len() as i32);
     }
-    if file_name.starts_with(&q) {
+    if file_name.starts_with(q) {
         return Some(8_000 - file_name.len() as i32 * 4 - normalized.len() as i32);
     }
-    if let Some(pos) = file_name.find(&q) {
+    if let Some(pos) = file_name.find(q) {
         return Some(6_000 - pos as i32 * 10 - normalized.len() as i32);
     }
-    if let Some(pos) = normalized.find(&q) {
+    if let Some(pos) = normalized.find(q) {
         return Some(4_000 - pos as i32 * 4 - normalized.len() as i32);
     }
 

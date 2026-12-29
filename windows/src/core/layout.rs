@@ -138,7 +138,10 @@ mod tests {
             assert_eq!(full.mode, TerminalMode::Expanded);
             assert_eq!(full.height(span), span);
             assert_eq!(full.height(span + 100.0), span + 100.0);
-            assert_eq!(start.dragged(distance + 50.0, span).mode, TerminalMode::Expanded);
+            assert_eq!(
+                start.dragged(distance + 50.0, span).mode,
+                TerminalMode::Expanded
+            );
 
             let pulled_down = full.dragged(-150.0, span);
             assert_eq!(pulled_down.mode, TerminalMode::Split);
@@ -162,7 +165,10 @@ mod tests {
             assert_eq!(hidden.mode, TerminalMode::Hidden);
             assert_eq!(hidden.height(span), 0.0);
             assert_eq!(hidden.height(span + 100.0), 0.0);
-            assert_eq!(start.dragged(-original - 50.0, span).mode, TerminalMode::Hidden);
+            assert_eq!(
+                start.dragged(-original - 50.0, span).mode,
+                TerminalMode::Hidden
+            );
             assert_eq!(hidden.dragged(5.0, span).mode, TerminalMode::Hidden);
 
             let reopened = hidden.dragged(160.0, span);

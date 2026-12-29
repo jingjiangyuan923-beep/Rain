@@ -27,8 +27,12 @@ fn embed_windows_resources() {
     use std::fs;
     use std::process::Command;
 
-    let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
-    let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
+    let (Ok(manifest_raw), Ok(out_raw)) = (env::var("CARGO_MANIFEST_DIR"), env::var("OUT_DIR"))
+    else {
+        return;
+    };
+    let manifest_dir = PathBuf::from(manifest_raw);
+    let out_dir = PathBuf::from(out_raw);
     let ico = manifest_dir.join("packaging/Rio.ico");
     if !ico.is_file() {
         return;

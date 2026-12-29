@@ -33,7 +33,7 @@ impl Preferences {
 
     pub fn log_dir() -> Option<PathBuf> {
         let base = dirs::data_local_dir().or_else(dirs::config_dir)?;
-        Some(base.join("Rio"))
+        Some(base.join("Rio").join("logs"))
     }
 
     pub fn shell_dir() -> Option<PathBuf> {

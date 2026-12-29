@@ -40,7 +40,11 @@ pub fn html_prefix(interactive: bool) -> Vec<u8> {
     } else {
         STATIC_CSP
     };
-    format!(r#"<!doctype html><meta charset="utf-8">{}"#, csp_meta(policy)).into_bytes()
+    format!(
+        r#"<!doctype html><meta charset="utf-8">{}"#,
+        csp_meta(policy)
+    )
+    .into_bytes()
 }
 
 pub fn html_document(policy: &str, head: &str, body: &str) -> String {
@@ -84,18 +88,21 @@ impl HtmlStream {
             return Ok(Some(chunk));
         }
 
-        if self.file.is_none() {
-            let meta = fs::symlink_metadata(&self.file_path)?;
-            if !meta.is_file() || meta.file_type().is_symlink() {
-                return Err(io::Error::new(
-                    io::ErrorKind::PermissionDenied,
-                    "refusing to preview non-regular or symlink HTML file",
-                ));
+        let file = match &mut self.file {
+            Some(f) => f,
+            None => {
+                let meta = fs::symlink_metadata(&self.file_path)?;
+                if !meta.is_file() || meta.file_type().is_symlink() {
+                    return Err(io::Error::new(
+                        io::ErrorKind::PermissionDenied,
+                        "refusing to preview non-regular or symlink HTML file",
+                    ));
+                }
+                self.file.insert(File::open(&self.file_path)?)
             }
-            self.file = Some(File::open(&self.file_path)?);
-        }
+        };
         let mut buf = vec![0u8; HTML_CHUNK_SIZE];
-        let n = self.file.as_mut().unwrap().read(&mut buf)?;
+        let n = file.read(&mut buf)?;
         if n == 0 {
             return Ok(None);
         }

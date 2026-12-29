@@ -15,7 +15,8 @@ impl FileFormats {
         "png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "tiff", "tif", "heic", "heif",
     ];
     pub const HTML_EXTENSIONS: &'static [&'static str] = &["html", "htm"];
-    pub const OFFICE_EXTENSIONS: &'static [&'static str] = &["doc", "docx", "ppt", "pptx", "xls", "xlsx"];
+    pub const OFFICE_EXTENSIONS: &'static [&'static str] =
+        &["doc", "docx", "ppt", "pptx", "xls", "xlsx"];
     pub const EDITABLE_OFFICE_EXTENSIONS: &'static [&'static str] = &["docx", "pptx"];
     pub const PDF_EXTENSIONS: &'static [&'static str] = &["pdf"];
     pub const VIDEO_EXTENSIONS: &'static [&'static str] = &["mp4", "m4v", "mov", "webm"];
@@ -136,7 +137,9 @@ impl PreviewKind {
     pub fn needs_webview(self, path: &Path) -> bool {
         match self {
             Self::Markdown | Self::Html | Self::Pdf | Self::Video => true,
-            Self::Office => FileFormats::is_editable_office(path) || FileFormats::is_spreadsheet_preview(path),
+            Self::Office => {
+                FileFormats::is_editable_office(path) || FileFormats::is_spreadsheet_preview(path)
+            }
             Self::Image => false,
         }
     }

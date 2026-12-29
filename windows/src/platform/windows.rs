@@ -19,8 +19,8 @@ use windows::Win32::Foundation::{
     CloseHandle, ERROR_IO_PENDING, HANDLE, HWND, LPARAM, POINT, WAIT_EVENT, WAIT_OBJECT_0, WPARAM,
 };
 use windows::Win32::Graphics::Dwm::{
-    DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR,
-    DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
+    DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE,
+    DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
 };
 use windows::Win32::Storage::FileSystem::{
     CreateFileW, ReadDirectoryChangesW, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OVERLAPPED,
@@ -28,11 +28,11 @@ use windows::Win32::Storage::FileSystem::{
     FILE_NOTIFY_CHANGE_LAST_WRITE, FILE_NOTIFY_CHANGE_SIZE, FILE_NOTIFY_INFORMATION,
     FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
 };
-use windows::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::{
     CreateEventW, ResetEvent, SetEvent, WaitForMultipleObjects, INFINITE,
 };
+use windows::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
 use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
 use windows::Win32::UI::WindowsAndMessaging::{
     GetCursorPos, GetSystemMetrics, IsIconic, IsZoomed, LoadImageW, PostMessageW, SendMessageW,
@@ -84,12 +84,17 @@ pub fn apply_win11_window_chrome(hwnd_raw: isize) {
 
         // Apply embedded Rio.ico (resource ID 1) to window titlebar, taskbar, and Alt-Tab switcher.
         if let Ok(hmod) = GetModuleHandleW(None) {
-            let res_id = PCWSTR(1usize as *const u16);
+            let res_id = PCWSTR(std::ptr::without_provenance::<u16>(1));
             let big_w = GetSystemMetrics(SM_CXICON).max(32);
             let big_h = GetSystemMetrics(SM_CYICON).max(32);
-            if let Ok(hicon_big) =
-                LoadImageW(Some(hmod.into()), res_id, IMAGE_ICON, big_w, big_h, LR_SHARED)
-            {
+            if let Ok(hicon_big) = LoadImageW(
+                Some(hmod.into()),
+                res_id,
+                IMAGE_ICON,
+                big_w,
+                big_h,
+                LR_SHARED,
+            ) {
                 let _ = SendMessageW(
                     hwnd,
                     WM_SETICON,
@@ -248,8 +253,10 @@ impl DirectoryWatcher {
                 unsafe {
                     let _ = ResetEvent(io_event.raw());
                 }
-                let mut ov = OVERLAPPED::default();
-                ov.hEvent = io_event.raw();
+                let mut ov = OVERLAPPED {
+                    hEvent: io_event.raw(),
+                    ..Default::default()
+                };
 
                 let issued = unsafe {
                     ReadDirectoryChangesW(
@@ -292,9 +299,8 @@ impl DirectoryWatcher {
                 }
 
                 let mut bytes_returned = 0u32;
-                let ok = unsafe {
-                    GetOverlappedResult(dir_safe.raw(), &ov, &mut bytes_returned, false)
-                };
+                let ok =
+                    unsafe { GetOverlappedResult(dir_safe.raw(), &ov, &mut bytes_returned, false) };
                 if ok.is_err() {
                     let _ = tx.try_send(FsWatchEvent::FullRescan);
                     break;

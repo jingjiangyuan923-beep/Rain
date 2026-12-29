@@ -181,10 +181,7 @@ pub fn write_bytes_safely(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let parent = path
         .parent()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "missing parent directory"))?;
-    let name = path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("rio");
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("rio");
     let tmp = parent.join(format!(".{name}.rio-tmp-{}", uuid::Uuid::new_v4()));
 
     {
@@ -259,7 +256,8 @@ mod tests {
         assert_eq!(decoded.line_ending, LineEnding::Crlf);
         assert_eq!(decoded.text, "line1\nline2\n中文");
 
-        let reencoded = DecodedText::encode_bytes(&decoded.text, decoded.has_bom, decoded.line_ending);
+        let reencoded =
+            DecodedText::encode_bytes(&decoded.text, decoded.has_bom, decoded.line_ending);
         assert_eq!(reencoded, raw);
     }
 

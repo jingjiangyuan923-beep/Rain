@@ -268,10 +268,7 @@ fn load_children(entry: &mut TreeEntry) -> (bool, bool) {
         raw_items.push((path, name, is_folder));
     }
 
-    raw_items.sort_by(|a, b| {
-        b.2.cmp(&a.2)
-            .then_with(|| natural_cmp(&a.1, &b.1))
-    });
+    raw_items.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| natural_cmp(&a.1, &b.1)));
 
     let mut existing: HashMap<String, TreeEntry> = entry
         .children
@@ -333,8 +330,11 @@ pub fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
                 }
             }
             (Some(_), Some(_)) => {
-                let ac = ai.next().unwrap().to_lowercase().next().unwrap_or('\0');
-                let bc = bi.next().unwrap().to_lowercase().next().unwrap_or('\0');
+                let (Some(a_ch), Some(b_ch)) = (ai.next(), bi.next()) else {
+                    return a.cmp(b);
+                };
+                let ac = a_ch.to_lowercase().next().unwrap_or('\0');
+                let bc = b_ch.to_lowercase().next().unwrap_or('\0');
                 let ord = ac.cmp(&bc);
                 if ord != std::cmp::Ordering::Equal {
                     return ord;
@@ -352,6 +352,9 @@ mod tests {
     fn natural_sorting_orders_numbers_human_style() {
         let mut names = vec!["file10.rs", "file2.rs", "file1.rs", "Alpha.rs", "beta.rs"];
         names.sort_by(|a, b| natural_cmp(a, b));
-        assert_eq!(names, vec!["Alpha.rs", "beta.rs", "file1.rs", "file2.rs", "file10.rs"]);
+        assert_eq!(
+            names,
+            vec!["Alpha.rs", "beta.rs", "file1.rs", "file2.rs", "file10.rs"]
+        );
     }
 }

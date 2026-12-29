@@ -21,7 +21,11 @@ use gpui::{
 use raw_window_handle::RawWindowHandle;
 
 impl RioWorkspace {
-    pub(super) fn render_top_bar(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn render_top_bar(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let project_label = self
             .project_root
             .as_ref()
@@ -50,7 +54,11 @@ impl RioWorkspace {
         #[cfg(not(windows))]
         let win_hovered = window.is_window_hovered();
 
-        let menu_base_x: f32 = if cfg!(target_os = "macos") { 82.0 } else { 36.0 };
+        let menu_base_x: f32 = if cfg!(target_os = "macos") {
+            82.0
+        } else {
+            36.0
+        };
 
         // Left: Rio mini squircle badge (Win11) + compact menus + native drag spacer
         let mut left_cluster = div().flex().flex_row().items_center().h_full().flex_1();
@@ -82,7 +90,10 @@ impl RioWorkspace {
         }
 
         let mut menu_strip = div().flex().flex_row().items_center().gap(px(1.0));
-        for (idx, name) in ["文件", "编辑", "查找", "显示", "终端"].into_iter().enumerate() {
+        for (idx, name) in ["文件", "编辑", "查找", "显示", "终端"]
+            .into_iter()
+            .enumerate()
+        {
             let active =
                 matches!(self.popup_menu, Some(PopupMenu::TopMenu { name: n, .. }) if n == name);
             let menu_x = menu_base_x + idx as f32 * 40.0;
@@ -328,7 +339,13 @@ impl RioWorkspace {
 
         if cfg!(windows) {
             right_cluster = right_cluster
-                .child(div().w(px(1.0)).h(px(14.0)).mx(px(4.0)).bg(rgb(colors::BORDER)))
+                .child(
+                    div()
+                        .w(px(1.0))
+                        .h(px(14.0))
+                        .mx(px(4.0))
+                        .bg(rgb(colors::BORDER)),
+                )
                 .child(
                     div()
                         .flex()

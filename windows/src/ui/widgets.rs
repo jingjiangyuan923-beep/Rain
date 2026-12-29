@@ -29,7 +29,9 @@ impl Render for RioTooltip {
     }
 }
 
-pub fn tooltip_view(text: &'static str) -> impl Fn(&mut Window, &mut gpui::App) -> AnyView + 'static {
+pub fn tooltip_view(
+    text: &'static str,
+) -> impl Fn(&mut Window, &mut gpui::App) -> AnyView + 'static {
     move |_window, cx| cx.new(|_| RioTooltip(text)).into()
 }
 
@@ -81,7 +83,11 @@ pub fn icon_action_btn(
         .justify_center()
         .rounded(px(5.0))
         .cursor_pointer()
-        .bg(if active { rgb(0x252d3a) } else { rgb(colors::BAR) })
+        .bg(if active {
+            rgb(0x252d3a)
+        } else {
+            rgb(colors::BAR)
+        })
         .hover(|s| s.bg(rgb(colors::RAISED)))
         .tooltip(tooltip_view(tip))
         .on_mouse_down(MouseButton::Left, handler)

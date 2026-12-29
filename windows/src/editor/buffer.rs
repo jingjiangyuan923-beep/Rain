@@ -29,12 +29,12 @@ pub struct TextBuffer {
 
 impl Default for TextBuffer {
     fn default() -> Self {
-        Self::from_str("")
+        Self::new("")
     }
 }
 
 impl TextBuffer {
-    pub fn from_str(text: &str) -> Self {
+    pub fn new(text: &str) -> Self {
         Self {
             rope: Rope::from_str(text),
             cursor: 0,
@@ -43,6 +43,23 @@ impl TextBuffer {
             redo: Vec::new(),
             version: 0,
         }
+    }
+
+    /// Zero-allocation content equality check against a flat `&str` slice.
+    pub fn equals_str(&self, other: &str) -> bool {
+        if self.rope.len_bytes() != other.len() {
+            return false;
+        }
+        let mut offset = 0usize;
+        let other_bytes = other.as_bytes();
+        for chunk in self.rope.chunks() {
+            let next = offset + chunk.len();
+            if &other_bytes[offset..next] != chunk.as_bytes() {
+                return false;
+            }
+            offset = next;
+        }
+        true
     }
 
     /// O(1) copy-on-write clone of the underlying rope for lock-free background tasks.
@@ -230,7 +247,9 @@ impl TextBuffer {
     }
 
     fn word_boundary_left_byte(&self, byte_pos: usize) -> usize {
-        let mut idx = self.rope.byte_to_char(self.clamp_to_char_boundary(byte_pos));
+        let mut idx = self
+            .rope
+            .byte_to_char(self.clamp_to_char_boundary(byte_pos));
         if idx == 0 {
             return 0;
         }
@@ -262,7 +281,9 @@ impl TextBuffer {
 
     fn word_boundary_right_byte(&self, byte_pos: usize) -> usize {
         let total = self.rope.len_chars();
-        let mut idx = self.rope.byte_to_char(self.clamp_to_char_boundary(byte_pos));
+        let mut idx = self
+            .rope
+            .byte_to_char(self.clamp_to_char_boundary(byte_pos));
         if idx >= total {
             return self.rope.len_bytes();
         }
@@ -424,7 +445,9 @@ impl TextBuffer {
     }
 
     pub fn select_line_at(&mut self, line_1based: usize) {
-        let line_idx = line_1based.saturating_sub(1).min(self.len_lines().saturating_sub(1));
+        let line_idx = line_1based
+            .saturating_sub(1)
+            .min(self.len_lines().saturating_sub(1));
         let range = self.line_byte_range(line_idx);
         self.anchor = range.start;
         self.cursor = range.end;
@@ -514,7 +537,9 @@ impl TextBuffer {
     }
 
     pub fn move_to_line_col(&mut self, line_1based: usize, col_1based: usize, extend: bool) {
-        let line_idx = line_1based.saturating_sub(1).min(self.len_lines().saturating_sub(1));
+        let line_idx = line_1based
+            .saturating_sub(1)
+            .min(self.len_lines().saturating_sub(1));
         let line_start_char = self.rope.line_to_char(line_idx);
         let line_len_chars = self.line_text(line_idx).chars().count();
         let target_char = line_start_char + col_1based.saturating_sub(1).min(line_len_chars);
@@ -523,7 +548,9 @@ impl TextBuffer {
     }
 
     pub fn select_word_at_line_col(&mut self, line_1based: usize, col_1based: usize) {
-        let line_idx = line_1based.saturating_sub(1).min(self.len_lines().saturating_sub(1));
+        let line_idx = line_1based
+            .saturating_sub(1)
+            .min(self.len_lines().saturating_sub(1));
         let line_start_char = self.rope.line_to_char(line_idx);
         let text = self.line_text(line_idx);
         let chars: Vec<char> = text.chars().collect();
@@ -531,15 +558,23 @@ impl TextBuffer {
             self.move_to_line_col(line_1based, 1, false);
             return;
         }
-        let idx = col_1based.saturating_sub(1).min(chars.len().saturating_sub(1));
+        let idx = col_1based
+            .saturating_sub(1)
+            .min(chars.len().saturating_sub(1));
         let is_word = |c: char| c.is_alphanumeric() || c == '_';
         let target_is_word = is_word(chars[idx]);
         let mut start = idx;
-        while start > 0 && is_word(chars[start - 1]) == target_is_word && !chars[start - 1].is_whitespace() {
+        while start > 0
+            && is_word(chars[start - 1]) == target_is_word
+            && !chars[start - 1].is_whitespace()
+        {
             start -= 1;
         }
         let mut end = idx + 1;
-        while end < chars.len() && is_word(chars[end]) == target_is_word && !chars[end].is_whitespace() {
+        while end < chars.len()
+            && is_word(chars[end]) == target_is_word
+            && !chars[end].is_whitespace()
+        {
             end += 1;
         }
         let start_byte = self.rope.char_to_byte(line_start_char + start);
@@ -566,7 +601,9 @@ impl TextBuffer {
             return false;
         };
         let start_char = self.rope.byte_to_char(entry.start_byte);
-        let end_char = self.rope.byte_to_char(entry.start_byte + entry.inserted.len());
+        let end_char = self
+            .rope
+            .byte_to_char(entry.start_byte + entry.inserted.len());
         if start_char < end_char {
             self.rope.remove(start_char..end_char);
         }
@@ -585,7 +622,9 @@ impl TextBuffer {
             return false;
         };
         let start_char = self.rope.byte_to_char(entry.start_byte);
-        let end_char = self.rope.byte_to_char(entry.start_byte + entry.removed.len());
+        let end_char = self
+            .rope
+            .byte_to_char(entry.start_byte + entry.removed.len());
         if start_char < end_char {
             self.rope.remove(start_char..end_char);
         }
@@ -629,7 +668,9 @@ mod tests {
 
     #[test]
     fn rope_edits_chinese_undo_redo_and_find_replace() {
-        let mut buf = TextBuffer::from_str("你好\nworld\nhello");
+        let mut buf = TextBuffer::new("你好\nworld\nhello");
+        assert!(buf.equals_str("你好\nworld\nhello"));
+        assert!(!buf.equals_str("你好\nworld"));
         assert_eq!(buf.len_lines(), 3);
         buf.move_down(false);
         buf.move_line_end(false);
@@ -652,7 +693,7 @@ mod tests {
 
     #[test]
     fn word_nav_multiline_indent_and_cjk_visual_col() {
-        let mut buf = TextBuffer::from_str("hello world_123\nsecond line");
+        let mut buf = TextBuffer::new("hello world_123\nsecond line");
         buf.move_word_right(false);
         assert_eq!(buf.cursor, 6); // before "world_123"
         buf.move_word_right(false);
@@ -660,7 +701,7 @@ mod tests {
         buf.backspace_word();
         assert_eq!(buf.line_text(0), "hello ");
 
-        let mut indent_buf = TextBuffer::from_str("a\nb\nc");
+        let mut indent_buf = TextBuffer::new("a\nb\nc");
         indent_buf.select_range(0..3); // "a\nb"
         indent_buf.indent_selection();
         assert_eq!(indent_buf.to_string_full(), "    a\n    b\nc");
@@ -668,7 +709,7 @@ mod tests {
         assert_eq!(indent_buf.to_string_full(), "a\nb\nc");
 
         // CJK wide char takes 2 visual columns: "中" (0..2), "文" (2..4), "a" (4..5)
-        let cjk = TextBuffer::from_str("中文a");
+        let cjk = TextBuffer::new("中文a");
         assert_eq!(cjk.byte_offset_for_visual_col(0, 0.4), 0);
         assert_eq!(cjk.byte_offset_for_visual_col(0, 2.2), "中".len());
         assert_eq!(cjk.byte_offset_for_visual_col(0, 4.1), "中文".len());

@@ -82,13 +82,17 @@ mod tests {
 
     #[test]
     fn parses_forwarded_markdown_and_office_messages() {
-        let md = parse_bridge_message(r#"{"channel":"rainChange","payload":{"version":1,"text":"hi"}}"#);
+        let md =
+            parse_bridge_message(r#"{"channel":"rainChange","payload":{"version":1,"text":"hi"}}"#);
         assert!(matches!(md, Some(BridgeEvent::MarkdownChange(_))));
 
         let office = parse_bridge_message(r#"{"channel":"rainOffice","payload":{"ready":true}}"#);
         assert!(matches!(office, Some(BridgeEvent::OfficeEvent(_))));
 
-        assert_eq!(parse_bridge_message(r#"{"channel":"unknown","payload":{}}"#), None);
+        assert_eq!(
+            parse_bridge_message(r#"{"channel":"unknown","payload":{}}"#),
+            None
+        );
     }
 
     #[test]

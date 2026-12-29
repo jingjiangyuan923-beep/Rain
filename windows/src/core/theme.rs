@@ -109,19 +109,71 @@ pub fn file_style(path: &Path) -> FileStyle {
         .map(|s| s.to_ascii_lowercase())
         .unwrap_or_default();
     match ext.as_str() {
-        "swift" => FileStyle { glyph: "SW", icon: FileIconKind::Code, rgb: 0xff926d },
-        "ts" | "tsx" | "py" | "go" | "css" => FileStyle { glyph: "<>", icon: FileIconKind::Code, rgb: 0x76b8ff },
-        "js" | "jsx" | "json" | "yaml" | "yml" | "toml" => FileStyle { glyph: "{}", icon: FileIconKind::Braces, rgb: 0xe5bf77 },
-        "html" | "htm" | "rs" | "java" | "cpp" | "c" => FileStyle { glyph: "<>", icon: FileIconKind::Code, rgb: 0xe9947a },
-        "pdf" => FileStyle { glyph: "PDF", icon: FileIconKind::Pdf, rgb: 0xfa837b },
-        "ppt" | "pptx" => FileStyle { glyph: "PPT", icon: FileIconKind::Slides, rgb: 0xf89a6e },
-        "doc" | "docx" => FileStyle { glyph: "DOC", icon: FileIconKind::Doc, rgb: 0x74abff },
-        "xls" | "xlsx" | "csv" => FileStyle { glyph: "XLS", icon: FileIconKind::Sheet, rgb: 0x87ce91 },
-        "md" | "markdown" | "mdown" | "mkd" => FileStyle { glyph: "MD", icon: FileIconKind::Markdown, rgb: 0x87b6ec },
-        "txt" | "log" => FileStyle { glyph: "TXT", icon: FileIconKind::Text, rgb: 0x9aa4b4 },
-        "svg" => FileStyle { glyph: "SVG", icon: FileIconKind::Image, rgb: 0xc19aed },
-        "sh" | "zsh" | "ps1" | "bat" | "cmd" => FileStyle { glyph: ">_", icon: FileIconKind::Terminal, rgb: colors::ACCENT },
-        _ => FileStyle { glyph: "·", icon: FileIconKind::Generic, rgb: colors::MUTED },
+        "swift" => FileStyle {
+            glyph: "SW",
+            icon: FileIconKind::Code,
+            rgb: 0xff926d,
+        },
+        "ts" | "tsx" | "py" | "go" | "css" => FileStyle {
+            glyph: "<>",
+            icon: FileIconKind::Code,
+            rgb: 0x76b8ff,
+        },
+        "js" | "jsx" | "json" | "yaml" | "yml" | "toml" => FileStyle {
+            glyph: "{}",
+            icon: FileIconKind::Braces,
+            rgb: 0xe5bf77,
+        },
+        "html" | "htm" | "rs" | "java" | "cpp" | "c" => FileStyle {
+            glyph: "<>",
+            icon: FileIconKind::Code,
+            rgb: 0xe9947a,
+        },
+        "pdf" => FileStyle {
+            glyph: "PDF",
+            icon: FileIconKind::Pdf,
+            rgb: 0xfa837b,
+        },
+        "ppt" | "pptx" => FileStyle {
+            glyph: "PPT",
+            icon: FileIconKind::Slides,
+            rgb: 0xf89a6e,
+        },
+        "doc" | "docx" => FileStyle {
+            glyph: "DOC",
+            icon: FileIconKind::Doc,
+            rgb: 0x74abff,
+        },
+        "xls" | "xlsx" | "csv" => FileStyle {
+            glyph: "XLS",
+            icon: FileIconKind::Sheet,
+            rgb: 0x87ce91,
+        },
+        "md" | "markdown" | "mdown" | "mkd" => FileStyle {
+            glyph: "MD",
+            icon: FileIconKind::Markdown,
+            rgb: 0x87b6ec,
+        },
+        "txt" | "log" => FileStyle {
+            glyph: "TXT",
+            icon: FileIconKind::Text,
+            rgb: 0x9aa4b4,
+        },
+        "svg" => FileStyle {
+            glyph: "SVG",
+            icon: FileIconKind::Image,
+            rgb: 0xc19aed,
+        },
+        "sh" | "zsh" | "ps1" | "bat" | "cmd" => FileStyle {
+            glyph: ">_",
+            icon: FileIconKind::Terminal,
+            rgb: colors::ACCENT,
+        },
+        _ => FileStyle {
+            glyph: "·",
+            icon: FileIconKind::Generic,
+            rgb: colors::MUTED,
+        },
     }
 }
 

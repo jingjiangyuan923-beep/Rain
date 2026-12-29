@@ -150,15 +150,19 @@ impl<T: Clone + PartialEq> ConsoleLayout<T> {
         let split_at = (index + 1).min(self.items.len() - 1);
         let left_items = self.items[..split_at].to_vec();
         let right_items = self.items[split_at..].to_vec();
-        let left = if left_items.contains(&active) {
-            active.clone()
+        let Some(left) = (if left_items.contains(&active) {
+            Some(active.clone())
         } else {
-            left_items.last().unwrap().clone()
+            left_items.last().cloned()
+        }) else {
+            return;
         };
-        let right = if right_items.contains(&active) {
-            active.clone()
+        let Some(right) = (if right_items.contains(&active) {
+            Some(active.clone())
         } else {
-            right_items.first().unwrap().clone()
+            right_items.first().cloned()
+        }) else {
+            return;
         };
         self.split = Some(ConsoleSplit {
             left_items,

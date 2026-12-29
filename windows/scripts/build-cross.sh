@@ -54,7 +54,9 @@ for arch in "${ARCHES[@]}"; do
     cp "windows/packaging/tools/busybox-$arch.exe" "$stage/tools/busybox.exe"
     cp "windows/packaging/tools/LICENSE-busybox.txt" "$stage/tools/LICENSE-busybox.txt"
   fi
+  cp LICENSE "$stage/LICENSE.txt"
   cp windows/packaging/THIRD-PARTY-LICENSES.md "$stage/THIRD-PARTY-LICENSES.md"
+  cp windows/packaging/THIRD-PARTY-RUST-LICENSES.txt "$stage/THIRD-PARTY-RUST-LICENSES.txt"
 
   (cd "$stage" && zip -q -r "../Rio-Windows-$arch.zip" .)
   echo "==> Packaged: $zip_out ($(ls -lh "$zip_out" | awk '{print $5}'))"

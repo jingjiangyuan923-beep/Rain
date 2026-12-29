@@ -201,7 +201,10 @@ impl GitStatus {
             }
 
             let cur_is_none = !self.changes.contains_key(&key);
-            let new_is_conflict = new_change.as_ref().map(|c| c.badge() == "!").unwrap_or(false);
+            let new_is_conflict = new_change
+                .as_ref()
+                .map(|c| c.badge() == "!")
+                .unwrap_or(false);
             if cur_is_none || new_is_conflict {
                 if let Some(ref c) = new_change {
                     self.changes.insert(key.clone(), c.clone());
@@ -321,7 +324,11 @@ pub fn find_git_executable() -> Option<PathBuf> {
             }
             #[cfg(not(windows))]
             {
-                for candidate in ["/usr/bin/git", "/opt/homebrew/bin/git", "/usr/local/bin/git"] {
+                for candidate in [
+                    "/usr/bin/git",
+                    "/opt/homebrew/bin/git",
+                    "/usr/local/bin/git",
+                ] {
                     let p = PathBuf::from(candidate);
                     if p.is_file() {
                         return Some(p);
@@ -482,7 +489,10 @@ mod tests {
         // Conflict takes precedence on ancestor folder.
         assert_eq!(status.change_at("/repo/src").unwrap().badge(), "!");
         // Ignored directory applies to nested files.
-        assert!(status.change_at("/repo/build/output.o").unwrap().is_ignored());
+        assert!(status
+            .change_at("/repo/build/output.o")
+            .unwrap()
+            .is_ignored());
 
         // Resolving conflict leaves src with remaining change badge.
         let delta = GitStatus::parse_porcelain(&porcelain(&["## main"]), root);

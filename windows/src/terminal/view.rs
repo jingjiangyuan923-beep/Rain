@@ -20,7 +20,7 @@ pub fn control_keystroke_to_pty_bytes(keystroke: &Keystroke, app_cursor: bool) -
     // Ctrl+A..Z control codes
     if ctrl && !alt && key.len() == 1 {
         let b = key.as_bytes()[0].to_ascii_lowercase();
-        if (b'a'..=b'z').contains(&b) {
+        if b.is_ascii_lowercase() {
             return Some(vec![b - b'a' + 1]);
         }
         if b == b'[' {

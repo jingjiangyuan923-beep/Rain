@@ -119,8 +119,8 @@ impl OpenDocument {
         // Open UTF-8 text files directly into full editable Rope without artificial size caps;
         // large file sizes are left under the user's control.
         let raw = fs::read(&canonical).map_err(|e| e.to_string())?;
-        let decoded = crate::core::text_file::DecodedText::decode_bytes(&raw)
-            .map_err(|e| e.to_string())?;
+        let decoded =
+            crate::core::text_file::DecodedText::decode_bytes(&raw).map_err(|e| e.to_string())?;
         let grammar = Grammar::from_path(&canonical);
         let showing_preview = preview_kind == Some(PreviewKind::Markdown);
         let persistence = DocumentPersistence::new(
@@ -138,7 +138,7 @@ impl OpenDocument {
             editing_office: false,
             persistence,
             body: DocumentBody::Text {
-                buffer: TextBuffer::from_str(&decoded.text),
+                buffer: TextBuffer::new(&decoded.text),
                 grammar,
                 highlights: Vec::new(),
                 highlight_version: u64::MAX,
@@ -153,12 +153,12 @@ impl OpenDocument {
             return Ok(());
         }
         let raw = fs::read(&self.path).map_err(|e| e.to_string())?;
-        let decoded = crate::core::text_file::DecodedText::decode_bytes(&raw)
-            .map_err(|e| e.to_string())?;
+        let decoded =
+            crate::core::text_file::DecodedText::decode_bytes(&raw).map_err(|e| e.to_string())?;
         self.persistence.reset_baseline(&decoded, &raw);
         let grammar = Grammar::from_path(&self.path);
         self.body = DocumentBody::Text {
-            buffer: TextBuffer::from_str(&decoded.text),
+            buffer: TextBuffer::new(&decoded.text),
             grammar,
             highlights: Vec::new(),
             highlight_version: u64::MAX,
@@ -196,7 +196,13 @@ impl OpenDocument {
     pub fn relocate(&mut self, next: PathBuf) {
         self.path = next.clone();
         self.persistence.relocate(next.clone());
-        if let DocumentBody::Text { grammar, highlights, highlight_version, .. } = &mut self.body {
+        if let DocumentBody::Text {
+            grammar,
+            highlights,
+            highlight_version,
+            ..
+        } = &mut self.body
+        {
             *grammar = Grammar::from_path(&next);
             highlights.clear();
             *highlight_version = u64::MAX;
@@ -204,11 +210,17 @@ impl OpenDocument {
     }
 
     pub fn reload_from_disk(&mut self) -> Result<(), String> {
-        if let DocumentBody::Text { buffer, highlights, highlight_version, .. } = &mut self.body {
+        if let DocumentBody::Text {
+            buffer,
+            highlights,
+            highlight_version,
+            ..
+        } = &mut self.body
+        {
             let raw = fs::read(&self.path).map_err(|e| e.to_string())?;
             let decoded = DecodedText::decode_bytes(&raw).map_err(|e| e.to_string())?;
             let cursor = buffer.cursor;
-            *buffer = TextBuffer::from_str(&decoded.text);
+            *buffer = TextBuffer::new(&decoded.text);
             buffer.set_cursor(cursor, false);
             self.persistence.reset_baseline(&decoded, &raw);
             highlights.clear();
@@ -246,6 +258,14 @@ impl DocumentStore {
 
     pub fn has_dirty(&self) -> bool {
         self.documents.iter().any(|d| d.is_dirty())
+    }
+
+    pub fn get(&self, id: u64) -> Option<&OpenDocument> {
+        self.documents.iter().find(|d| d.id == id)
+    }
+
+    pub fn get_mut(&mut self, id: u64) -> Option<&mut OpenDocument> {
+        self.documents.iter_mut().find(|d| d.id == id)
     }
 
     pub fn find_by_path(&self, path: &Path) -> Option<u64> {
@@ -299,7 +319,7 @@ impl DocumentStore {
             editing_office: false,
             persistence,
             body: DocumentBody::Text {
-                buffer: TextBuffer::from_str(content),
+                buffer: TextBuffer::new(content),
                 grammar,
                 highlights: Vec::new(),
                 highlight_version: u64::MAX,
@@ -413,7 +433,10 @@ mod tests {
         let mut store_case = DocumentStore::new();
         store_case.open_in_memory(PathBuf::from("/proj/Src/MyWidget.rs"), "", LineEnding::Lf);
         store_case.relocate_prefix(Path::new("/proj/Src"), Some(Path::new("/proj/Lib")));
-        assert_eq!(store_case.documents[0].path, PathBuf::from("/proj/Lib/MyWidget.rs"));
+        assert_eq!(
+            store_case.documents[0].path,
+            PathBuf::from("/proj/Lib/MyWidget.rs")
+        );
 
         store.relocate_prefix(Path::new("/proj/src"), Some(Path::new("/proj/lib")));
         assert_eq!(store.documents.len(), 2);
@@ -421,7 +444,10 @@ mod tests {
         assert_eq!(store.documents[1].path, PathBuf::from("/proj/lib/b.md"));
 
         // Renaming .rs -> .md changes PreviewKind, so Rain closes the tab cleanly.
-        store.relocate_prefix(Path::new("/proj/lib/a.rs"), Some(Path::new("/proj/lib/a.md")));
+        store.relocate_prefix(
+            Path::new("/proj/lib/a.rs"),
+            Some(Path::new("/proj/lib/a.md")),
+        );
         assert_eq!(store.documents.len(), 1);
         assert_eq!(store.documents[0].id, b);
         assert_ne!(a, b);

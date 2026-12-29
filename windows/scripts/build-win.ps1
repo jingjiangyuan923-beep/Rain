@@ -30,7 +30,9 @@ if (Test-Path $BusyBoxSrc) {
     Copy-Item $BusyBoxSrc (Join-Path $StageDir "tools\busybox.exe") -Force
     Copy-Item (Join-Path $RepoRoot "windows\packaging\tools\LICENSE-busybox.txt") (Join-Path $StageDir "tools\LICENSE-busybox.txt") -Force
 }
+Copy-Item (Join-Path $RepoRoot "LICENSE") (Join-Path $StageDir "LICENSE.txt") -Force
 Copy-Item (Join-Path $RepoRoot "windows\packaging\THIRD-PARTY-LICENSES.md") (Join-Path $StageDir "THIRD-PARTY-LICENSES.md") -Force
+Copy-Item (Join-Path $RepoRoot "windows\packaging\THIRD-PARTY-RUST-LICENSES.txt") (Join-Path $StageDir "THIRD-PARTY-RUST-LICENSES.txt") -Force
 
 if (Test-Path $ZipPath) { Remove-Item -Force $ZipPath }
 Compress-Archive -Path (Join-Path $StageDir "*") -DestinationPath $ZipPath -CompressionLevel Optimal

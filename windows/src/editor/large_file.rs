@@ -32,7 +32,7 @@ impl SparseLineIndex {
         while pos < bytes.len() && lines < INITIAL_SCAN_LINES {
             if bytes[pos] == b'\n' {
                 let next = pos + 1;
-                if lines % SPARSE_STRIDE == 0 {
+                if lines.is_multiple_of(SPARSE_STRIDE) {
                     checkpoints.push(next);
                 }
                 lines += 1;
@@ -56,7 +56,7 @@ impl SparseLineIndex {
                 return None;
             }
             if b == b'\n' {
-                if lines % SPARSE_STRIDE == 0 {
+                if lines.is_multiple_of(SPARSE_STRIDE) {
                     checkpoints.push(i + 1);
                 }
                 lines += 1;
@@ -208,6 +208,9 @@ mod tests {
         assert_eq!(std::str::from_utf8(&data[r0]).unwrap(), "第0行 log message");
 
         let r999 = full.line_byte_range(&data, 999).unwrap();
-        assert_eq!(std::str::from_utf8(&data[r999]).unwrap(), "第999行 log message");
+        assert_eq!(
+            std::str::from_utf8(&data[r999]).unwrap(),
+            "第999行 log message"
+        );
     }
 }

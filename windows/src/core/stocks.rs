@@ -37,7 +37,7 @@ impl StockSymbol {
                 }
                 6 => {
                     let prefix = match value.as_bytes()[0] {
-                        b'0' | b'1' | b'2' | b'3' => "sz",
+                        b'0'..=b'3' => "sz",
                         b'5' | b'6' => "sh",
                         b'4' | b'8' | b'9' => "bj",
                         _ => return None,
@@ -120,7 +120,7 @@ impl StockSymbol {
 #[cfg(windows)]
 fn https_get_bytes(host: &str, path: &str) -> Option<Vec<u8>> {
     use std::ffi::c_void;
-    use windows::core::{PCWSTR, HSTRING};
+    use windows::core::{HSTRING, PCWSTR};
     use windows::Win32::Networking::WinHttp::{
         WinHttpCloseHandle, WinHttpConnect, WinHttpOpen, WinHttpOpenRequest,
         WinHttpQueryDataAvailable, WinHttpReadData, WinHttpReceiveResponse, WinHttpSendRequest,
@@ -225,7 +225,14 @@ fn https_get_bytes(host: &str, path: &str) -> Option<Vec<u8>> {
 fn https_get_bytes(host: &str, path: &str) -> Option<Vec<u8>> {
     let url = format!("https://{host}{path}");
     let out = std::process::Command::new("curl")
-        .args(["-fsSL", "--max-time", "8", "-A", "Mozilla/5.0 RainIDE", &url])
+        .args([
+            "-fsSL",
+            "--max-time",
+            "8",
+            "-A",
+            "Mozilla/5.0 RainIDE",
+            &url,
+        ])
         .output()
         .ok()?;
     if out.status.success() {
@@ -372,7 +379,7 @@ impl StockQuote {
                 .get("prec")
                 .and_then(|v| v.as_str())
                 .and_then(|s| s.parse::<f64>().ok())?;
-            if !(baseline > 0.0) {
+            if !baseline.is_finite() || baseline <= 0.0 {
                 continue;
             }
             let rows = match day.get("data").and_then(|v| v.as_array()) {

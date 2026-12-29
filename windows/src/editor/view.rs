@@ -114,7 +114,11 @@ pub fn render_code_viewport(
     let (cursor_line_0, cursor_col_0, sel_range) = match &doc.body {
         DocumentBody::Text { buffer, .. } => {
             let (l, c) = buffer.cursor_line_col();
-            (Some(l.saturating_sub(1)), c.saturating_sub(1), buffer.selection_range())
+            (
+                Some(l.saturating_sub(1)),
+                c.saturating_sub(1),
+                buffer.selection_range(),
+            )
         }
         _ => (None, 0, 0..0),
     };
@@ -170,9 +174,7 @@ pub fn render_code_viewport(
 
         match &doc.body {
             DocumentBody::Text {
-                buffer,
-                highlights,
-                ..
+                buffer, highlights, ..
             } => {
                 let text = buffer.line_text(line_idx);
                 let byte_range = buffer.line_byte_range(line_idx);
@@ -180,8 +182,14 @@ pub fn render_code_viewport(
                     && sel_range.start < byte_range.end
                     && sel_range.end > byte_range.start
                 {
-                    let s = sel_range.start.saturating_sub(byte_range.start).min(text.len());
-                    let e = sel_range.end.saturating_sub(byte_range.start).min(text.len());
+                    let s = sel_range
+                        .start
+                        .saturating_sub(byte_range.start)
+                        .min(text.len());
+                    let e = sel_range
+                        .end
+                        .saturating_sub(byte_range.start)
+                        .min(text.len());
                     if e > s {
                         Some((s, e))
                     } else {
@@ -252,9 +260,15 @@ pub fn render_code_viewport(
                         let Some(part) = seg_text.get((a - byte_pos)..(b - byte_pos)) else {
                             continue;
                         };
-                        let bg = if sel_local.map(|(ss, se)| a >= ss && b <= se).unwrap_or(false) {
+                        let bg = if sel_local
+                            .map(|(ss, se)| a >= ss && b <= se)
+                            .unwrap_or(false)
+                        {
                             Some(colors::TEXT_SELECTION)
-                        } else if line_finds.iter().any(|&(fs, fe, act)| act && a >= fs && b <= fe) {
+                        } else if line_finds
+                            .iter()
+                            .any(|&(fs, fe, act)| act && a >= fs && b <= fe)
+                        {
                             Some(0x9c6e1e)
                         } else if line_finds.iter().any(|&(fs, fe, _)| a >= fs && b <= fe) {
                             Some(0x524424)
@@ -266,13 +280,14 @@ pub fn render_code_viewport(
                     byte_pos = seg_end;
                 }
 
-                let push_piece = |cell: gpui::Div, s: String, color: u32, bg: Option<u32>| -> gpui::Div {
-                    let mut el = div().text_color(rgb(color)).child(SharedString::from(s));
-                    if let Some(bg_rgb) = bg {
-                        el = el.bg(rgb(bg_rgb));
-                    }
-                    cell.child(el)
-                };
+                let push_piece =
+                    |cell: gpui::Div, s: String, color: u32, bg: Option<u32>| -> gpui::Div {
+                        let mut el = div().text_color(rgb(color)).child(SharedString::from(s));
+                        if let Some(bg_rgb) = bg {
+                            el = el.bg(rgb(bg_rgb));
+                        }
+                        cell.child(el)
+                    };
 
                 // Zero-width relative anchor + absolute 2px caret overlay so moving the cursor
                 // NEVER shifts text to the right by 2 pixels!
@@ -292,7 +307,11 @@ pub fn render_code_viewport(
                     let mut chars_seen = 0usize;
                     let mut caret_drawn = false;
                     for (seg_text, color, bg) in styled_pieces {
-                        let seg_chars = if text.is_empty() { 0 } else { seg_text.chars().count() };
+                        let seg_chars = if text.is_empty() {
+                            0
+                        } else {
+                            seg_text.chars().count()
+                        };
                         if !caret_drawn && cursor_col_0 <= chars_seen + seg_chars {
                             let local_char = cursor_col_0.saturating_sub(chars_seen);
                             let split_byte = seg_text
@@ -325,15 +344,13 @@ pub fn render_code_viewport(
             }
             DocumentBody::LargeReadOnly(view) => {
                 let text = view.line_display(line_idx, 2048);
-                code_cell = code_cell.child(
-                    div()
-                        .text_color(rgb(colors::FG))
-                        .child(SharedString::from(if text.is_empty() {
-                            " ".to_string()
-                        } else {
-                            text
-                        })),
-                );
+                code_cell = code_cell.child(div().text_color(rgb(colors::FG)).child(
+                    SharedString::from(if text.is_empty() {
+                        " ".to_string()
+                    } else {
+                        text
+                    }),
+                ));
             }
             DocumentBody::FilePreview => {}
         }
