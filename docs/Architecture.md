@@ -10,8 +10,8 @@ Rain 和 Line 共用一个 SwiftPM 工程和 AppCore，分别管理窗口、终�
 
 发布包适用于搭载 Apple 芯片、运行 macOS 14 或更高版本的 Mac。Rain 和 Line 可以单独安装。
 
-1. 从[首页下载区](../README.md#下载与安装)选择 `Rain.zip`、`Line.zip` 或包含两款应用的 `Rain-Line.zip`。GitHub 自动提供的 Source code 压缩包仅含源码。
-2. 如需校验，请在下载目录中运行 `shasum -a 256 Rain-Line.zip`，按实际下载的文件名替换参数。将输出与同一版本 Release 附带的 `SHA256SUMS.txt` 中对应文件的校验值比较。若不一致，请停止安装并重新下载。
+1. 从[首页下载区](../README.md#下载与安装)下载包含两款应用的 `Rain-Line.zip`。GitHub 自动提供的 Source code 压缩包仅含源码。
+2. 如需校验，请在下载目录中运行 `shasum -a 256 Rain-Line.zip`，将输出与[对应版本发布说明](https://github.com/jingjiangyuan923/Rain/releases)中的 SHA-256 校验值比较。若不一致，请停止安装并重新下载。
 3. 解压 ZIP，将所需的 `.app` 拖入「应用程序」目录。当前发布包使用本机临时签名，未经 Apple 公证。若 macOS 阻止首次打开，请先确认下载来源，再参阅 [Apple 的说明](https://support.apple.com/zh-cn/guide/mac-help/mh40616/mac)。
 
 文档预览和编辑使用系统框架及随应用打包的离线组件，无需安装 Office、LibreOffice、WPS 或 Node.js。终端中运行的开发工具由本机提供。
@@ -168,6 +168,8 @@ swift scripts/CompactIcon.swift Resources/Rain/Rain.icns
 </details>
 
 ## 打包与发布
+
+GitHub Releases 只提供最新的 `Rain-Line.zip` 合集。运行 `./build.sh all` 后，使用 `shasum -a 256 dist/Release/Rain-Line.zip` 计算校验值，将结果写入发布说明。单独生成的 ZIP 供本地使用。
 
 [Rain](../Resources/Rain/Info.plist) 和 [Line](../Resources/Line/Info.plist) 各自记录上次打包的版本。每次成功运行 `./build.sh`，[版本脚本](../scripts/next-version.sh) 将所选应用的 `CFBundleShortVersionString` 按十进制逢十进一（后两段取 `0`–`9`，例如 `1.1.9` 的下一版为 `1.2.0`，`1.9.9` 的下一版为 `2.0.0`），并将 `CFBundleVersion` 构建号加一。同时打包时每款应用只递增一次。普通编译和测试不改变版本。提交发布改动时一并提交更新后的 Info.plist。
 

@@ -17,8 +17,6 @@
 
 <p align="center">
   <a href="https://github.com/jingjiangyuan923/Rain/releases/download/v1.3.0/Rain-Line.zip"><img src="assets/download-macos-en.svg" width="280" height="60" alt="Download for macOS · Rain + Line · 6.81 MB"></a>
-  <a href="https://github.com/jingjiangyuan923/Rain/releases/download/v1.3.0/Rain.zip"><img src="assets/download-rain.svg" width="144" height="60" alt="Download Rain 1.3.0 · 4.31 MB"></a>
-  <a href="https://github.com/jingjiangyuan923/Rain/releases/download/v1.3.0/Line.zip"><img src="assets/download-line.svg" width="144" height="60" alt="Download Line 1.2.8 · 2.49 MB"></a>
 </p>
 
 RainIDE provides two independently installable apps for local development. **Rain** brings code editing, Git status, document previews, and a terminal into one project window. **Line** runs multiple shell sessions side by side and lets you inspect generated documents and images alongside the commands that produced them.
@@ -47,17 +45,15 @@ Both apps work with locally installed command-line tools and AI coding assistant
 
 ## Download and install
 
-For **Apple silicon Macs running macOS 14 or later**. Download a ZIP to install the apps without Xcode or a local build.
+For **Apple silicon Macs running macOS 14 or later**. One ZIP includes both apps. Install either or both without Xcode or a local build.
 
 | [Release v1.3.0](https://github.com/jingjiangyuan923/Rain/releases/tag/v1.3.0) | App versions | ZIP | Unpacked |
 |---|---|---:|---:|
 | [Rain-Line.zip](https://github.com/jingjiangyuan923/Rain/releases/download/v1.3.0/Rain-Line.zip) | Rain 1.3.0 + Line 1.2.8 | **6.81 MB** | 24.18 MB |
-| [Rain.zip](https://github.com/jingjiangyuan923/Rain/releases/download/v1.3.0/Rain.zip) | Rain 1.3.0 | **4.31 MB** | 19.50 MB |
-| [Line.zip](https://github.com/jingjiangyuan923/Rain/releases/download/v1.3.0/Line.zip) | Line 1.2.8 | **2.49 MB** | 4.68 MB |
 
 Extract the archive and drag the apps you want to Applications. The apps are ad hoc signed and have not been notarized by Apple. If macOS blocks the first launch, review [Apple’s guidance](https://support.apple.com/guide/mac-help/mh40616/mac).
 
-[SHA-256 checksums](https://github.com/jingjiangyuan923/Rain/releases/download/v1.3.0/SHA256SUMS.txt) · To verify a download, run `shasum -a 256 Rain-Line.zip` with the name of your archive and compare the matching entry. Unpacked sizes sum the files in each app bundle. One MB equals 1,000,000 bytes.
+To verify the archive, run `shasum -a 256 Rain-Line.zip` and compare the result with the SHA-256 value in the [release notes](https://github.com/jingjiangyuan923/Rain/releases/tag/v1.3.0). Unpacked sizes sum the files in each app bundle. One MB equals 1,000,000 bytes.
 
 ## Architecture
 
