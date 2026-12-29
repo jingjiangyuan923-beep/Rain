@@ -1,0 +1,79 @@
+# Lightweight checks only. Every job calls the same ./test.sh entry points used locally
+# (see docs/Testing.md); nothing here packages apps, bumps versions, or runs UI tests.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  docs:
+    name: Docs · links
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install zsh
+        run: sudo apt-get install -y --no-install-recommends zsh
+      - run: ./test.sh docs
+
+  macos:
+    name: macOS · Rain & Line
+    # Package.swift requires Swift 6.2+, which ships with Xcode 26.
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - name: Toolchain
+        run: swift --version
+      - uses: actions/cache@v4
+        with:
+          path: .build
+          key: swiftpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.resolved', 'Package.swift') }}
+          restore-keys: swiftpm-${{ runner.os }}-${{ runner.arch }}-
+      - name: Build (release)
+        run: swift build -c release
+      - run: ./test.sh rain
+      - run: ./test.sh line
+
+  rio-core:
+    name: Rio · fmt, clippy, tests, macOS UI check
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: windows -> target
+      - run: ./test.sh rio
+
+  rio-windows:
+    name: Rio · Windows build check
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: windows -> target
+      - name: cargo check --bin Rio
+        run: cargo check --manifest-path windows/Cargo.toml --bin Rio

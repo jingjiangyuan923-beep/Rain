@@ -1,5 +1,10 @@
 #!/bin/zsh
-# Read the last release's XML plist and emit the next one without modifying it.
+# Read an XML Info.plist on stdin and print it with the next version on stdout.
+# The input file is never modified. Used by `./build.sh <app> --bump`.
+#
+#   CFBundleShortVersionString  X.Y.Z, where Y and Z are single digits that carry
+#                               over in base 10: 1.2.9 -> 1.3.0, 1.9.9 -> 2.0.0
+#   CFBundleVersion             integer build number, incremented by one
 set -euo pipefail
 plist=$(cat)
 version=$(plutil -extract CFBundleShortVersionString raw - <<< "$plist")
