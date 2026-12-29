@@ -16,9 +16,9 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/jingjiangyuan923-beep/Rain/releases/download/v1.2.9/Rain-Line.zip">下载 macOS 合集 · 6.81 MB</a></strong> ·
-  <a href="https://github.com/jingjiangyuan923-beep/Rain/releases/download/v1.2.9/Rain.zip">Rain 1.2.9</a> ·
-  <a href="https://github.com/jingjiangyuan923-beep/Rain/releases/download/v1.2.9/Line.zip">Line 1.2.7</a>
+  <a href="https://github.com/jingjiangyuan923-beep/Rain/releases/download/v1.2.9/Rain-Line.zip"><img src="docs/assets/download-macos-zh.svg" width="280" height="60" alt="下载 macOS 合集 · Rain + Line · 6.81 MB"></a>
+  <a href="https://github.com/jingjiangyuan923-beep/Rain/releases/download/v1.2.9/Rain.zip"><img src="docs/assets/download-rain.svg" width="144" height="60" alt="下载 Rain 1.2.9 · 4.31 MB"></a>
+  <a href="https://github.com/jingjiangyuan923-beep/Rain/releases/download/v1.2.9/Line.zip"><img src="docs/assets/download-line.svg" width="144" height="60" alt="下载 Line 1.2.7 · 2.49 MB"></a>
 </p>
 
 RainIDE 为本地开发提供两款可独立安装的应用。**Rain** 把代码编辑、Git 状态、文档预览和终端集成到同一个项目窗口。**Line** 以命令行为主，支持并行运行多个 Shell 会话，在终端旁直接查看命令生成的文档和图片。
