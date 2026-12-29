@@ -5,37 +5,66 @@
 </p>
 
 <p align="center">
-  <strong>Write code, run commands, and read docs in one window on your Mac.</strong><br>
-  Rain is a project editor with a built-in terminal. Line is a split-pane terminal with a document preview. Use either native macOS app on its own.
+  <strong>A native project editor and split-pane terminal for macOS</strong><br>
+  Swift · AppKit · Apple silicon · macOS 14+
 </p>
+
+RainIDE provides two independently installable apps for local development. **Rain** brings code editing, Git status, document previews, and a terminal into one project window. **Line** runs multiple shell sessions side by side and lets you inspect generated documents and images alongside the commands that produced them.
 
 ![Interface illustration. Rain shows a Swift project, code, and output on the left. Line shows two shells beside a Markdown weather report on the right.](assets/rain-line.svg)
 
-<p align="center"><sub>Interface illustration · Write a weather script in Rain (left) and read the report in Line (right).</sub></p>
+<p align="center"><sub>Interface illustration · Rain’s project workspace (left) and Line’s split panes with a Markdown preview (right).</sub></p>
 
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
-  <a href="Rain.md">Rain guide (中文)</a> ·
-  <a href="Line.md">Line guide (中文)</a> ·
+  <a href="#package-sizes">Package sizes</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#performance-and-limits">Performance and limits</a> ·
   <a href="Architecture.md">Developer guide (中文)</a>
 </p>
 
-## Where do you start?
+## Core features
 
-### Start with a project folder in Rain
+| Workflow | [Rain · Project editor (中文)](Rain.md) | [Line · Terminal (中文)](Line.md) |
+|---|---|---|
+| Development | Track Git status in the file tree and tabs, search and replace across files, and autosave with conflict detection | Run builds, tests, and log monitors in separate sessions and zoom in on any pane |
+| Shell sessions | Start zsh in the project root, open tabs, and split the terminal side by side | Start your local login shell, split horizontally or vertically, and inherit the current local directory in new panes |
+| Output review | Edit rendered Markdown, preview HTML, PDFs, images, video, and Office documents, and edit body text in DOCX and PPTX files | Click local paths in terminal output to preview Markdown and images in a sidebar |
 
-Browse files on the left, edit on the right, and run commands below. The terminal starts in your project root. If you’re writing a script to generate a weather report, run it, open `Today.md`, and edit headings and tables directly in the preview.
+Both apps work with locally installed command-line tools and AI coding assistants. Drag files into a terminal to insert escaped paths, then review the command before running it.
 
-- **Track changes as you work.** See Git status in the file tree and tabs. Highlight syntax offline, find and replace across files, and let Rain save as you type. Autosave pauses if an external edit conflicts with yours.
-- **Pass paths to command-line tools.** Drag files into a shell prompt or a terminal-based AI chat. Rain escapes the paths and lets you review the input before you press Return.
-- **Check the output.** Preview HTML, PDFs, images, and video. View Word and PowerPoint files and edit body text in DOCX and PPTX files. [Supported formats and limits (中文)](Rain.md#文档预览)
+## Package sizes
 
-### Start with a shell in Line
+Measurements from local **arm64 Release** builds. ZIP sizes reflect the archive files. Unpacked sizes sum the file sizes inside each `.app` bundle. One MB equals 1,000,000 bytes.
 
-Line opens your local login shell. Run a script in the top pane, check Git changes below, then click `Today.md` in the output. The report opens on the right while both shells stay in view.
+| Archive | App versions | ZIP | Unpacked |
+|---|---|---:|---:|
+| `Rain.zip` | Rain 1.2.8 | **4.31 MB** | 19.50 MB |
+| `Line.zip` | Line 1.2.6 | **2.49 MB** | 4.68 MB |
+| `Rain-Line.zip` | Rain 1.2.7 + Line 1.2.6 | **6.80 MB** | 24.18 MB |
 
-- **Run tasks side by side.** Split horizontally or vertically. Each new pane starts an independent shell in the same local directory. Zoom in on one pane to read a long log, then restore the layout.
-- **Follow paths in terminal output.** Click a local Markdown or image path to preview it in the sidebar. Directories open in Finder and other files open in their default apps.
+Building a single app leaves the existing combined archive unchanged. Sizes may vary by version.
+
+## Architecture
+
+Swift Package Manager manages dependencies and build targets. Both apps share terminal, file monitoring, and preview components in [AppCore](../Sources/AppCore). Each app manages its own windows, sessions, and preferences.
+
+| Component | Implementation |
+|---|---|
+| Native interface | Swift and AppKit manage windows, menus, and split views. Rain uses `NSTextView` and TextKit for source editing. |
+| Syntax analysis | [RainSyntax](../Sources/RainSyntax) calls Tree-sitter through its C API for offline highlighting of Swift, Python, JavaScript, TypeScript, C/C++, Go, Rust, shell scripts, and JSON. |
+| Terminal | [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) provides terminal emulation and pseudo-terminals (PTYs). [AppCore](../Sources/AppCore/Terminal) manages processes, input focus, and Metal rendering. |
+| Project state | FSEvents tracks repository changes, local Git supplies branch and file status, and kqueue watches open files. |
+| Document processing | WebKit hosts web and document views. ProseMirror and markdown-it support Markdown editing and rendering. PDFKit, Quick Look, and AVKit handle PDFs, Office previews, and video respectively. |
+
+## Performance and limits
+
+- **Editing.** [Tree-sitter parses incrementally](../Sources/RainSyntax/TreeSyntax.swift) in the background. Rain reuses the previous syntax tree and updates highlighting in affected ranges. Files over one million UTF-16 code units open as plain text. The editor still loads the entire file into memory.
+- **Project search.** The [search engine](../Sources/Rain/Search/ProjectSearch.swift) uses up to six parallel workers based on available processors and returns results in batches. It skips files larger than 4 MiB and displays up to 5,000 matches per query.
+- **Git updates.** For ordinary file edits, Rain queries only the affected paths. The [Git tracker](../Sources/Rain/Project/Git.swift) rescans the repository when the branch, index, or directory structure changes.
+- **Terminal rendering.** Both apps [try to enable Metal](../Sources/AppCore/Terminal/TerminalRendering.swift) during sustained high-volume output in visible terminals and release rendering resources after about 12 seconds of inactivity. Rain retains 5,000 lines of scrollback per terminal and Line retains 10,000 per pane.
+
+The project has yet to publish reproducible benchmarks for startup time, peak memory use, or terminal throughput. The figures above describe implementation thresholds and capacity limits.
 
 ## Quick start
 
@@ -53,6 +82,6 @@ The script increments the version of each selected app. The resulting apps are a
 
 ## Contributing
 
-Both apps use Swift and AppKit and share [AppCore](../Sources/AppCore) and [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm). Rain uses [Tree-sitter](https://tree-sitter.github.io/tree-sitter/) for syntax highlighting. The [module map (中文)](Architecture.md#模块依赖) links each feature to its source files.
+The [module map (中文)](Architecture.md#模块依赖) links features to source files. Tests run separately from packaging. Use `./test.sh rain` or `./test.sh line` to run the lightweight checks for each app.
 
 Share a use case or report a bug in [Issues](https://github.com/jingjiangyuan923-beep/Rain/issues). For bugs, please include the app name and version, your macOS version, steps to reproduce, and what you expected and observed.

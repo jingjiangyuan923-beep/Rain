@@ -5,37 +5,66 @@
 </p>
 
 <p align="center">
-  <strong>在 Mac 上写代码、跑命令、看文档，一个窗口就够了。</strong><br>
-  Rain 是带终端的项目编辑器，Line 是带文档预览的分屏终端。两款原生应用可以单独使用。
+  <strong>面向 macOS 的原生项目编辑器与分屏终端</strong><br>
+  Swift · AppKit · Apple 芯片 · macOS 14+
 </p>
+
+RainIDE 为本地开发提供两款可独立安装的应用。**Rain** 把代码编辑、Git 状态、文档预览和终端集成到同一个项目窗口。**Line** 以命令行为主，支持并行运行多个 Shell 会话，在终端旁直接查看命令生成的文档和图片。
 
 ![界面示意图。左侧的 Rain 展示 Swift 项目、代码和运行结果，右侧的 Line 在两个终端分屏旁预览 Markdown 天气报告。](docs/assets/rain-line.svg)
 
-<p align="center"><sub>界面示意图 · 左侧用 Rain 编写天气脚本，右侧用 Line 查看报告。</sub></p>
+<p align="center"><sub>界面示意图 · 左侧为 Rain 项目工作区，右侧为 Line 分屏终端与 Markdown 预览。</sub></p>
 
 <p align="center">
   <a href="#快速开始">快速开始</a> ·
-  <a href="docs/Rain.md">Rain 使用指南</a> ·
-  <a href="docs/Line.md">Line 使用指南</a> ·
+  <a href="#发布包大小">发布包大小</a> ·
+  <a href="#技术架构">技术架构</a> ·
+  <a href="#性能与限制">性能与限制</a> ·
   <a href="docs/Architecture.md">开发指南</a>
 </p>
 
-## 你习惯从哪里开始？
+## 核心功能
 
-### Rain · 在项目里写代码、改文档
+| 使用场景 | [Rain · 项目编辑器](docs/Rain.md) | [Line · 分屏终端](docs/Line.md) |
+|---|---|---|
+| 项目开发 | 在目录树和标签中查看 Git 状态，跨文件查找替换，自动保存并检测外部修改冲突 | 在独立会话中同时运行构建、测试和日志监控，临时放大任一分屏 |
+| 终端操作 | 在项目根目录启动 zsh，支持多标签和左右分屏 | 启动本机登录 Shell，支持上下、左右分屏，新会话沿用当前本地目录 |
+| 查看产物 | 直接编辑 Markdown 预览，查看 HTML、PDF、图片、视频和 Office 文档，修改 DOCX、PPTX 正文 | 点击终端输出中的本地路径，在右侧预览 Markdown 和图片 |
 
-打开项目文件夹，在左侧找文件，右侧改代码，下方的终端已经位于项目根目录。比如写一个生成天气报告的脚本，运行后点开 `Today.md`，就能直接在预览里改标题和表格。
+两款应用都可配合本机安装的命令行工具和 AI 编程助手使用。将文件拖入终端即可插入转义后的路径，由用户确认并执行命令。
 
-- **读代码，找改动**　目录树和标签显示 Git 状态。支持离线语法高亮、跨文件查找替换和自动保存，遇到外部修改冲突时会暂停写入。
-- **拖入文件路径**　使用命令行工具或 AI 助手时，把文件拖到终端就能插入路径。Rain 会自动处理空格和引号，按回车前还可以检查和修改。
-- **就地核对结果**　预览 HTML、PDF、图片和视频，也能查看 Word、PowerPoint 并修改 DOCX、PPTX 中的正文。[查看格式与限制](docs/Rain.md#文档预览)
+## 发布包大小
 
-### Line · 在终端里分屏工作、查看结果
+以下为本地 **arm64 Release** 构建的实测值。ZIP 列为压缩包大小，解压后为 `.app` 内所有文件的字节数之和，按 1 MB = 1,000,000 字节计算。
 
-启动后直接进入本机登录 Shell。可以在上方运行脚本，下方查看 Git 变更，点一下输出中的 `Today.md`，报告就会在右侧打开，两个终端都留在原位。
+| 发布包 | 应用版本 | ZIP | 解压后 |
+|---|---|---:|---:|
+| `Rain.zip` | Rain 1.2.8 | **4.31 MB** | 19.50 MB |
+| `Line.zip` | Line 1.2.6 | **2.49 MB** | 4.68 MB |
+| `Rain-Line.zip` | Rain 1.2.7 + Line 1.2.6 | **6.80 MB** | 24.18 MB |
 
-- **并排运行任务**　可以左右或上下分屏。新分屏沿用当前本地目录，各自运行独立的 Shell。需要看长日志时，可以临时放大一个分屏。
-- **从路径打开文件**　点终端输出中的本地 Markdown 或图片路径即可在侧栏预览。目录会在访达中打开，其他文件交给系统默认应用。
+单独打包 Rain 或 Line 时，已有的双应用包会保留原版本。版本更新后体积可能变化。
+
+## 技术架构
+
+工程使用 Swift Package Manager 管理依赖和构建目标。两款应用共用 [AppCore](Sources/AppCore) 的终端、文件监听与预览组件，各自管理窗口、会话和偏好设置。
+
+| 模块 | 技术与实现 |
+|---|---|
+| 原生界面 | Swift 与 AppKit 管理窗口、菜单和分屏。Rain 基于 `NSTextView` 和 TextKit 实现源码编辑 |
+| 语法分析 | [RainSyntax](Sources/RainSyntax) 通过 C 接口调用 Tree-sitter，支持 Swift、Python、JavaScript、TypeScript、C/C++、Go、Rust、Shell 和 JSON 等格式的离线高亮 |
+| 终端 | [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) 提供终端仿真和伪终端（PTY），[AppCore](Sources/AppCore/Terminal) 管理进程、输入焦点和 Metal 渲染切换 |
+| 项目状态 | FSEvents 监听仓库变更，本机 Git 提供分支和文件状态，kqueue 监听已打开的文件 |
+| 文档处理 | WebKit 承载网页和文档视图，ProseMirror 与 markdown-it 支持 Markdown 编辑和渲染。PDFKit、Quick Look 和 AVKit 分别处理 PDF、Office 预览和视频 |
+
+## 性能与限制
+
+- **代码编辑**　[Tree-sitter 在后台增量解析](Sources/RainSyntax/TreeSyntax.swift)，复用已有语法树，按受影响的范围更新颜色。超过 100 万个 UTF-16 码元的文件以纯文本显示。编辑器仍会将整个文件载入内存。
+- **项目搜索**　[搜索引擎](Sources/Rain/Search/ProjectSearch.swift)按可用处理器数量分配最多 6 个并行任务，分批返回结果。单个文件超过 4 MiB 时会跳过，每次最多显示 5,000 处匹配。
+- **Git 刷新**　普通文件变更只查询受影响的路径。分支、索引或目录结构变化时，[Git 状态跟踪器](Sources/Rain/Project/Git.swift)会重新扫描仓库。
+- **终端渲染**　可见终端持续高频输出时，两款应用都会[尝试启用 Metal](Sources/AppCore/Terminal/TerminalRendering.swift)，空闲约 12 秒后释放加速资源。Rain 每个终端保留 5,000 行历史输出，Line 每个分屏保留 10,000 行。
+
+项目尚未发布可复现的启动耗时、峰值内存或终端吞吐量基准。以上数字描述当前实现中的阈值和容量。
 
 ## 快速开始
 
@@ -53,6 +82,6 @@ cd Rain
 
 ## 参与开发
 
-两款应用使用 Swift 和 AppKit 构建，共用 [AppCore](Sources/AppCore) 和 [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm)。Rain 使用 [Tree-sitter](https://tree-sitter.github.io/tree-sitter/) 做语法高亮。可以从[模块依赖图](docs/Architecture.md#模块依赖)找到对应功能的代码入口。
+[模块依赖图](docs/Architecture.md#模块依赖)列出了各功能的源码入口。构建与测试独立执行，可用 `./test.sh rain` 或 `./test.sh line` 运行相应的轻量测试。
 
 欢迎通过 [Issues](https://github.com/jingjiangyuan923-beep/Rain/issues) 分享使用场景或反馈问题。报告问题时，请附上应用名称和版本、macOS 版本、复现步骤，以及预期和实际结果。
