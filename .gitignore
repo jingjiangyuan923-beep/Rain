@@ -2,6 +2,9 @@
 .swiftpm/
 .DS_Store
 dist/
+windows/target/
+__pycache__/
+*.pyc
 MarkdownEditor/node_modules/
 OfficeEditor/node_modules/
 

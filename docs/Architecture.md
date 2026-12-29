@@ -1,8 +1,8 @@
 # RainIDE 技术架构与开发指南
 
-[项目首页](../README.md) · [Rain 使用指南](Rain.md) · [Line 使用指南](Line.md)
+[项目首页](../README.md) · [Rain 使用指南](Rain.md) · [Line 使用指南](Line.md) · [Rio（Windows 11 版）](Rain-Windows.md)
 
-Rain 和 Line 共用一个 SwiftPM 工程和 AppCore，分别管理窗口、终端会话和偏好设置。Rain 的 Tree-sitter 语法高亮与行号索引封装在独立库模块 RainSyntax 中。新增功能先放在对应应用目录，两个应用共用的逻辑再移入 AppCore。
+macOS 端的 Rain 和 Line 共用一个 SwiftPM 工程和 AppCore，分别管理窗口、终端会话和偏好设置；Rain 的 Tree-sitter 语法高亮与行号索引封装在独立库模块 RainSyntax 中。Windows 11 端的 **Rio** 为独立 Rust + GPUI 工程，收口在仓库 [windows/](../windows/) 目录，详见 [Rio 指南与架构](Rain-Windows.md)。
 
 [安装说明](#安装说明) · [构建与测试](#构建与测试) · [实现语言](#实现语言) · [模块依赖](#模块依赖) · [关键操作如何执行](#关键操作如何执行) · [资源维护](#资源维护) · [打包与发布](#打包与发布)
 
@@ -22,15 +22,16 @@ Rain 和 Line 共用一个 SwiftPM 工程和 AppCore，分别管理窗口、终�
 
 **仅编译代码**　运行 `swift build -c release` 编译两个目标，或指定 `swift build -c release --product Rain`、`swift build -c release --product Line`。用 `swift build -c release --show-bin-path` 查看输出目录。单独编译 Line 时，SwiftPM 仍可能解析整个工程的依赖，Line 目标只链接自身所需的库。
 
-**构建可安装的应用**　[构建脚本](../build.sh) 以 `swift build -c release --arch arm64` 编译，再把可执行文件、图标、资源包和许可组装为 `.app`。Rain 的 Tree-sitter 高亮查询也在这一步放入应用包。打包成功后会回写所选应用的 `Resources/<应用名>/Info.plist`。版本规则和签名流程见[打包与发布](#打包与发布)。
+**构建可安装的应用**　[构建脚本](../build.sh) 必须通过参数明确指定 `rain` 或 `line`（取消 `all` 合并模式，两款应用始终分别构建和打包）。脚本以 `swift build -c release --arch arm64 --product <Rain|Line>` 编译，再把可执行文件、图标、资源包和许可组装为 `.app`。Rain 的 Tree-sitter 高亮查询也在这一步放入应用包。打包成功后仅回写所选应用的 `Resources/<应用名>/Info.plist`。版本规则和签名流程见[打包与发布](#打包与发布)。
 
-**独立运行测试**　[测试脚本](../test.sh) 调用 `swift test -c release`。构建脚本不会自动运行测试。两个脚本省略参数时均默认选择 `all`。仅编译或运行测试不会生成安装包或更新版本号。
+**独立运行测试**　[测试脚本](../test.sh) 同样必须明确传入 `rain` 或 `line`，分别调用 `swift test -c release` 运行对应目标及共享的 `AppCoreTests`。构建脚本不会自动运行测试，仅编译或运行测试不会生成安装包或更新版本号。
 
 | 目标 | 构建并打包 | 轻量测试 | `dist/Release/` 下的产物 |
 |---|---|---|---|
-| Rain | `./build.sh rain` | `./test.sh rain` | `Rain.app`、`Rain.zip` |
-| Line | `./build.sh line` | `./test.sh line` | `Line.app`、`Line.zip` |
-| 两个应用 | `./build.sh all` | `./test.sh all` | 上述四项及 `Rain-Line.zip` |
+| Rain（macOS） | `./build.sh rain` | `./test.sh rain` | `Rain.app`、`Rain.zip` |
+| Line（macOS） | `./build.sh line` | `./test.sh line` | `Line.app`、`Line.zip` |
+
+Windows 11 端（Rio）的构建、交叉打包与核心单测命令请参见 [Rio 构建与打包](Rain-Windows.md#构建与打包)。
 
 **常见问题**
 
@@ -169,12 +170,12 @@ swift scripts/CompactIcon.swift Resources/Rain/Rain.icns
 
 ## 打包与发布
 
-GitHub Releases 只提供最新的 `Rain-Line.zip` 合集。运行 `./build.sh all` 后，使用 `shasum -a 256 dist/Release/Rain-Line.zip` 计算校验值，将结果写入发布说明。单独生成的 ZIP 供本地使用。
+macOS 端的 Rain 和 Line 通过 `./build.sh rain` 与 `./build.sh line` 分别独立构建与打包，各自产出 `dist/Release/Rain.zip` 与 `dist/Release/Line.zip`（不再提供 `all` 合并构建）。发布前使用 `shasum -a 256 dist/Release/<应用>.zip` 计算校验值写入发布说明。Windows 11 端 Rio 的独立打包流程见 [Rio 构建与打包](Rain-Windows.md#构建与打包)。
 
-[Rain](../Resources/Rain/Info.plist) 和 [Line](../Resources/Line/Info.plist) 各自记录上次打包的版本。每次成功运行 `./build.sh`，[版本脚本](../scripts/next-version.sh) 将所选应用的 `CFBundleShortVersionString` 按十进制逢十进一（后两段取 `0`–`9`，例如 `1.1.9` 的下一版为 `1.2.0`，`1.9.9` 的下一版为 `2.0.0`），并将 `CFBundleVersion` 构建号加一。同时打包时每款应用只递增一次。普通编译和测试不改变版本。提交发布改动时一并提交更新后的 Info.plist。
+[Rain](../Resources/Rain/Info.plist) 和 [Line](../Resources/Line/Info.plist) 各自记录上次打包的版本。每次成功运行 `./build.sh rain` 或 `./build.sh line`，[版本脚本](../scripts/next-version.sh) 仅将所选应用的 `CFBundleShortVersionString` 按十进制逢十进一（后两段取 `0`–`9`，例如 `1.1.9` 的下一版为 `1.2.0`，`1.9.9` 的下一版为 `2.0.0`），并将 `CFBundleVersion` 构建号加一。普通编译和测试不改变版本。提交发布改动时一并提交更新后的 Info.plist。
 
 两款应用共用[「关于」窗口](../Sources/AppCore/App/AboutPanel.swift)，图标、名称和对外版本号取自当前应用包。窗口按内容宽度布局，底部单独一行显示 GitHub 仓库链接。构建号保留在应用包中。
 
-1. [build.sh](../build.sh) 用 Release 优化（`-O`）编译 arm64 版本，在临时目录中组装应用。仅对应用内的可执行副本移除符号表，保留 SwiftPM 构建目录中的原始文件和调试符号。
-2. 脚本加入各自的 Info.plist、图标、资源包和 `Contents/Resources/SwiftTerm-LICENSE.txt`，校验 Info.plist，使用本机临时签名并验证，然后生成 ZIP。当前构建未做 Apple 公证。
-3. [publish.sh](../scripts/publish.sh) 将产物替换到 `dist/Release/` 后回写版本信息，中途失败会尝试恢复原产物和版本号。单独打包只更新所选应用及其 ZIP，已有的双应用压缩包保持不变。
+1. [build.sh](../build.sh) 用 Release 优化（`-O`）编译所选目标的 arm64 版本，在临时目录中组装应用。仅对应用内的可执行副本移除符号表，保留 SwiftPM 构建目录中的原始文件和调试符号。
+2. 脚本加入对应的 Info.plist、图标、资源包和 `Contents/Resources/SwiftTerm-LICENSE.txt`，校验 Info.plist，使用本机临时签名并验证，然后生成独立的 `.zip`。当前构建未做 Apple 公证。
+3. [publish.sh](../scripts/publish.sh) 将产物替换到 `dist/Release/` 后回写版本信息，中途失败会尝试恢复原产物和版本号，只更新所选应用及其 ZIP。

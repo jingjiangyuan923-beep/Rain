@@ -1,6 +1,6 @@
 # Line 使用指南
 
-[项目首页](../README.md) · [安装说明](Architecture.md#安装说明) · [Rain 使用指南](Rain.md) · [开发指南](Architecture.md)
+[项目首页](../README.md) · [安装说明](Architecture.md#安装说明) · [Rain 使用指南](Rain.md) · [开发指南](Architecture.md) · [Rio（Windows 11 版）](Rain-Windows.md)
 
 Line 启动后直接进入本机登录 Shell，无需安装 Ghostty 或 tmux。每个分屏都有独立的伪终端、工作目录和前台进程，可保留 10,000 行历史输出。[滚动与渲染](Architecture.md#终端与渲染)规则与 Rain 相同。
 

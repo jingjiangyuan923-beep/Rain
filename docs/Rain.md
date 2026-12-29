@@ -1,6 +1,6 @@
 # Rain 使用指南
 
-[项目首页](../README.md) · [安装说明](Architecture.md#安装说明) · [Line 使用指南](Line.md) · [开发指南](Architecture.md)
+[项目首页](../README.md) · [安装说明](Architecture.md#安装说明) · [Line 使用指南](Line.md) · [开发指南](Architecture.md) · [Rio（Windows 11 版）](Rain-Windows.md)
 
 Rain 把项目目录、文件编辑器和终端放在同一窗口。左侧浏览文件，右上方编辑或预览，下方运行命令。
 

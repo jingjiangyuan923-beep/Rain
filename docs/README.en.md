@@ -5,21 +5,22 @@
 </p>
 
 <p align="center">
-  <strong>A native project editor and split-pane terminal for macOS</strong><br>
-  Swift · AppKit · Apple silicon
+  <strong>Native project editors and split-pane terminal for macOS and Windows 11</strong><br>
+  macOS: Swift · AppKit · Apple silicon &nbsp;|&nbsp; Windows 11: Rust · GPUI · DX11
 </p>
 
 <p align="center">
   <a href="https://github.com/jingjiangyuan923/Rain/releases/latest"><img alt="GitHub Release" src="https://img.shields.io/github/v/release/jingjiangyuan923/Rain"></a>
   <a href="https://github.com/jingjiangyuan923/Rain/releases"><img alt="GitHub Downloads" src="https://img.shields.io/github/downloads/jingjiangyuan923/Rain/total"></a>
   <img alt="macOS 14+" src="https://img.shields.io/badge/macOS-14%2B-24292f">
+  <img alt="Windows 11" src="https://img.shields.io/badge/Windows-11%20(ARM64%20%7C%20x64)-0078d4">
 </p>
 
 <p align="center">
   <a href="https://github.com/jingjiangyuan923/Rain/releases/download/v1.3.0/Rain-Line.zip"><img src="assets/download-macos-en.svg" width="280" height="60" alt="Download for macOS · Rain + Line · 6.81 MB"></a>
 </p>
 
-RainIDE provides two independently installable apps for local development. **Rain** brings code editing, Git status, document previews, and a terminal into one project window. **Line** runs multiple shell sessions side by side and lets you inspect generated documents and images alongside the commands that produced them.
+RainIDE provides native desktop tools for local development across two platforms: **Rain** (project editor) and **Line** (split-pane terminal) for **macOS**, and **Rio** (a Rust + GPUI project editor with a built-in hybrid Linux/Windows terminal, isolated under [windows/](../windows/)) for **Windows 11**.
 
 ![Interface illustration. Rain shows a Swift project, code, and output on the left. Line shows two shells beside a Markdown weather report on the right.](assets/rain-line.svg)
 
@@ -30,18 +31,19 @@ RainIDE provides two independently installable apps for local development. **Rai
   <a href="#build-from-source">Build from source</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="#performance-and-limits">Performance and limits</a> ·
-  <a href="Architecture.md">Developer guide (中文)</a>
+  <a href="Architecture.md">Developer guide (中文)</a> ·
+  <a href="Rain-Windows.md">Rio · Windows 11 (中文)</a>
 </p>
 
 ## Core features
 
-| Workflow | [Rain · Project editor (中文)](Rain.md) | [Line · Terminal (中文)](Line.md) |
-|---|---|---|
-| Development | Track Git status in the file tree and tabs, search and replace across files, and autosave with conflict detection | Run builds, tests, and log monitors in separate sessions and zoom in on any pane |
-| Shell sessions | Start zsh in the project root, open tabs, and split the terminal side by side | Start your local login shell, split horizontally or vertically, and inherit the current local directory in new panes |
-| Output review | Edit rendered Markdown, preview HTML, PDFs, images, video, and Office documents, and edit body text in DOCX and PPTX files | Click local paths in terminal output to preview Markdown and images in a sidebar |
+| Workflow | [Rain · macOS editor (中文)](Rain.md) | [Line · macOS terminal (中文)](Line.md) | [Rio · Windows 11 editor (中文)](Rain-Windows.md) |
+|---|---|---|---|
+| Development | Track Git status in the file tree and tabs, search and replace across files, and autosave with conflict detection | Run builds, tests, and log monitors in separate sessions and zoom in on any pane | Native DX11 rendering, `Ctrl+P` fuzzy quick open, `Ctrl+G` go to line, uncapped user-controlled editing & search, debounced autosave, and Git tracking |
+| Shell sessions | Start zsh in the project root, open tabs, and split the terminal side by side | Start your local login shell, split horizontally or vertically, and inherit the current local directory in new panes | Multi-tab & split ConPTY + Job Object console; built-in zero-dependency hybrid Linux + Windows shell with Git Bash, PowerShell, CMD, and WSL switching |
+| Output review | Edit rendered Markdown, preview HTML, PDFs, images, video, and Office documents, and edit body text in DOCX and PPTX files | Click local paths in terminal output to preview Markdown and images in a sidebar | Zero resident browser engine for code tabs; on-demand Win11 WebView2 for Markdown/DOCX/PPTX editing, XLSX/PDF/HTML preview, HTTP Range video, and native image rendering |
 
-Both apps work with locally installed command-line tools and AI coding assistants. Drag files into a terminal to insert escaped paths, then review the command before running it.
+All apps work with locally installed CLI tools and AI coding assistants (such as Codex and Claude Code). Drag files into a terminal to insert properly escaped paths without auto-running commands.
 
 ## Download and install
 
@@ -57,55 +59,65 @@ To verify the archive, run `shasum -a 256 Rain-Line.zip` and compare the result 
 
 ## Architecture
 
-Swift Package Manager manages dependencies and build targets. Both apps share terminal, file monitoring, and preview components in [AppCore](../Sources/AppCore). Each app manages its own windows, sessions, and preferences.
+macOS and Windows 11 codebases are physically isolated and built independently using each platform's native stack:
 
-| Component | Implementation |
-|---|---|
-| Native interface | Swift and AppKit manage windows, menus, and split views. Rain uses `NSTextView` and TextKit for source editing. |
-| Syntax analysis | [RainSyntax](../Sources/RainSyntax) calls Tree-sitter through its C API for offline highlighting of Swift, Python, JavaScript, TypeScript, C/C++, Go, Rust, shell scripts, and JSON. |
-| Terminal | [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) provides terminal emulation and pseudo-terminals (PTYs). [AppCore](../Sources/AppCore/Terminal) manages processes, input focus, and Metal rendering. |
-| Project state | FSEvents tracks repository changes, local Git supplies branch and file status, and kqueue watches open files. |
-| Document processing | WebKit hosts web and document views. ProseMirror and markdown-it support Markdown editing and rendering. PDFKit, Quick Look, and AVKit handle PDFs, Office previews, and video respectively. |
+- **macOS (Rain & Line)**: Swift Package Manager targets sharing terminal, file monitoring, and preview components in [AppCore](../Sources/AppCore). See the [Developer Guide (中文)](Architecture.md).
+- **Windows 11 (Rio)**: Standalone Rust package in [windows/](../windows/) built on **GPUI (DirectX 11 + DirectWrite) + `ropey` + Tree-sitter + `alacritty_terminal` + Win11 ConPTY/Job Object**, spawning WebView2 strictly on demand for document previews. See [Rio Architecture & Guide (中文)](Rain-Windows.md).
+
+| Component | macOS (Rain & Line) | Windows 11 (Rio) |
+|---|---|---|
+| Native interface | Swift + AppKit (`NSTextView` / TextKit) | Rust + GPUI (DX11 + DirectWrite) + `ropey` virtualized viewport |
+| Syntax analysis | [RainSyntax](../Sources/RainSyntax) C API Tree-sitter (11 grammars) | [windows/src/syntax](../windows/src/syntax) dedicated background Tree-sitter worker (11 grammars) |
+| Terminal | [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) + PTY + adaptive Metal | `alacritty_terminal` + Win11 ConPTY + Job Object + hybrid Linux/Windows shell |
+| Project state | FSEvents, local Git, and kqueue | Overlapped `ReadDirectoryChangesW` + coalescing `GitService` |
+| Document processing | WebKit, ProseMirror, PDFKit, Quick Look, AVKit | Native image decoding + on-demand Win11 WebView2 (ProseMirror / OfficeEditor, HTTP Range video) |
 
 ## Performance and limits
 
-- **Editing.** [Tree-sitter parses incrementally](../Sources/RainSyntax/TreeSyntax.swift) in the background. Rain reuses the previous syntax tree and updates highlighting in affected ranges. Files over one million UTF-16 code units open as plain text. The editor still loads the entire file into memory.
-- **Project search.** The [search engine](../Sources/Rain/Search/ProjectSearch.swift) uses up to six parallel workers based on available processors and returns results in batches. It skips files larger than 4 MiB and displays up to 5,000 matches per query.
-- **Git updates.** For ordinary file edits, Rain queries only the affected paths. The [Git tracker](../Sources/Rain/Project/Git.swift) rescans the repository when the branch, index, or directory structure changes.
-- **Terminal rendering.** Both apps [try to enable Metal](../Sources/AppCore/Terminal/TerminalRendering.swift) during sustained high-volume output in visible terminals and release rendering resources after about 12 seconds of inactivity. Rain retains 5,000 lines of scrollback per terminal and Line retains 10,000 per pane.
-
-The project has yet to publish reproducible benchmarks for startup time, peak memory use, or terminal throughput. The figures above describe implementation thresholds and capacity limits.
+- **macOS (Rain & Line)**: [Incremental background Tree-sitter](../Sources/RainSyntax/TreeSyntax.swift) (plain text above 1M UTF-16 code units); [project search](../Sources/Rain/Search/ProjectSearch.swift) with up to 6 workers, 4 MiB per-file limit, and 5,000-match cap; adaptive [Metal terminal rendering](../Sources/AppCore/Terminal/TerminalRendering.swift) releasing after ~12s idle.
+- **Windows 11 (Rio)**: Targets Windows 11 64-bit (ARM64 & x64). **No artificial file-size, highlight-size, search-hit, or XLSX row/column limits** — file sizes are left under user control, with files >2 MiB loaded asynchronously off the UI thread. Measured on Win11 ARM64: **~70–79 MB** RSS (~41 MB private) with an active project & terminal and **50–89 ms** clean shutdown with zero orphan processes. See [Rio guide (中文)](Rain-Windows.md).
 
 ## Build from source
 
-**1. Check the toolchain.** The packaged apps target Apple silicon Macs running macOS 14 or later. Building requires Git, the macOS SDK, and **Swift 6.2 or later**. You can [install the developer tools with Xcode](https://www.swift.org/install/macos/). Check the active Swift version and SDK path in Terminal.
+### macOS (independent Rain / Line builds)
+
+**1. Check the toolchain.** Requires Apple silicon macOS 14+, Git, the macOS SDK, and **Swift 6.2 or later**.
 
 ```sh
 swift --version
 xcrun --sdk macosx --show-sdk-path
 ```
 
-**2. Clone the repository and package the apps.** Swift Package Manager downloads dependencies on the first build. The repository includes the bundled document editor scripts, so the standard build requires no Node.js installation.
+**2. Build and package each app separately.** The [build script](../build.sh) requires an explicit target argument (`rain` or `line`; combined `all` builds have been removed). Each run compiles arm64 Release, signs, creates a ZIP under `dist/Release/`, and increments only that app's `Info.plist` version.
 
 ```sh
 git clone https://github.com/jingjiangyuan923/Rain.git
 cd Rain
-./build.sh all
+./build.sh rain   # Builds dist/Release/Rain.app & Rain.zip
+./build.sh line   # Builds dist/Release/Line.app & Line.zip
 ```
 
-To build one app, replace the last line with `./build.sh rain` or `./build.sh line`. The [build script](../build.sh) compiles for arm64 in Release mode, assembles the resources, signs the apps, and creates ZIP archives. Each successful packaging run increments the version and build number in each selected app’s `Info.plist`.
+| App | Build | Test | Launch | Archive |
+|---|---|---|---|---|
+| Rain | `./build.sh rain` | `./test.sh rain` | `open dist/Release/Rain.app` | `dist/Release/Rain.zip` |
+| Line | `./build.sh line` | `./test.sh line` | `open dist/Release/Line.app` | `dist/Release/Line.zip` |
 
-**3. Launch an app.** The script writes the build products to `dist/Release/`. Run the command for the app you built or drag its `.app` bundle to Applications.
+### Windows 11 (Rio)
 
-| App | Launch command | Archive |
-|---|---|---|
-| Rain | `open dist/Release/Rain.app` | `Rain.zip` |
-| Line | `open dist/Release/Line.app` | `Line.zip` |
+All Rio sources and scripts live in [windows/](../windows/) and emit artifacts into `dist/Windows/`:
 
-Building both apps also produces `Rain-Line.zip`. Building a single app leaves the existing combined archive unchanged.
+```sh
+# Cross-platform core tests + macOS / Win11 ARM64 / Win11 x64 checks
+zsh windows/scripts/check.sh
+
+# Cross-compile & package on macOS (arm64 or x64)
+zsh windows/scripts/build-cross.sh arm64
+```
+
+Native Windows packaging (`windows/scripts/build-win.ps1`) and prerequisites are documented in [Rio Architecture & Guide (中文)](Rain-Windows.md).
 
 ## Contributing
 
-To check compilation without creating app bundles or changing version numbers, run `swift build -c release`. Packaging skips tests. Run `./test.sh all` separately for the lightweight checks. See the [build and test instructions (中文)](Architecture.md#构建与测试) and [module map (中文)](Architecture.md#模块依赖).
+To check macOS compilation without creating bundles or changing version numbers, run `swift build -c release`. Packaging skips tests; run `./test.sh rain` or `./test.sh line` on macOS and `zsh windows/scripts/check.sh` for Rio. See the [build and test instructions (中文)](Architecture.md#构建与测试) and [module map (中文)](Architecture.md#模块依赖).
 
-Share a use case or report a bug in [Issues](https://github.com/jingjiangyuan923/Rain/issues). For bugs, please include the app name and version, your macOS version, steps to reproduce, and what you expected and observed.
+Share a use case or report a bug in [Issues](https://github.com/jingjiangyuan923/Rain/issues). For bugs, please include the app name (Rain / Line / Rio) and version, your OS version, steps to reproduce, and what you expected and observed.

@@ -11,8 +11,7 @@ zmodload zsh/system
 : >> "$PWD/dist/.pack.lock"
 zsystem flock -f pack_lock "$PWD/dist/.pack.lock"
 
-flags=(-c release --arch arm64)
-if (( ${#products} == 1 )); then flags+=(--product "$products[1]"); fi
+flags=(-c release --arch arm64 --product "$products[1]")
 swift build "${flags[@]}"
 bin=$(swift build -c release --arch arm64 --show-bin-path)
 stage=$(mktemp -d "$out/.pack.XXXXXXXX")
@@ -58,14 +57,6 @@ for name in "${products[@]}"; do
     package_app "$name"
     artifacts+=("$name.app" "$name.zip")
 done
-if (( ${#products} == 2 )); then
-    mkdir "$stage/Rain-Line"
-    for name in "${products[@]}"; do
-        ditto "$stage/$name.app" "$stage/Rain-Line/$name.app"
-    done
-    ditto -c -k --norsrc --keepParent "$stage/Rain-Line" "$stage/Rain-Line.zip"
-    artifacts+=(Rain-Line.zip)
-fi
 
 # Hand cleanup to the publisher before it moves any existing releases.
 trap - EXIT
