@@ -75,7 +75,7 @@ macOS and Windows 11 codebases are physically isolated and built independently u
 ## Performance and limits
 
 - **macOS (Rain & Line)**: [Incremental background Tree-sitter](../Sources/RainSyntax/TreeSyntax.swift) (plain text above 1M UTF-16 code units); [project search](../Sources/Rain/Search/ProjectSearch.swift) with up to 6 workers, 4 MiB per-file limit, and 5,000-match cap; adaptive [Metal terminal rendering](../Sources/AppCore/Terminal/TerminalRendering.swift) releasing after ~12s idle.
-- **Windows 11 (Rio)**: Targets Windows 11 64-bit (ARM64 & x64). **No artificial file-size, highlight-size, search-hit, or XLSX row/column limits** — file sizes are left under user control, with files >2 MiB loaded asynchronously off the UI thread. Measured on Win11 ARM64: **~70–79 MB** RSS (~41 MB private) with an active project & terminal and **50–89 ms** clean shutdown with zero orphan processes. See [Rio guide (中文)](Rain-Windows.md).
+- **Windows 11 (Rio)**: Targets Windows 11 64-bit (ARM64 & x64). **No artificial file-size, highlight-size, search-hit, or XLSX row/column limits** — file sizes are left under user control, with files >2 MiB loaded asynchronously off the UI thread. Release archives are **5.74 MiB (ARM64 ZIP) / 6.03 MiB (x64 ZIP)**; measured on Win11 ARM64: **~62 MB** RSS (~39 MB private) with an active project & terminal and **~32–50 ms** clean shutdown with zero orphan processes. See [Rio guide (中文)](Rain-Windows.md).
 
 ## Build from source
 

@@ -1,22 +1,11 @@
 //! Micro-indicator stock quote parsing and fetching (A-share/HK via Tencent, US via Yahoo Finance).
 //! Mirrors `Sources/AppCore/Stocks/StockQuote.swift`.
+//!
+//! Uses Windows 11 native `WinHTTP` (OS TLS 1.3 + system proxy, zero embedded crypto crates) on
+//! Windows and system `curl` on non-Windows, plus zero-dependency US Eastern DST conversion.
 
-use chrono::{DateTime, Utc};
-use chrono_tz::America::New_York;
 use serde_json::Value;
 use std::collections::HashSet;
-use std::sync::OnceLock;
-use std::time::Duration;
-
-fn stock_http_agent() -> &'static ureq::Agent {
-    static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
-    AGENT.get_or_init(|| {
-        let config = ureq::Agent::config_builder()
-            .timeout_global(Some(Duration::from_secs(8)))
-            .build();
-        ureq::Agent::new_with_config(config)
-    })
-}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct StockSymbol {
@@ -102,29 +91,207 @@ impl StockSymbol {
         Some(out)
     }
 
-    pub fn endpoint_url(&self) -> String {
+    pub fn endpoint_host_and_path(&self) -> (&'static str, String) {
         if self.is_us {
-            format!(
-                "https://query1.finance.yahoo.com/v8/finance/chart/{}?interval=5m&range=1d",
-                self.ticker
+            (
+                "query1.finance.yahoo.com",
+                format!("/v8/finance/chart/{}?interval=5m&range=1d", self.ticker),
             )
         } else {
-            format!(
-                "https://web.ifzq.gtimg.cn/appstock/app/day/query?code={}",
-                self.ticker
+            (
+                "web.ifzq.gtimg.cn",
+                format!("/appstock/app/day/query?code={}", self.ticker),
             )
         }
     }
 
+    pub fn endpoint_url(&self) -> String {
+        let (host, path) = self.endpoint_host_and_path();
+        format!("https://{host}{path}")
+    }
+
     pub fn fetch_blocking(&self) -> Option<StockQuote> {
-        let mut resp = stock_http_agent()
-            .get(&self.endpoint_url())
-            .header("User-Agent", "Mozilla/5.0 RainIDE")
-            .call()
-            .ok()?;
-        let bytes = resp.body_mut().read_to_vec().ok()?;
+        let (host, path) = self.endpoint_host_and_path();
+        let bytes = https_get_bytes(host, &path)?;
         StockQuote::decode(&bytes, self)
     }
+}
+
+#[cfg(windows)]
+fn https_get_bytes(host: &str, path: &str) -> Option<Vec<u8>> {
+    use std::ffi::c_void;
+    use windows::core::{PCWSTR, HSTRING};
+    use windows::Win32::Networking::WinHttp::{
+        WinHttpCloseHandle, WinHttpConnect, WinHttpOpen, WinHttpOpenRequest,
+        WinHttpQueryDataAvailable, WinHttpReadData, WinHttpReceiveResponse, WinHttpSendRequest,
+        WinHttpSetTimeouts, INTERNET_DEFAULT_HTTPS_PORT, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+        WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_FLAG_SECURE,
+    };
+
+    struct WinHttpHandle(*mut c_void);
+    impl Drop for WinHttpHandle {
+        fn drop(&mut self) {
+            if !self.0.is_null() {
+                unsafe {
+                    let _ = WinHttpCloseHandle(self.0);
+                }
+            }
+        }
+    }
+
+    const MAX_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
+    let ua = HSTRING::from("Mozilla/5.0 RainIDE");
+    let host_w = HSTRING::from(host);
+    let verb_w = HSTRING::from("GET");
+    let path_w = HSTRING::from(path);
+
+    unsafe {
+        let mut h_session = WinHttpOpen(
+            &ua,
+            WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+            PCWSTR::null(),
+            PCWSTR::null(),
+            0,
+        );
+        if h_session.is_null() {
+            h_session = WinHttpOpen(
+                &ua,
+                WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+                PCWSTR::null(),
+                PCWSTR::null(),
+                0,
+            );
+        }
+        if h_session.is_null() {
+            return None;
+        }
+        let session = WinHttpHandle(h_session);
+        let _ = WinHttpSetTimeouts(session.0, 8_000, 8_000, 8_000, 8_000);
+
+        let h_connect = WinHttpConnect(session.0, &host_w, INTERNET_DEFAULT_HTTPS_PORT, 0);
+        if h_connect.is_null() {
+            return None;
+        }
+        let connect = WinHttpHandle(h_connect);
+
+        let h_request = WinHttpOpenRequest(
+            connect.0,
+            &verb_w,
+            &path_w,
+            PCWSTR::null(),
+            PCWSTR::null(),
+            std::ptr::null(),
+            WINHTTP_FLAG_SECURE,
+        );
+        if h_request.is_null() {
+            return None;
+        }
+        let request = WinHttpHandle(h_request);
+
+        WinHttpSendRequest(request.0, None, None, 0, 0, 0).ok()?;
+        WinHttpReceiveResponse(request.0, std::ptr::null_mut()).ok()?;
+
+        let mut body = Vec::new();
+        loop {
+            let mut avail = 0u32;
+            WinHttpQueryDataAvailable(request.0, &mut avail).ok()?;
+            if avail == 0 {
+                break;
+            }
+            let chunk_len = (avail as usize).min(64 * 1024);
+            if body.len().saturating_add(chunk_len) > MAX_RESPONSE_BYTES {
+                return None;
+            }
+            let start = body.len();
+            body.resize(start + chunk_len, 0);
+            let mut read = 0u32;
+            WinHttpReadData(
+                request.0,
+                body[start..].as_mut_ptr() as *mut c_void,
+                chunk_len as u32,
+                &mut read,
+            )
+            .ok()?;
+            body.truncate(start + read as usize);
+            if read == 0 {
+                break;
+            }
+        }
+        Some(body)
+    }
+}
+
+#[cfg(not(windows))]
+fn https_get_bytes(host: &str, path: &str) -> Option<Vec<u8>> {
+    let url = format!("https://{host}{path}");
+    let out = std::process::Command::new("curl")
+        .args(["-fsSL", "--max-time", "8", "-A", "Mozilla/5.0 RainIDE", &url])
+        .output()
+        .ok()?;
+    if out.status.success() {
+        Some(out.stdout)
+    } else {
+        None
+    }
+}
+
+/// Convert Unix epoch days to proleptic Gregorian `(year, month, day)` (Howard Hinnant algorithm).
+fn civil_from_days(z: i64) -> (i32, u32, u32) {
+    let z = z + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = y + if m <= 2 { 1 } else { 0 };
+    (y as i32, m as u32, d as u32)
+}
+
+fn days_from_civil(y: i32, m: u32, d: u32) -> i64 {
+    let y = y as i64 - if m <= 2 { 1 } else { 0 };
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = (y - era * 400) as u64;
+    let m = m as u64;
+    let d = d as u64;
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe as i64 - 719_468
+}
+
+/// Day of week where 0 = Sunday, ..., 6 = Saturday (1970-01-01 was Thursday = 4).
+fn weekday_sun0(days: i64) -> u32 {
+    (days + 4).rem_euclid(7) as u32
+}
+
+fn nth_sunday_of_month(year: i32, month: u32, nth: u32) -> u32 {
+    let first_dow = weekday_sun0(days_from_civil(year, month, 1));
+    let offset_to_sun = (7 - first_dow) % 7;
+    1 + offset_to_sun + (nth - 1) * 7
+}
+
+/// US Eastern Daylight Time (post-2007 rule): 2nd Sunday of March 02:00 EST (07:00 UTC)
+/// through 1st Sunday of November 02:00 EDT (06:00 UTC).
+fn format_us_eastern_et(utc_timestamp: i64) -> String {
+    let (year, _, _) = civil_from_days(utc_timestamp.div_euclid(86_400));
+    let start_day = nth_sunday_of_month(year, 3, 2);
+    let end_day = nth_sunday_of_month(year, 11, 1);
+    let dst_start_utc = days_from_civil(year, 3, start_day) * 86_400 + 7 * 3600;
+    let dst_end_utc = days_from_civil(year, 11, end_day) * 86_400 + 6 * 3600;
+    let offset_secs = if utc_timestamp >= dst_start_utc && utc_timestamp < dst_end_utc {
+        -4 * 3600
+    } else {
+        -5 * 3600
+    };
+    let local = utc_timestamp + offset_secs;
+    let days = local.div_euclid(86_400);
+    let secs_of_day = local.rem_euclid(86_400);
+    let (y, m, d) = civil_from_days(days);
+    let hour = secs_of_day / 3600;
+    let minute = (secs_of_day % 3600) / 60;
+    format!("{y:04}-{m:02}-{d:02} {hour:02}:{minute:02} ET")
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -137,7 +304,13 @@ pub struct StockQuote {
 }
 
 impl StockQuote {
-    fn build(name: String, time: String, price: f64, previous: f64, trend: Vec<f64>) -> Option<Self> {
+    fn build(
+        name: String,
+        time: String,
+        price: f64,
+        previous: f64,
+        trend: Vec<f64>,
+    ) -> Option<Self> {
         if !(price > 0.0 && previous > 0.0 && price.is_finite() && previous.is_finite()) {
             return None;
         }
@@ -180,7 +353,10 @@ impl StockQuote {
         }
         let item = root.get("data")?.get(&symbol.ticker)?;
         let days = item.get("data")?.as_array()?;
-        let fields = item.get("qt").and_then(|q| q.get(&symbol.ticker)).and_then(|v| v.as_array());
+        let fields = item
+            .get("qt")
+            .and_then(|q| q.get(&symbol.ticker))
+            .and_then(|v| v.as_array());
         let name = fields
             .and_then(|f| f.get(1))
             .and_then(|v| v.as_str())
@@ -271,8 +447,7 @@ impl StockQuote {
             .get("close")?
             .as_array()?;
 
-        let dt = DateTime::<Utc>::from_timestamp(timestamp, 0)?.with_timezone(&New_York);
-        let time = format!("{} ET", dt.format("%Y-%m-%d %H:%M"));
+        let time = format_us_eastern_et(timestamp);
         let mut trend: Vec<f64> = closes
             .iter()
             .filter_map(|v| v.as_f64())
@@ -341,7 +516,8 @@ mod tests {
     }
 
     #[test]
-    fn decodes_us_quote_skipping_nulls() {
+    fn decodes_us_quote_skipping_nulls_and_handles_dst() {
+        // Winter (EST, UTC-5): 2026-12-23 21:00:01 UTC -> 2026-12-23 16:00 ET
         let json = r#"{"chart":{"result":[{"meta":{"symbol":"AAPL","regularMarketPrice":101,"previousClose":100,"regularMarketTime":1798059601},"indicators":{"quote":[{"close":[100,null,0,99]}]}}]}}"#;
         let sym = StockSymbol::parse_one("AAPL").unwrap();
         let q = StockQuote::decode(json.as_bytes(), &sym).unwrap();
@@ -349,5 +525,9 @@ mod tests {
         assert!((q.change - 1.0).abs() < 1e-9);
         assert_eq!(q.trend, vec![100.0, 99.0, 101.0]);
         assert!(StockQuote::decode(b"{}", &sym).is_none());
+
+        // Summer (EDT, UTC-4): 2026-07-15 20:00:00 UTC -> 2026-07-15 16:00 ET
+        let summer_utc = days_from_civil(2026, 7, 15) * 86_400 + 20 * 3600;
+        assert_eq!(format_us_eastern_et(summer_utc), "2026-07-15 16:00 ET");
     }
 }

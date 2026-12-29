@@ -75,7 +75,7 @@ macOS 与 Windows 11 源码物理隔离、独立构建，各自贴合本机图�
 ## 性能与限制
 
 - **macOS Rain / Line**：[Tree-sitter 后台增量解析](Sources/RainSyntax/TreeSyntax.swift)（>100 万 UTF-16 码元按纯文本显示）；[项目搜索](Sources/Rain/Search/ProjectSearch.swift)最多 6 并行线程、单文件上限 4 MiB、单次最多 5,000 处匹配；可见终端高频输出时[启用 Metal](Sources/AppCore/Terminal/TerminalRendering.swift)，空闲约 12 秒释放。
-- **Windows 11 Rio**：面向 Windows 11（64 位 ARM64 / x64）。**不设人工文件大小、高亮字数、搜索命中数或 XLSX 行列硬上限**，由用户自行控制；超过 2 MiB 的纯文本文件自动在后台线程载入，避免主线程卡顿。Win11 ARM64 真机实测常驻工作集约 **70–79 MB**（私有内存 ~41 MB，单项目 + 活动终端）、关闭耗时 **50–89 ms** 且零孤儿进程残留。详见 [Rio 架构与实测指标](docs/Rain-Windows.md#实测性能与边界)。
+- **Windows 11 Rio**：面向 Windows 11（64 位 ARM64 / x64）。**不设人工文件大小、高亮字数、搜索命中数或 XLSX 行列硬上限**，由用户自行控制；超过 2 MiB 的纯文本文件自动在后台线程载入，避免主线程卡顿。打包体积仅 **5.74 MiB（ARM64 ZIP）/ 6.03 MiB（x64 ZIP）**；Win11 ARM64 真机实测常驻工作集约 **62 MB**（私有内存 ~39 MB，单项目 + 活动终端）、关闭耗时 **~32–50 ms** 且零孤儿进程残留。详见 [Rio 架构与实测指标](docs/Rain-Windows.md#实测性能与边界)。
 
 ## 从源码构建
 
