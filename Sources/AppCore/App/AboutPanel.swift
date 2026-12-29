@@ -1,7 +1,7 @@
 import AppKit
 
 final class AboutPanel: NSPanel {
-    private static let repository = "github.com/jingjiangyuan923-beep/Rain"
+    private static let repository = "github.com/jingjiangyuan923/Rain"
     private static let url = URL(string: "https://" + repository)!
 
     init(accent: NSColor) {

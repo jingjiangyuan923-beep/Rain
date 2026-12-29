@@ -10,15 +10,15 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/jingjiangyuan923-beep/Rain/releases/latest"><img alt="GitHub Release" src="https://img.shields.io/github/v/release/jingjiangyuan923-beep/Rain"></a>
-  <a href="https://github.com/jingjiangyuan923-beep/Rain/releases"><img alt="GitHub Downloads" src="https://img.shields.io/github/downloads/jingjiangyuan923-beep/Rain/total"></a>
+  <a href="https://github.com/jingjiangyuan923/Rain/releases/latest"><img alt="GitHub Release" src="https://img.shields.io/github/v/release/jingjiangyuan923/Rain"></a>
+  <a href="https://github.com/jingjiangyuan923/Rain/releases"><img alt="GitHub Downloads" src="https://img.shields.io/github/downloads/jingjiangyuan923/Rain/total"></a>
   <img alt="macOS 14+" src="https://img.shields.io/badge/macOS-14%2B-24292f">
 </p>
 
 <p align="center">
-  <a href="https://github.com/jingjiangyuan923-beep/Rain/releases/download/v1.2.9/Rain-Line.zip"><img src="assets/download-macos-en.svg" width="280" height="60" alt="Download for macOS · Rain + Line · 6.81 MB"></a>
-  <a href="https://github.com/jingjiangyuan923-beep/Rain/releases/download/v1.2.9/Rain.zip"><img src="assets/download-rain.svg" width="144" height="60" alt="Download Rain 1.2.9 · 4.31 MB"></a>
-  <a href="https://github.com/jingjiangyuan923-beep/Rain/releases/download/v1.2.9/Line.zip"><img src="assets/download-line.svg" width="144" height="60" alt="Download Line 1.2.7 · 2.49 MB"></a>
+  <a href="https://github.com/jingjiangyuan923/Rain/releases/download/v1.2.9/Rain-Line.zip"><img src="assets/download-macos-en.svg" width="280" height="60" alt="Download for macOS · Rain + Line · 6.81 MB"></a>
+  <a href="https://github.com/jingjiangyuan923/Rain/releases/download/v1.2.9/Rain.zip"><img src="assets/download-rain.svg" width="144" height="60" alt="Download Rain 1.2.9 · 4.31 MB"></a>
+  <a href="https://github.com/jingjiangyuan923/Rain/releases/download/v1.2.9/Line.zip"><img src="assets/download-line.svg" width="144" height="60" alt="Download Line 1.2.7 · 2.49 MB"></a>
 </p>
 
 RainIDE provides two independently installable apps for local development. **Rain** brings code editing, Git status, document previews, and a terminal into one project window. **Line** runs multiple shell sessions side by side and lets you inspect generated documents and images alongside the commands that produced them.
@@ -49,15 +49,15 @@ Both apps work with locally installed command-line tools and AI coding assistant
 
 For **Apple silicon Macs running macOS 14 or later**. Download a ZIP to install the apps without Xcode or a local build.
 
-| [Release v1.2.9](https://github.com/jingjiangyuan923-beep/Rain/releases/tag/v1.2.9) | App versions | ZIP | Unpacked |
+| [Release v1.2.9](https://github.com/jingjiangyuan923/Rain/releases/tag/v1.2.9) | App versions | ZIP | Unpacked |
 |---|---|---:|---:|
-| [Rain-Line.zip](https://github.com/jingjiangyuan923-beep/Rain/releases/download/v1.2.9/Rain-Line.zip) | Rain 1.2.9 + Line 1.2.7 | **6.81 MB** | 24.18 MB |
-| [Rain.zip](https://github.com/jingjiangyuan923-beep/Rain/releases/download/v1.2.9/Rain.zip) | Rain 1.2.9 | **4.31 MB** | 19.50 MB |
-| [Line.zip](https://github.com/jingjiangyuan923-beep/Rain/releases/download/v1.2.9/Line.zip) | Line 1.2.7 | **2.49 MB** | 4.68 MB |
+| [Rain-Line.zip](https://github.com/jingjiangyuan923/Rain/releases/download/v1.2.9/Rain-Line.zip) | Rain 1.2.9 + Line 1.2.7 | **6.81 MB** | 24.18 MB |
+| [Rain.zip](https://github.com/jingjiangyuan923/Rain/releases/download/v1.2.9/Rain.zip) | Rain 1.2.9 | **4.31 MB** | 19.50 MB |
+| [Line.zip](https://github.com/jingjiangyuan923/Rain/releases/download/v1.2.9/Line.zip) | Line 1.2.7 | **2.49 MB** | 4.68 MB |
 
 Extract the archive and drag the apps you want to Applications. The apps are ad hoc signed and have not been notarized by Apple. If macOS blocks the first launch, review [Apple’s guidance](https://support.apple.com/guide/mac-help/mh40616/mac).
 
-[SHA-256 checksums](https://github.com/jingjiangyuan923-beep/Rain/releases/download/v1.2.9/SHA256SUMS.txt) · To verify a download, run `shasum -a 256 Rain-Line.zip` with the name of your archive and compare the matching entry. Unpacked sizes sum the files in each app bundle. One MB equals 1,000,000 bytes.
+[SHA-256 checksums](https://github.com/jingjiangyuan923/Rain/releases/download/v1.2.9/SHA256SUMS.txt) · To verify a download, run `shasum -a 256 Rain-Line.zip` with the name of your archive and compare the matching entry. Unpacked sizes sum the files in each app bundle. One MB equals 1,000,000 bytes.
 
 ## Architecture
 
@@ -92,7 +92,7 @@ xcrun --sdk macosx --show-sdk-path
 **2. Clone the repository and package the apps.** Swift Package Manager downloads dependencies on the first build. The repository includes the bundled document editor scripts, so the standard build requires no Node.js installation.
 
 ```sh
-git clone https://github.com/jingjiangyuan923-beep/Rain.git
+git clone https://github.com/jingjiangyuan923/Rain.git
 cd Rain
 ./build.sh all
 ```
@@ -112,4 +112,4 @@ Building both apps also produces `Rain-Line.zip`. Building a single app leaves t
 
 To check compilation without creating app bundles or changing version numbers, run `swift build -c release`. Packaging skips tests. Run `./test.sh all` separately for the lightweight checks. See the [build and test instructions (中文)](Architecture.md#构建与测试) and [module map (中文)](Architecture.md#模块依赖).
 
-Share a use case or report a bug in [Issues](https://github.com/jingjiangyuan923-beep/Rain/issues). For bugs, please include the app name and version, your macOS version, steps to reproduce, and what you expected and observed.
+Share a use case or report a bug in [Issues](https://github.com/jingjiangyuan923/Rain/issues). For bugs, please include the app name and version, your macOS version, steps to reproduce, and what you expected and observed.

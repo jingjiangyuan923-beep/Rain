@@ -2,7 +2,7 @@
 
 ## Git 仓库
 
-远程仓库 `origin` 的拉取和推送地址均为 `git@github.com:jingjiangyuan923-beep/Rain.git`。
+远程仓库 `origin` 的拉取和推送地址均为 `git@github.com:jingjiangyuan923/Rain.git`。
 
 ## 文档维护
 
