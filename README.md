@@ -15,25 +15,30 @@
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-2ea043"></a>
 </p>
 
+<p align="center">
+  <a href="https://github.com/jingjiangyuan923/Rain/releases/download/v1.3.1/Rain.zip"><img src="docs/assets/dl-rain.svg" width="192" height="56" alt="下载 Rain 1.3.1 · macOS · 4.36 MB"></a>
+  <a href="https://github.com/jingjiangyuan923/Rain/releases/download/v1.3.1/Line.zip"><img src="docs/assets/dl-line.svg" width="192" height="56" alt="下载 Line 1.2.9 · macOS · 2.50 MB"></a>
+  <a href="https://github.com/jingjiangyuan923/Rain/releases/download/v1.3.1/Rio-Windows-x64.zip"><img src="docs/assets/dl-rio-x64.svg" width="204" height="56" alt="下载 Rio · Windows 11 x64 · 6.41 MB"></a>
+  <a href="https://github.com/jingjiangyuan923/Rain/releases/download/v1.3.1/Rio-Windows-arm64.zip"><img src="docs/assets/dl-rio-arm64.svg" width="214" height="56" alt="下载 Rio · Windows 11 ARM64 · 6.10 MB"></a>
+</p>
+
+<p align="center">
+  <sub>点击上方按钮直接下载最新安装包 · <a href="https://github.com/jingjiangyuan923/Rain/releases/tag/v1.3.1">v1.3.1 发布说明与 SHA-256 校验</a> · <a href="docs/Architecture.md#安装说明">macOS 首次打开说明</a></sub>
+</p>
+
 ![RainIDE 三款原生应用示意：左侧为 macOS 项目编辑器 Rain，中间为 macOS 分屏终端 Line，右侧为 Windows 11 项目编辑器 Rio。](docs/assets/overview.svg)
 
 ## 三款应用
 
 所有应用均采用对应平台的原生图形与系统接口构建（macOS 为 **Swift + AppKit**，Windows 11 为 **Rust + GPUI / Direct3D 11**），编辑代码与运行终端时不常驻浏览器内核，可与本机工具链及 Codex、Claude Code 等命令行助手直接配合。
 
-| 应用 | 平台 | 定位 | 核心功能 | 文档 |
-|---|---|---|---|---|
-| **Rain** | macOS 14+（Apple 芯片） | 项目编辑器 + 集成终端 | 目录树与 Git 状态、11 种语言离线高亮、跨文件搜索替换、Markdown / DOCX / PPTX 编辑与 HTML / PDF / 音视频预览、多标签分屏终端 | [Rain 指南](docs/Rain.md) |
-| **Line** | macOS 14+（Apple 芯片） | 多向分屏终端 + 侧栏预览 | 登录 Shell 上下左右自由分屏、点击终端输出的本地路径即在侧栏预览 Markdown 与图片、拖入文件自动转义路径 | [Line 指南](docs/Line.md) |
-| **Rio** | Windows 11（ARM64 / x64） | 项目编辑器 + 混合终端 | `Ctrl+P` 快开、离线高亮与跨文件搜索替换、按需挂载 WebView2 预览编辑文档、内置 BusyBox（Linux 命令）+ Windows 原生混合终端 | [Rio 指南](docs/Rain-Windows.md) |
+| 应用 | 平台 | 定位 | 核心功能 | 直接下载 | 指南 |
+|---|---|---|---|---|---|
+| **Rain** | macOS 14+（Apple 芯片） | 项目编辑器 + 集成终端 | 目录树与 Git 状态、11 种语言离线高亮、跨文件搜索替换、Markdown / DOCX / PPTX 编辑与 HTML / PDF / 音视频预览、多标签分屏终端 | [Rain.zip](https://github.com/jingjiangyuan923/Rain/releases/download/v1.3.1/Rain.zip) | [Rain 指南](docs/Rain.md) |
+| **Line** | macOS 14+（Apple 芯片） | 多向分屏终端 + 侧栏预览 | 登录 Shell 上下左右自由分屏、点击终端输出的本地路径即在侧栏预览 Markdown 与图片、拖入文件自动转义路径 | [Line.zip](https://github.com/jingjiangyuan923/Rain/releases/download/v1.3.1/Line.zip) | [Line 指南](docs/Line.md) |
+| **Rio** | Windows 11（x64 / ARM64） | 项目编辑器 + 混合终端 | `Ctrl+P` 快开、离线高亮与跨文件搜索替换、按需挂载 WebView2 预览编辑文档、内置 BusyBox（Linux 命令）+ Windows 原生混合终端 | [x64](https://github.com/jingjiangyuan923/Rain/releases/download/v1.3.1/Rio-Windows-x64.zip) · [ARM64](https://github.com/jingjiangyuan923/Rain/releases/download/v1.3.1/Rio-Windows-arm64.zip) | [Rio 指南](docs/Rain-Windows.md) |
 
-## 下载与构建
-
-### 下载预编译包
-
-前往 [GitHub Releases](https://github.com/jingjiangyuan923/Rain/releases) 下载所需应用的独立压缩包（macOS：`Rain.zip`、`Line.zip`；Windows 11：`Rio-Windows-arm64.zip`、`Rio-Windows-x64.zip`）。macOS 构建暂未做 Apple 公证，首次打开若遇到系统拦截请参考[安装说明](docs/Architecture.md#安装说明)。
-
-### 从源码构建
+## 从源码构建
 
 ```sh
 git clone https://github.com/jingjiangyuan923/Rain.git

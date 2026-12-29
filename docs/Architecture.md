@@ -10,7 +10,7 @@
 
 发布包适用于搭载 Apple 芯片、运行 macOS 14 或更高版本的 Mac。Rain 和 Line 可以单独安装。
 
-1. 从[首页下载区](../README.md#下载与构建)或 [GitHub Releases](https://github.com/jingjiangyuan923/Rain/releases) 下载所需的 `Rain.zip` 或 `Line.zip`。GitHub 自动附带的 Source code 压缩包只含源码。
+1. 从[项目首页](../README.md)顶部按钮或 [GitHub Releases](https://github.com/jingjiangyuan923/Rain/releases) 直接下载所需的 `Rain.zip` 或 `Line.zip`。GitHub 自动附带的 Source code 压缩包只含源码。
 2. 如需校验，在下载目录运行 `shasum -a 256 Rain.zip`（或 `Line.zip`），将输出与对应版本发布说明中的 SHA-256 值比较。不一致时请停止安装并重新下载。
 3. 解压后将 `.app` 拖入「应用程序」目录。发布包使用本机临时签名（ad hoc），未经 Apple 公证。若 macOS 阻止首次打开，请先确认下载来源，再参阅 [Apple 的说明](https://support.apple.com/zh-cn/guide/mac-help/mh40616/mac)。
 
