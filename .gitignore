@@ -1,12 +1,29 @@
+# Build output
 .build/
 .swiftpm/
-.DS_Store
 dist/
 windows/target/
-__pycache__/
-*.pyc
+*.xcodeproj/
+*.xcworkspace/
+xcuserdata/
+*.xcuserstate
+DerivedData/
+
+# Dependencies
 MarkdownEditor/node_modules/
 OfficeEditor/node_modules/
+node_modules/
+
+# Python caches (icon helpers in windows/packaging)
+__pycache__/
+*.pyc
+
+# Editors and OS files
+.DS_Store
+.vscode/
+.idea/
+*.swp
+*~
 
 # Local configuration and signing credentials
 .env
@@ -16,3 +33,5 @@ OfficeEditor/node_modules/
 *.p8
 *.key
 *.pem
+*.mobileprovision
+*.provisionprofile

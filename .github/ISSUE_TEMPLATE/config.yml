@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 安全漏洞
+    url: https://github.com/jingjiangyuan923/Rain/security/advisories/new
+    about: 请通过 GitHub 私密漏洞报告提交，不要公开披露。
+  - name: 使用文档
+    url: https://github.com/jingjiangyuan923/Rain/tree/main/docs
+    about: Rain、Line、Rio 的使用指南与开发文档。
