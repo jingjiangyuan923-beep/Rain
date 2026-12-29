@@ -36,11 +36,12 @@ BusyBox is free software: you can redistribute it and/or modify it under the ter
 General Public License version 2 as published by the Free Software Foundation. It is distributed
 WITHOUT ANY WARRANTY; see `tools/LICENSE-busybox.txt` for the full license.
 
-The complete corresponding source code for the binaries above is the upstream release tarball:
+The complete corresponding source code for the binaries above is tag `FRP-6354-g5f09fb446`
+(commit `5f09fb446`) of <https://github.com/rmyorston/busybox-w32>, archived alongside our
+releases at:
 
-- <https://frippery.org/files/busybox/busybox-w32-FRP-6354-g5f09fb446.tgz>
-  (SHA-256 `b3b7e07938caca927e42b6501991d1a3ea92383abfe50a94ff21a27bcc4cec67`)
-- equivalently, commit `5f09fb446` of <https://github.com/rmyorston/busybox-w32>
+- <https://github.com/jingjiangyuan923/Rain/releases/download/v1.3.1/busybox-w32-FRP-6354-g5f09fb446.tar.gz>
+  (SHA-256 `1e8060248bd5d05d402e93e86effa6f3ddca34b9254945bbf53e55772968a2c4`)
 
 The binaries were built by the upstream maintainer with the default configuration of that release
 (`make mingw64_defconfig` for x64, `make mingw64a_defconfig` for ARM64); Rio applies no patches.
