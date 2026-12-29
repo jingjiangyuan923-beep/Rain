@@ -1,6 +1,6 @@
 # RainIDE 技术架构与开发指南
 
-[Rain 使用指南](Rain.md) · [Line 使用指南](Line.md)
+[项目首页](../README.md) · [Rain 使用指南](Rain.md) · [Line 使用指南](Line.md)
 
 Rain 和 Line 共用一个 SwiftPM 工程和 AppCore，分别管理窗口、终端会话和偏好设置。Rain 的 Tree-sitter 语法高亮与行号索引封装在独立库模块 RainSyntax 中。新增功能先放在对应应用目录，两个应用共用的逻辑再移入 AppCore。
 
