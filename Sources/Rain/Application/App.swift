@@ -124,7 +124,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let project = #selector(RainWindow.projectSearch(_:))
         edit.bind("查找…", local, "f").tag = NSTextFinder.Action.showFindInterface.rawValue
         edit.bind("替换…", local, "r").tag = NSTextFinder.Action.showReplaceInterface.rawValue
-        let f3 = String(UnicodeScalar(NSF3FunctionKey)!)
+        let f3 = "\u{F706}"
         edit.bind("查找下一个", local, f3, []).tag = NSTextFinder.Action.nextMatch.rawValue
         edit.bind("查找上一个", local, f3, .shift).tag = NSTextFinder.Action.previousMatch.rawValue
         edit.addItem(.separator())

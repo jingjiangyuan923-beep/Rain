@@ -1,6 +1,6 @@
 import Foundation
 
-// Debounced kqueue watcher for a single file or directory descriptor.
+/// Debounced kqueue watcher for a single file or directory descriptor.
 package final class FileWatch {
     private let source: DispatchSourceFileSystemObject
     private var pending: DispatchWorkItem?

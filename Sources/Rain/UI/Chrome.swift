@@ -1,5 +1,6 @@
 import AppCore
 import AppKit
+import RainKit
 
 extension NSColor {
     static let bg = NSColor(0x1d1f23)
@@ -33,6 +34,7 @@ enum FontSize {
     static let notice: CGFloat = 15
 }
 
+@MainActor
 func label(_ value: String, _ size: CGFloat = 12, _ color: NSColor = .fg, _ weight: NSFont.Weight = .regular) -> NSTextField {
     makeLabel(value, size: size, color: color, weight: weight)
 }
@@ -74,6 +76,18 @@ class Action: NSButton {
 
     override func mouseEntered(with event: NSEvent) { layer?.backgroundColor = NSColor.hover.cgColor }
     override func mouseExited(with event: NSEvent) { layer?.backgroundColor = nil }
+}
+
+extension GitChange {
+    var color: NSColor {
+        switch badge {
+        case "": return .dim
+        case "?", "A", "C": return NSColor(0x87ce91)
+        case "!", "D": return NSColor(0xff8188)
+        case "R": return NSColor(0x82bdff)
+        default: return NSColor(0xe9bd78)
+        }
+    }
 }
 
 func fileStyle(_ url: URL) -> (String, NSColor) {

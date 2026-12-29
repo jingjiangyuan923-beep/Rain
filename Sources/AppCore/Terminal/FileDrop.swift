@@ -1,5 +1,6 @@
 import AppKit
 
+/// Converts dropped file URLs or paths into POSIX-quoted shell arguments, rejecting control bytes.
 package enum FileDrop {
     private static let plain = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "/-._+@%:,="))
 

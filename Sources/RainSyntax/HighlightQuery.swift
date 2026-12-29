@@ -1,10 +1,13 @@
 import Foundation
 import TreeSitter
 
-// Run the grammar's highlight queries on the updated tree, keeping matches that
-// start outside the repaint region (for example a multiline comment).
+/// Runs a grammar's highlight queries on an updated tree, keeping matches that
+/// start outside the repaint region (for example a multiline comment).
+///
+/// Instances are confined to the serial highlighting queue in `Syntax`.
 package final class HighlightQuery {
-    package static var directory = Bundle.main.resourceURL?.appendingPathComponent("NativeSyntax")
+    /// The `.scm` query files are copied into the app bundle by the build script.
+    package static let directory = Bundle.main.resourceURL?.appendingPathComponent("NativeSyntax")
     private let query: OpaquePointer
     private var colors = [UInt32: Int]()
     private var genericString: UInt32?
@@ -69,12 +72,13 @@ package final class HighlightQuery {
 
     deinit { ts_query_delete(query) }
 
-    package func captures(in range: NSRange, tree: OpaquePointer, source: String) -> [Syntax.Span] {
+    package func captures(in range: NSRange, tree: OpaquePointer, source: NSString) -> [Syntax.Span] {
         guard range.length > 0, let cursor = ts_query_cursor_new() else { return [] }
         defer { ts_query_cursor_delete(cursor) }
         ts_query_cursor_set_byte_range(cursor, UInt32(range.location * 2), UInt32(NSMaxRange(range) * 2))
         ts_query_cursor_exec(cursor, query, ts_tree_root_node(tree))
         var spans = [Syntax.Span]()
+        let text = source as String
         var match = TSQueryMatch()
         var index: UInt32 = 0
         while ts_query_cursor_next_capture(cursor, &match, &index) {
@@ -86,7 +90,7 @@ package final class HighlightQuery {
             let clipped = NSIntersectionRange(full, range)
             guard clipped.length > 0 else { continue }
             if let condition = conditions[match.pattern_index],
-               condition.firstMatch(in: source, range: full) == nil { continue }
+               condition.firstMatch(in: text, range: full) == nil { continue }
             // A JSON key is captured both as a key and as a generic string.
             if spans.last?.range == clipped {
                 if capture.index == genericString { continue }

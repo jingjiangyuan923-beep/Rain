@@ -1,5 +1,6 @@
 import AppCore
 import AppKit
+import RainKit
 
 final class Preview: Pane, PreviewHost {
     static let barHeight: CGFloat = 36
@@ -23,7 +24,8 @@ final class Preview: Pane, PreviewHost {
     let inlineCode = Action("chevron.left.forwardslash.chevron.right", "行内代码")
 
     private(set) var showing = true
-    private var renderer: (any PreviewRenderer)!
+    private let baseCaption: String
+    private lazy var renderer: any PreviewRenderer = makeRenderer()
     private var body: NSView?
     private var started = false
     private var source: String?
@@ -52,18 +54,10 @@ final class Preview: Pane, PreviewHost {
     init(_ kind: PreviewKind, url: URL) {
         self.kind = kind
         self.url = url
-        self.editable = kind.isEditable(for: url)
+        let isEditable = kind.isEditable(for: url)
+        self.editable = isEditable
+        self.baseCaption = isEditable ? url.pathExtension.uppercased() : "\(url.pathExtension.uppercased())   ·   只读"
         super.init(.bg)
-
-        let baseCaption = editable ? url.pathExtension.uppercased() : "\(url.pathExtension.uppercased())   ·   只读"
-        switch kind {
-        case .image: renderer = ImagePreview(url: url, baseCaption: baseCaption, host: self)
-        case .pdf: renderer = PDFPreview(url: url, host: self)
-        case .html: renderer = HTMLPreview(url: url, host: self)
-        case .markdown: renderer = MarkdownPreview(url: url, host: self)
-        case .office: renderer = OfficePreview(url: url, baseCaption: baseCaption, host: self)
-        case .video: renderer = VideoPreview(url: url, host: self)
-        }
 
         add(bar, edge, caption, mode, external, reload, smaller, larger, fit, notice)
         if kind == .markdown {
@@ -100,6 +94,17 @@ final class Preview: Pane, PreviewHost {
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    private func makeRenderer() -> any PreviewRenderer {
+        switch kind {
+        case .image: ImagePreview(url: url, baseCaption: baseCaption, host: self)
+        case .pdf: PDFPreview(url: url, host: self)
+        case .html: HTMLPreview(url: url, host: self)
+        case .markdown: MarkdownPreview(url: url, host: self)
+        case .office: OfficePreview(url: url, baseCaption: baseCaption, host: self)
+        case .video: VideoPreview(url: url, host: self)
+        }
+    }
 
     deinit { teardown() }
 

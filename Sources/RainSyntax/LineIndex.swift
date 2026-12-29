@@ -1,7 +1,6 @@
 import Foundation
 
-// Each block stores UTF-16 line starts relative to its first line. Inserting
-// characters shifts a few block bases, without copying every later line.
+/// Block-chunked UTF-16 line-start index supporting incremental edits in O(blocks) time.
 package struct LineIndex: Sendable {
     private struct Block: Sendable {
         var row: Int

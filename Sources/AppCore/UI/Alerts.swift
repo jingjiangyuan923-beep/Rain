@@ -1,5 +1,6 @@
 import AppKit
 
+/// Modal alert helpers for confirmation and single-line text prompts.
 @MainActor
 package enum Alerts {
     @discardableResult

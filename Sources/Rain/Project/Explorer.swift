@@ -1,28 +1,6 @@
 import AppCore
 import AppKit
-
-// Copies finish in submission order on the serial import queue.
-struct PendingImports {
-    private var count = 0
-    private var previewLatest = false
-
-    var isCopying: Bool { count > 0 }
-
-    mutating func begin(itemCount: Int) {
-        count += 1
-        previewLatest = itemCount == 1
-    }
-
-    mutating func cancelPreview() {
-        previewLatest = false
-    }
-
-    mutating func finish(lastCopy: URL?) -> URL? {
-        count -= 1
-        guard !isCopying, previewLatest, let lastCopy, !lastCopy.hasDirectoryPath else { return nil }
-        return lastCopy
-    }
-}
+import RainKit
 
 final class ProjectTree: NSOutlineView {
     static let pathType = NSPasteboard.PasteboardType("com.rainide.project-path")
@@ -47,7 +25,7 @@ final class ProjectTree: NSOutlineView {
 final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMenuDelegate {
     private static let cellID = NSUserInterfaceItemIdentifier("file")
     private static let headerHeight: CGFloat = Tab.height
-    private static let fileOptions: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
+    static let fileOptions: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
 
     let title = label("资源管理器", FontSize.header, .muted, .medium)
     let create = Action("plus", "在项目根目录新建文件或文件夹", 14)
@@ -55,7 +33,7 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
     let tree = ProjectTree(frame: NSRect(x: 0, y: 0, width: 218, height: 400))
     let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 218, height: 400))
 
-    private let model = DirectoryTreeModel()
+    let model = DirectoryTreeModel()
     var root: Entry? { model.root }
     let git = GitTracker()
     var gitChanged: () -> Void = {}
@@ -64,10 +42,10 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
     var didChange: (Entry, URL?) -> Void = { _, _ in }
     var picked: (URL, _ focusEditor: Bool) -> Void = { _, _ in }
 
-    private let imports = DispatchQueue(label: "rain.import", qos: .userInitiated)
+    let imports = DispatchQueue(label: "rain.import", qos: .userInitiated)
     private let exports = ExportCopy()
     private var deepest = 0
-    private var pendingImports = PendingImports()
+    var pendingImports = PendingImports()
 
     init() {
         super.init(.side)
@@ -171,7 +149,7 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
         }
     }
 
-    private func updateTitle() {
+    func updateTitle() {
         let compact = bounds.width < 178 && root != nil
         let value: String
         if pendingImports.isCopying { value = compact ? "复制中" : "正在复制…" }
@@ -330,179 +308,5 @@ final class Explorer: Pane, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMe
     @objc private func editFile() {
         guard let entry = tree.item(atRow: tree.clickedRow) as? Entry, !entry.folder else { return }
         picked(entry.url, true)
-    }
-
-    // MARK: - Import & file actions
-
-    func cancelImportPreview() {
-        pendingImports.cancelPreview()
-    }
-
-    private func parent(of entry: Entry) -> Entry? {
-        guard entry !== root, tree.row(forItem: entry) >= 0 else { return nil }
-        return (tree.parent(forItem: entry) as? Entry) ?? root
-    }
-
-    private func container(for entry: Entry?) -> Entry? {
-        guard let entry else { return root }
-        return entry.folder ? entry : parent(of: entry)
-    }
-
-    private func refresh(_ directory: Entry, revealing url: URL?, expand: Bool = false) {
-        guard directory === root || tree.row(forItem: directory) >= 0 else { return }
-        directory.pendingReveal = url.map { ($0.lastPathComponent, expand) }
-        if directory !== root && !tree.isItemExpanded(directory) {
-            tree.expandItem(directory) // outlineViewItemDidExpand loads its children.
-        } else {
-            model.load(directory)
-        }
-    }
-
-    func outlineView(_ outlineView: NSOutlineView, validateDrop info: NSDraggingInfo,
-                     proposedItem item: Any?, proposedChildIndex index: Int) -> NSDragOperation {
-        guard info.draggingSource as? NSOutlineView !== tree,
-              info.draggingSourceOperationMask.contains(.copy),
-              info.draggingPasteboard.canReadObject(forClasses: [NSURL.self], options: Self.fileOptions),
-              let directory = container(for: item as? Entry) else { return [] }
-        tree.setDropItem(directory === root ? nil : directory, dropChildIndex: NSOutlineViewDropOnItemIndex)
-        return .copy
-    }
-
-    func outlineView(_ outlineView: NSOutlineView, acceptDrop info: NSDraggingInfo,
-                     item: Any?, childIndex index: Int) -> Bool {
-        guard info.draggingSource as? NSOutlineView !== tree,
-              info.draggingSourceOperationMask.contains(.copy),
-              let directory = container(for: item as? Entry) else { return false }
-        return importFiles(from: info.draggingPasteboard, into: directory)
-    }
-
-    private func importFiles(from board: NSPasteboard, into directory: Entry) -> Bool {
-        guard let sources = board.readObjects(forClasses: [NSURL.self], options: Self.fileOptions) as? [URL],
-              !sources.isEmpty, let root, directory.folder else { return false }
-        let destination = directory.url
-        pendingImports.begin(itemCount: sources.count)
-        updateTitle()
-        imports.async { [weak self, weak root, weak directory] in
-            var last: URL?
-            var errors = [String]()
-            for source in sources {
-                do {
-                    last = try ProjectFiles.copy(source, into: destination)
-                } catch {
-                    errors.append("\(source.lastPathComponent) · \(error.localizedDescription)")
-                }
-            }
-            DispatchQueue.main.async { [weak self, weak root, weak directory, last, errors] in
-                guard let self else { return }
-                if let root, self.root === root {
-                    let preview = pendingImports.finish(lastCopy: last)
-                    updateTitle()
-                    if let directory, let last { refresh(directory, revealing: last) }
-                    if directory != nil, let preview { picked(preview, true) }
-                }
-                if !errors.isEmpty {
-                    _ = Alerts.choose(
-                        "有 \(errors.count) 项未能复制到「\(destination.lastPathComponent)」",
-                        detail: errors.prefix(5).joined(separator: "\n"),
-                        choices: ["好"]
-                    )
-                }
-            }
-        }
-        return true
-    }
-
-    // MARK: - Context menu
-
-    func menuNeedsUpdate(_ menu: NSMenu) {
-        menu.removeAllItems()
-        guard let entry = (tree.item(atRow: tree.clickedRow) as? Entry) ?? root else { return }
-        populate(menu, for: entry)
-    }
-
-    private func populate(_ menu: NSMenu, for entry: Entry) {
-        func add(_ title: String, _ action: Selector) {
-            let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
-            item.target = self
-            item.representedObject = entry
-        }
-        add("新建文件…", #selector(newFile(_:)))
-        add("新建文件夹…", #selector(newFolder(_:)))
-        if entry !== root {
-            menu.addItem(.separator())
-            add("重命名…", #selector(askRename(_:)))
-            add("移到废纸篓…", #selector(askTrash(_:)))
-            menu.addItem(.separator())
-            add("复制路径", #selector(copyPath(_:)))
-            add("在访达中显示", #selector(revealInFinder(_:)))
-        }
-    }
-
-    @objc private func newFile(_ item: NSMenuItem) { askCreate(item, folder: false) }
-    @objc private func newFolder(_ item: NSMenuItem) { askCreate(item, folder: true) }
-
-    private func askCreate(_ item: NSMenuItem, folder: Bool) {
-        guard let entry = item.representedObject as? Entry, let directory = container(for: entry),
-              let name = Alerts.askText(
-                  folder ? "新建文件夹" : "新建文件",
-                  detail: "位置  \(directory.url.path)",
-                  initial: folder ? "未命名文件夹" : "未命名.txt",
-                  confirm: "创建"
-              ) else { return }
-        do {
-            let url = try ProjectFiles.create(in: directory.url, name: name, folder: folder)
-            refresh(directory, revealing: url)
-            if !folder && PreviewKind(url)?.isTextBacked != false { picked(url, true) }
-        } catch { NSApp.presentError(error) }
-    }
-
-    @objc private func askRename(_ item: NSMenuItem) {
-        guard let entry = item.representedObject as? Entry,
-              let name = Alerts.askText(
-                  entry.folder ? "重命名文件夹" : "重命名文件",
-                  detail: "",
-                  initial: entry.url.lastPathComponent,
-                  confirm: "重命名"
-              ) else { return }
-        do { try rename(entry, to: name) } catch { NSApp.presentError(error) }
-    }
-
-    func rename(_ entry: Entry, to name: String) throws {
-        guard let directory = parent(of: entry), name != entry.url.lastPathComponent else { return }
-        let target = try ProjectFiles.destination(in: directory.url, name: name, folder: entry.folder)
-        guard prepareChange(entry) else { throw ProjectFiles.Failure.unsaved }
-        try ProjectFiles.rename(entry.url, to: target)
-        didChange(entry, target)
-        refresh(directory, revealing: target, expand: entry.folder && tree.isItemExpanded(entry))
-    }
-
-    @objc private func askTrash(_ item: NSMenuItem) {
-        guard let entry = item.representedObject as? Entry,
-              Alerts.confirm(
-                  "将「\(entry.url.lastPathComponent)」移到废纸篓？",
-                  detail: entry.folder ? "文件夹内的所有内容也会移到废纸篓。" : entry.url.path,
-                  action: "移到废纸篓"
-              ) else { return }
-        do { try trash(entry) } catch { NSApp.presentError(error) }
-    }
-
-    func trash(_ entry: Entry, moveToTrash: (URL) throws -> Void = {
-        try FileManager.default.trashItem(at: $0, resultingItemURL: nil)
-    }) throws {
-        guard let directory = parent(of: entry) else { return }
-        guard prepareChange(entry) else { throw ProjectFiles.Failure.unsaved }
-        try moveToTrash(entry.url)
-        didChange(entry, nil)
-        refresh(directory, revealing: nil)
-    }
-
-    @objc private func copyPath(_ item: NSMenuItem) {
-        guard let entry = item.representedObject as? Entry else { return }
-        tree.copyPath(of: entry)
-    }
-
-    @objc private func revealInFinder(_ item: NSMenuItem) {
-        guard let entry = item.representedObject as? Entry else { return }
-        NSWorkspace.shared.activateFileViewerSelecting([entry.url])
     }
 }

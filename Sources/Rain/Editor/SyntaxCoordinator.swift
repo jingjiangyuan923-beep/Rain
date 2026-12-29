@@ -22,7 +22,7 @@ final class SyntaxCoordinator {
     }
 
     func rebuild(
-        text: @autoclosure () -> String,
+        snapshot: @autoclosure () -> NSString,
         file: URL,
         starts: LineIndex,
         layoutManager: NSLayoutManager?,
@@ -46,7 +46,7 @@ final class SyntaxCoordinator {
             return
         }
         pending = Syntax.highlight(
-            text(),
+            snapshot(),
             file: file,
             starts: starts,
             previous: tree,

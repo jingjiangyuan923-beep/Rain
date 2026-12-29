@@ -56,7 +56,8 @@ final class TerminalWindow: TerminalHostWindow, NSWindowDelegate {
         let workspace = NSWorkspace.shared
         if url.isFileURL {
             guard LocalPath.isImage(url),
-                  let browser = workspace.urlForApplication(toOpen: URL(string: "https://example.com")!) else { return }
+                  let probe = URL(string: "https://example.com"),
+                  let browser = workspace.urlForApplication(toOpen: probe) else { return }
             workspace.open([url], withApplicationAt: browser, configuration: .init()) { _, error in
                 if let error { NSApp.presentError(error) }
             }

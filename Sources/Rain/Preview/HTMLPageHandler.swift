@@ -44,7 +44,7 @@ actor HTMLStream {
 @MainActor
 final class HTMLPageHandler: NSObject, WKURLSchemeHandler {
     static let scheme = "rain-local"
-    static let root = URL(string: "rain-local://local/")!
+    static let root = URL(string: "rain-local://local/")
 
     let interactive: Bool
     private let file: URL
@@ -64,7 +64,7 @@ final class HTMLPageHandler: NSObject, WKURLSchemeHandler {
     }
 
     func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
-        guard task.request.url == Self.root else {
+        guard let root = Self.root, task.request.url == root else {
             if let assets { assets.webView(webView, start: task) }
             else { task.didFailWithError(URLError(.noPermissionsToReadFile)) }
             return
@@ -76,7 +76,7 @@ final class HTMLPageHandler: NSObject, WKURLSchemeHandler {
             defer { self?.loads[id] = nil }
             do {
                 try Task.checkCancellation()
-                task.didReceive(URLResponse(url: Self.root, mimeType: "text/html",
+                task.didReceive(URLResponse(url: root, mimeType: "text/html",
                                             expectedContentLength: -1, textEncodingName: "utf-8"))
                 try Task.checkCancellation()
                 task.didReceive(prefix)

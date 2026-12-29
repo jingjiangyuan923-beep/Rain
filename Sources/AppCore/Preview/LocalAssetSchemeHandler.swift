@@ -4,6 +4,10 @@ import WebKit
 
 /// Serves allowlisted local files below a root directory for a custom WKWebView URL scheme.
 /// Enforces symlink containment, regular-file checks, optional byte limits, and safe task cancellation.
+///
+/// WebKit calls the handler on the main thread. Files load on a background queue, which only
+/// sees Sendable values; the main actor then looks the still-active task up by identifier.
+@MainActor
 package final class LocalAssetSchemeHandler: NSObject, WKURLSchemeHandler {
     package enum PathMode: Sendable {
         /// Request path is relative to `root` (e.g. `rain-local://local/images/a.png`).
@@ -35,7 +39,7 @@ package final class LocalAssetSchemeHandler: NSObject, WKURLSchemeHandler {
         }
     }
 
-    private static let customQueue: OperationQueue = {
+    private nonisolated static let customQueue: OperationQueue = {
         let queue = OperationQueue()
         queue.qualityOfService = .userInitiated
         queue.maxConcurrentOperationCount = 2
@@ -47,7 +51,7 @@ package final class LocalAssetSchemeHandler: NSObject, WKURLSchemeHandler {
     private let allowedExtensions: Set<String>
     private let maxFileSize: Int?
     private let customRule: CustomRule?
-    private var activeRequests = Set<ObjectIdentifier>()
+    private var activeRequests = [ObjectIdentifier: any WKURLSchemeTask]()
 
     package init(
         root: URL? = nil,
@@ -89,7 +93,7 @@ package final class LocalAssetSchemeHandler: NSObject, WKURLSchemeHandler {
             return
         }
         let id = ObjectIdentifier(task)
-        activeRequests.insert(id)
+        activeRequests[id] = task
         let mode = pathMode
         let allowed = allowedExtensions
         let limit = maxFileSize
@@ -97,40 +101,24 @@ package final class LocalAssetSchemeHandler: NSObject, WKURLSchemeHandler {
         let isCustom = rule?.matches(url.path) == true
 
         let work: @Sendable () -> Void = { [weak self] in
-            var payload: AssetPayload?
-            if let file = Self.resolveContainedFile(requestPath: url.path, root: directory, mode: mode),
-               let info = try? file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
-               info.isRegularFile == true {
-                let ext = file.pathExtension.lowercased()
-                if isCustom, let rule {
-                    payload = rule.load(file)
-                } else if allowed.contains(ext),
-                          limit == nil || (info.fileSize ?? 0) <= limit!,
-                          let data = try? Data(contentsOf: file, options: .mappedIfSafe),
-                          limit == nil || data.count <= limit! {
-                    let mime = ext == "css"
-                        ? "text/css"
-                        : UTType(filenameExtension: ext)?.preferredMIMEType ?? "application/octet-stream"
-                    payload = AssetPayload(data: data, mimeType: mime)
-                }
-            }
-
-            let resolved = payload
-            DispatchQueue.main.async { [weak self] in
-                guard self?.activeRequests.remove(id) != nil else { return }
-                guard let resolved else {
+            let payload = Self.loadPayload(
+                url: url, root: directory, mode: mode, allowed: allowed, limit: limit, rule: isCustom ? rule : nil
+            )
+            Task { @MainActor [weak self] in
+                guard let task = self?.activeRequests.removeValue(forKey: id) else { return }
+                guard let payload else {
                     task.didFailWithError(URLError(.noPermissionsToReadFile))
                     return
                 }
                 task.didReceive(
                     URLResponse(
                         url: url,
-                        mimeType: resolved.mimeType,
-                        expectedContentLength: resolved.data.count,
+                        mimeType: payload.mimeType,
+                        expectedContentLength: payload.data.count,
                         textEncodingName: nil
                     )
                 )
-                task.didReceive(resolved.data)
+                task.didReceive(payload.data)
                 task.didFinish()
             }
         }
@@ -143,6 +131,29 @@ package final class LocalAssetSchemeHandler: NSObject, WKURLSchemeHandler {
     }
 
     package func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {
-        activeRequests.remove(ObjectIdentifier(task))
+        activeRequests.removeValue(forKey: ObjectIdentifier(task))
+    }
+
+    private nonisolated static func loadPayload(
+        url: URL,
+        root directory: URL,
+        mode: PathMode,
+        allowed: Set<String>,
+        limit: Int?,
+        rule: CustomRule?
+    ) -> AssetPayload? {
+        guard let file = resolveContainedFile(requestPath: url.path, root: directory, mode: mode),
+              let info = try? file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+              info.isRegularFile == true else { return nil }
+        if let rule { return rule.load(file) }
+        let ext = file.pathExtension.lowercased()
+        guard allowed.contains(ext),
+              limit.map({ (info.fileSize ?? 0) <= $0 }) ?? true,
+              let data = try? Data(contentsOf: file, options: .mappedIfSafe),
+              limit.map({ data.count <= $0 }) ?? true else { return nil }
+        let mime = ext == "css"
+            ? "text/css"
+            : UTType(filenameExtension: ext)?.preferredMIMEType ?? "application/octet-stream"
+        return AssetPayload(data: data, mimeType: mime)
     }
 }

@@ -1,21 +1,14 @@
 import AppCore
 import AppKit
+import RainKit
 
 final class Workspace: Pane {
     enum ProjectDestination { case currentWindow, newWindow }
 
-    private enum Metrics {
-        static let topBar: CGFloat = 32
-        static let bottomBar: CGFloat = 26
-        static let rule: CGFloat = 1
-        static let chromeHeight: CGFloat = topBar + bottomTotal
-        static let bottomTotal: CGFloat = bottomBar + rule
-        static let editorBodyTop: CGFloat = Tab.height + PathBar.height
-        static let minRightPane: CGFloat = 530
-        static let minEditorLayout: CGFloat = 125
-    }
-
+    private static let editorBodyTop: CGFloat = Tab.height + PathBar.height
     private static let projectKey = "lastFolder"
+    private static let branchIcon = symbol("arrow.triangle.branch", 12)
+    private static let folderIcon = symbol("folder", 12)
 
     let top = Pane(.bar)
     let bottom = Pane(.bar)
@@ -102,6 +95,9 @@ final class Workspace: Pane {
             sidebar.git.discover(from: doc.url.deletingLastPathComponent())
             editor.add(doc)
         }
+        store.onDocumentsChanged = { [weak self] in
+            self?.syncGitRepositories()
+        }
         store.onActiveChanged = { [weak self] doc, focusEditor in
             guard let self else { return }
             sidebar.cancelImportPreview()
@@ -161,7 +157,7 @@ final class Workspace: Pane {
         }
         sideHandle.dragX = { [weak self] x in
             guard let self else { return }
-            sideLayout = sideStart.dragged(to: x, in: bounds.width - Metrics.minRightPane)
+            sideLayout = sideStart.dragged(to: x, in: bounds.width - WorkspaceMetrics.minimumMainWidth)
         }
         var termStart = terminalLayout
         for handle in [horizontal, console.leftHandle, console.rightHandle] {
@@ -171,7 +167,7 @@ final class Workspace: Pane {
             }
             handle.dragDeltaY = { [weak self] delta in
                 guard let self else { return }
-                let next = termStart.dragged(by: delta, in: bounds.height - Metrics.chromeHeight)
+                let next = termStart.dragged(by: delta, in: bounds.height - WorkspaceMetrics.chromeHeight)
                 let previous = terminalLayout.mode
                 terminalLayout = next
                 guard previous != next.mode else { return }
@@ -188,50 +184,53 @@ final class Workspace: Pane {
         super.layout()
         let w = bounds.width
         let h = bounds.height
-        let x = sideLayout.width(in: w - Metrics.minRightPane)
-        let content = h - Metrics.chromeHeight
+        let topBar = WorkspaceMetrics.topBarHeight
+        let bottomBar = WorkspaceMetrics.bottomBarHeight
+        let rule = WorkspaceMetrics.rule
+        let x = sideLayout.width(in: w - WorkspaceMetrics.minimumMainWidth)
+        let content = h - WorkspaceMetrics.chromeHeight
         let right = w - x
         let term = terminalLayout.height(in: content)
         let edit = content - term
 
-        top.place(0, 0, w, Metrics.topBar)
-        let buttonY = (Metrics.topBar - 24) / 2
-        sideButton.place(w - 45, buttonY, 31, 24)
-        panelButton.place(w - 82, buttonY, 31, 24)
-        let box = min(w * 0.4, max(195, folderButton.intrinsicContentSize.width + 44))
-        folderButton.place((w - box) / 2, buttonY, box, 24)
+        top.place(0, 0, w, topBar)
+        let toolbar = ToolbarLayout(width: w, height: topBar, folderTitleWidth: folderButton.intrinsicContentSize.width)
+        sideButton.place(toolbar.sidebarToggle)
+        panelButton.place(toolbar.terminalToggle)
+        folderButton.place(toolbar.folder)
 
-        if !sidebar.isHidden { sidebar.place(0, Metrics.topBar, x, content) }
-        if !search.isHidden { search.place(0, Metrics.topBar, x, content) }
+        if !sidebar.isHidden { sidebar.place(0, topBar, x, content) }
+        if !search.isHidden { search.place(0, topBar, x, content) }
         sideRule.isHidden = x == 0
-        sideRule.place(x - 1, Metrics.topBar, 1, content)
-        sideHandle.place(max(0, x - 3), Metrics.topBar, x == 0 ? 9 : 6, content)
+        sideRule.place(x - rule, topBar, rule, content)
+        sideHandle.place(max(0, x - 3), topBar, x == 0 ? 9 : 6, content)
 
         editor.isHidden = terminalLayout.mode == .expanded
         if !editor.isHidden {
-            let layoutHeight = max(Metrics.minEditorLayout, edit)
-            editor.place(x, Metrics.topBar, right, edit)
+            let layoutHeight = max(WorkspaceMetrics.minimumEditorLayoutHeight, edit)
+            editor.place(x, topBar, right, edit)
             tabBG.place(0, 0, right, Tab.height)
             tabs.place(0, 0, right, Tab.height)
             pathBar.place(0, Tab.height, right, PathBar.height)
-            active?.place(0, Metrics.editorBodyTop, right, layoutHeight - Metrics.editorBodyTop)
+            active?.place(0, Self.editorBodyTop, right, layoutHeight - Self.editorBodyTop)
             welcome.place(0, 0, right, layoutHeight)
         }
 
         // Keep the bottom edge draggable when the console itself is hidden.
         splitRule.isHidden = terminalLayout.mode != .split
         let inset: CGFloat = editor.isHidden ? 0 : 3
-        horizontal.place(x, Metrics.topBar + edit - inset, right, 4 + inset)
-        splitRule.place(x, Metrics.topBar - 1 + edit, right, 1)
-        if !console.isHidden { console.place(x, Metrics.topBar + edit, right, term) }
+        horizontal.place(x, topBar + edit - inset, right, 4 + inset)
+        splitRule.place(x, topBar - rule + edit, right, rule)
+        if !console.isHidden { console.place(x, topBar + edit, right, term) }
 
-        bottomRule.place(0, h - Metrics.bottomTotal, w, Metrics.rule)
-        bottom.place(0, h - Metrics.bottomBar, w, Metrics.bottomBar)
-        statusIcon.place(13, 5, 16, 16)
-        let width = stocks.width(available: w - 640)
-        stocks.place(w - 330 - width, 0, width, Metrics.bottomBar)
-        status.place(36, 4, w - 359 - width - (width > 0 ? 20 : 0), 18)
-        detail.place(w - 320, 4, 306, 18)
+        bottomRule.place(0, h - bottomBar - rule, w, rule)
+        bottom.place(0, h - bottomBar, w, bottomBar)
+        statusIcon.place(StatusBarLayout.icon)
+        let stocksWidth = stocks.width(available: StatusBarLayout.stocksBudget(width: w))
+        let statusBar = StatusBarLayout(width: w, height: bottomBar, stocksWidth: stocksWidth)
+        stocks.place(statusBar.stocks)
+        status.place(statusBar.summary)
+        detail.place(statusBar.detail)
     }
 
     // MARK: - Project & shell lifecycle
@@ -373,6 +372,13 @@ final class Workspace: Pane {
         }, then: then)
     }
 
+    private func syncGitRepositories() {
+        for doc in documents {
+            sidebar.git.discover(from: doc.url.deletingLastPathComponent())
+        }
+        sidebar.git.release(keepingProject: folder, documents: documents.map(\.url))
+    }
+
     func updateTabs() {
         store.syncTabs(into: tabs, git: sidebar.git)
         pathBar.update(file: active?.url, folder: folder, notice: active?.saveNotice ?? "", warning: active?.warning == true)
@@ -381,18 +387,24 @@ final class Workspace: Pane {
 
     func updateStatus() {
         var summary = folder?.lastPathComponent ?? "Rain"
+        let icon: NSImage?
+        let tip: String?
         if let url = active?.url ?? folder, let git = sidebar.git.status(for: url) {
-            statusIcon.image = symbol("arrow.triangle.branch", 12)
+            icon = Self.branchIcon
             summary = git.branch
             if git.count > 0 { summary += "  (\(git.count) 项变更)" }
-            status.toolTip = "Git · " + summary
+            tip = "Git · " + summary
         } else {
-            statusIcon.image = symbol("folder", 12)
-            status.toolTip = folder?.path
+            icon = Self.folderIcon
+            tip = folder?.path
         }
-        status.stringValue = summary + "     ·     \(console.shells.count) 个终端"
+        if statusIcon.image !== icon { statusIcon.image = icon }
+        if status.toolTip != tip { status.toolTip = tip }
+        let labelText = summary + "     ·     \(console.shells.count) 个终端"
+        if status.stringValue != labelText { status.stringValue = labelText }
         updateDetail()
-        window?.isDocumentEdited = store.hasDirtyDocuments
+        let edited = store.hasDirtyDocuments
+        if window?.isDocumentEdited != edited { window?.isDocumentEdited = edited }
     }
 
     private func updateDetail() {

@@ -94,7 +94,11 @@ indirect enum PaneLayout {
                 let offset = abs(across(rect) - across(from))
                 guard distance > 0, offset < half(rect) + half(from) else { continue }
                 let score = (distance - edge(rect), offset, key)
-                if best == nil || score < best! { best = score }
+                if let current = best {
+                    if score < current { best = score }
+                } else {
+                    best = score
+                }
             }
             return best?.2
         }

@@ -1,5 +1,6 @@
 import AppCore
 import AppKit
+import RainKit
 
 final class RainWindow: TerminalHostWindow {
     let space: Workspace

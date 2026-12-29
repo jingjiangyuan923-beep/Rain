@@ -45,7 +45,7 @@ enum LocalPath {
     }
 
     // Match the clicked token, keeping quoted names and escaped spaces intact.
-    private static let tokens = try! NSRegularExpression(
+    private static let tokens = try? NSRegularExpression(
         pattern: #""[^"]+"|'[^']+'|\x60[^\x60]+\x60|(?:\\ |[^\s"'<>()\[\]\x60])+"#)
 
     static func find(
@@ -54,7 +54,7 @@ enum LocalPath {
         directory: String,
         exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
     ) -> URL? {
-        guard offset >= 0, offset < line.utf16.count else { return nil }
+        guard let tokens, offset >= 0, offset < line.utf16.count else { return nil }
         let range = NSRange(location: 0, length: line.utf16.count)
         let string = line as NSString
         let matches = tokens.matches(in: line, range: range)

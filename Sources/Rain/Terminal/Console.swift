@@ -1,5 +1,6 @@
 import AppCore
 import AppKit
+import RainKit
 import SwiftTerm
 
 final class Console: Pane, NSTextFieldDelegate {
@@ -174,7 +175,10 @@ final class Console: Pane, NSTextFieldDelegate {
 
         var env = ProcessInfo.processInfo.environment
         env["PATH"] = Self.mergedPath(env["PATH"])
-        shell.startLoginShell("/bin/zsh", directory: cwd, environment: env)
+        let loginShell = LoginShell.resolve(environment: env)
+        env["SHELL"] = loginShell
+        shell.program = LoginShell.displayName(for: loginShell)
+        shell.startLoginShell(loginShell, directory: cwd, environment: env)
         return shell
     }
 

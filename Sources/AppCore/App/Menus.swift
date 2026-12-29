@@ -1,5 +1,7 @@
 import AppKit
 
+/// Builds an app's main menu from explicit commands and strips the items AppKit injects later.
+@MainActor
 package final class MenuBar: NSObject, NSMenuDelegate {
     private let bar = NSMenu()
     private let accent: NSColor
@@ -41,7 +43,7 @@ package final class MenuBar: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
     }
 
-    @MainActor @objc private func editStocks() { StockList.shared.edit() }
+    @objc private func editStocks() { StockList.shared.edit() }
 
     package func install(windows: NSMenu? = nil, isWindow: @escaping (AnyObject?) -> Bool = { _ in false }) {
         // Snapshot before AppKit injects system commands. Window targets are dynamic.

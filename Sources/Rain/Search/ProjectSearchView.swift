@@ -1,5 +1,6 @@
 import AppCore
 import AppKit
+import RainKit
 
 private final class SearchRow: NSTableCellView {
     let path = label("", 12, .muted)
@@ -170,10 +171,11 @@ final class ProjectSearchView: Pane, NSSearchFieldDelegate, NSTableViewDataSourc
             buffers[doc.url.path] = doc.text.string
         }
         let snapshot = buffers
+        let gitStatuses = workspace.sidebar.git.snapshot
         let job = BlockOperation()
         job.addExecutionBlock { [weak self, weak job] in
             guard let job, !job.isCancelled else { return }
-            let found = search.scan(buffers: snapshot, cancelled: { job.isCancelled }) { [weak self] partial in
+            let found = search.scan(buffers: snapshot, gitStatuses: gitStatuses, cancelled: { job.isCancelled }) { [weak self] partial in
                 DispatchQueue.main.async { [weak self] in
                     guard let self, task === job, !job.isCancelled else { return }
                     results = partial

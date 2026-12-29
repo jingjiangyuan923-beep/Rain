@@ -7,7 +7,7 @@ final class Shell: ShellView {
         [.fileURL] + NSFilePromiseReceiver.readableDraggedTypes.map { NSPasteboard.PasteboardType($0) }
 
     var number = 0
-    var program = "zsh"
+    var program = LoginShell.displayName(for: LoginShell.fallback)
     private var customName: String?
     private var validatedDrop: (sequence: Int, text: String?)?
     var name: String { customName ?? "\(program) \(number)" }

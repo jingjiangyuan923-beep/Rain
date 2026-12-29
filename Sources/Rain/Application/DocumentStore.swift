@@ -1,5 +1,6 @@
 import AppCore
 import AppKit
+import RainKit
 
 /// Owns the open documents, asynchronous selection and path relocation.
 @MainActor
@@ -23,6 +24,7 @@ final class DocumentStore {
     }
 
     var onDocumentAdded: (Document) -> Void = { _ in }
+    var onDocumentsChanged: () -> Void = {}
     var onActiveChanged: (_ doc: Document?, _ focusEditor: Bool) -> Void = { _, _ in }
     var onTabsChanged: () -> Void = {}
     var onSelectionChanged: () -> Void = {}
@@ -47,6 +49,7 @@ final class DocumentStore {
     func removeAll() {
         documents.forEach { $0.removeFromSuperview() }
         documents.removeAll()
+        onDocumentsChanged()
         show(nil)
     }
 
@@ -98,6 +101,7 @@ final class DocumentStore {
         documents.remove(at: index)
         doc.teardown()
         doc.removeFromSuperview()
+        onDocumentsChanged()
         if active === doc {
             show(documents.isEmpty ? nil : documents[min(index, documents.count - 1)])
         } else {
@@ -130,6 +134,7 @@ final class DocumentStore {
                 doc.removeFromSuperview()
             }
         }
+        onDocumentsChanged()
         if affected.contains(where: { $0 === active }) {
             if documents.contains(where: { $0 === active }) { show(active) }
             else { show(documents.isEmpty ? nil : documents[min(previousIndex, documents.count - 1)]) }

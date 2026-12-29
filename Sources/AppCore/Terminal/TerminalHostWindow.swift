@@ -1,6 +1,7 @@
 import AppKit
 import SwiftTerm
 
+/// Base window that restores terminal keyboard focus across key transitions and accelerates scrollback.
 open class TerminalHostWindow: NSWindow {
     private weak var previousTerminal: ShellView?
 
@@ -74,6 +75,7 @@ open class TerminalHostWindow: NSWindow {
     }
 }
 
+/// Shared `SwiftTerm` view configured with Kitty graphics, sanitized shell environment, and safe link clicks.
 open class ShellView: LocalProcessTerminalView {
     package static let compatibleTermProgram = "ghostty"
     package static let kittyStorageLimitBytes: UInt32 = 128 * 1024 * 1024

@@ -1,6 +1,7 @@
 import AppKit
 
 package extension NSTextView {
+    /// Installs a minimal clipboard context menu and disables system writing tools.
     func useEditingMenu() {
         if #available(macOS 15, *) { writingToolsBehavior = .none }
         let editing = NSMenu.toolContext()
@@ -9,14 +10,14 @@ package extension NSTextView {
     }
 }
 
-// AppKit rebuilds the field editor's menu when there is a selection. Return the
-// original menu after that step so lookup, translation and services stay out.
+/// Text field whose field editor keeps its minimal clipboard menu instead of system lookup items.
 open class EditingField: NSTextField, NSTextViewDelegate {
     open func textView(_ view: NSTextView, menu: NSMenu, for event: NSEvent, at index: Int) -> NSMenu? {
         view.menu
     }
 }
 
+/// Search field whose field editor keeps its minimal clipboard menu instead of system lookup items.
 package final class SearchField: NSSearchField, NSTextViewDelegate {
     package func textView(_ view: NSTextView, menu: NSMenu, for event: NSEvent, at index: Int) -> NSMenu? {
         view.menu

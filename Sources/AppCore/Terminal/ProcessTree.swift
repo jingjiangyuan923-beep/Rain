@@ -1,8 +1,7 @@
 import Darwin
 import Foundation
 
-// Signal only processes descended from a shell launched by this app.
-// Remember the birth time to avoid signaling a recycled PID on escalation.
+/// Snapshot of a local process identified by `(pid, birth)` so recycled PIDs are never signaled.
 package struct ProcessNode: Sendable {
     package let pid: pid_t
     package let birth: UInt64
@@ -37,7 +36,7 @@ package struct ProcessNode: Sendable {
         var bytes = [CChar](repeating: 0, count: 256)
         let count = bytes.withUnsafeMutableBytes { proc_name(pid, $0.baseAddress, UInt32($0.count)) }
         guard count > 0 else { return nil }
-        return String(cString: bytes)
+        return String(decoding: bytes.prefix(Int(count)).map { UInt8(bitPattern: $0) }, as: UTF8.self)
     }
 
     package static func workingDirectory(for pid: pid_t) -> String? {

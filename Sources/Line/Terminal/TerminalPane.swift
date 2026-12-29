@@ -136,7 +136,7 @@ final class TerminalPane: ShellView {
 
     func launch(directory: String) {
         let env = ProcessInfo.processInfo.environment
-        let shell = getpwuid(getuid()).flatMap { $0.pointee.pw_shell }.map { String(cString: $0) } ?? "/bin/zsh"
+        let shell = LoginShell.resolve(environment: env)
         var variables = [
             "HOME": NSHomeDirectory(), "USER": NSUserName(), "LOGNAME": NSUserName(),
             "SHELL": shell, "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",

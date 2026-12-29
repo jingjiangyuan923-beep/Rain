@@ -31,6 +31,7 @@ private struct OutputMeter {
 }
 
 package extension LocalProcessTerminalView {
+    /// Promotes the terminal to Metal rendering during sustained output bursts and releases it once idle.
     func adaptRenderingToOutput() {
         let meter = OSAllocatedUnfairLock(initialState: OutputMeter())
         let promote: @MainActor @Sendable () -> Void = { [weak self] in

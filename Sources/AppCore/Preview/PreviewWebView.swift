@@ -1,5 +1,6 @@
 import WebKit
 
+/// Non-persistent `WKWebView` with JavaScript disabled by default and a stripped context menu.
 package final class PreviewWebView: WKWebView {
     private let editable: Bool
 

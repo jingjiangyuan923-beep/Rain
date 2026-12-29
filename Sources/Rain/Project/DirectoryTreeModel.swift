@@ -1,5 +1,6 @@
 import AppCore
 import Foundation
+import RainKit
 
 @MainActor
 final class Entry: NSObject {

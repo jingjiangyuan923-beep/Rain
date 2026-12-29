@@ -60,12 +60,14 @@ final class FontPanel: NSPanel {
         root.alignment = .leading
         root.spacing = 18
         root.translatesAutoresizingMaskIntoConstraints = false
-        contentView!.addSubview(root)
-        NSLayoutConstraint.activate([
-            root.leadingAnchor.constraint(equalTo: contentView!.leadingAnchor, constant: 20),
-            root.trailingAnchor.constraint(equalTo: contentView!.trailingAnchor, constant: -20),
-            root.centerYAnchor.constraint(equalTo: contentView!.centerYAnchor)
-        ])
+        if let contentView {
+            contentView.addSubview(root)
+            NSLayoutConstraint.activate([
+                root.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 20),
+                root.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -20),
+                root.centerYAnchor.constraint(equalTo: contentView.centerYAnchor)
+            ])
+        }
 
         func row(_ label: String, _ controls: [NSView]) {
             let name = NSTextField(labelWithString: label)

@@ -3,7 +3,12 @@ import AppKit
 import Foundation
 import TreeSitter
 
-package final class SyntaxTree {
+/// An immutable parse result together with the line index it was computed from.
+///
+/// The tree is never mutated after creation: incremental parsing edits a `ts_tree_copy`,
+/// which Tree-sitter documents as safe to use from another thread. This makes it
+/// safe to hand a tree back to the highlighting queue for the next parse.
+package final class SyntaxTree: @unchecked Sendable {
     package let grammar: Grammar
     package let pointer: OpaquePointer
     package let length: Int
@@ -56,7 +61,7 @@ package final class SyntaxTree {
     }
 }
 
-// Only accessed from the serial native highlighting queue.
+/// A parser and highlight query for one grammar. Only accessed from the serial highlighting queue.
 package final class TreeSyntax {
     private let parser: OpaquePointer
     private let query: HighlightQuery
@@ -75,8 +80,14 @@ package final class TreeSyntax {
 
     deinit { ts_parser_delete(parser) }
 
-    package func highlight(_ source: String, starts: LineIndex, previous: SyntaxTree?, edits: TextEdits) -> Syntax.Result? {
-        let buffer = Array(source.utf16)
+    package func highlight(_ source: NSString, starts: LineIndex, previous: SyntaxTree?, edits: TextEdits) -> Syntax.Result? {
+        // Copy UTF-16 code units in one call. Iterating a bridged String's UTF-16 view
+        // costs a call per character, which dominated parsing time for large files.
+        var buffer = [UInt16](repeating: 0, count: source.length)
+        buffer.withUnsafeMutableBufferPointer { units in
+            guard let base = units.baseAddress else { return }
+            source.getCharacters(base, range: NSRange(location: 0, length: units.count))
+        }
         let old = previous?.grammar == grammar ? previous?.editedCopy(edits, length: buffer.count, starts: starts) : nil
         defer { if let old { ts_tree_delete(old) } }
         let parsed = buffer.withUnsafeBytes {
@@ -91,30 +102,46 @@ package final class TreeSyntax {
     }
 }
 
+/// Entry point for background syntax highlighting.
 package enum Syntax {
-    package struct Span: Equatable {
+    /// One colored range, in UTF-16 offsets of the highlighted text.
+    package struct Span: Equatable, Sendable {
         package let range: NSRange
         package let rgb: Int
     }
 
-    package struct Result {
+    /// The repaint range, its colored spans and the tree to reuse for the next incremental parse.
+    package struct Result: Sendable {
         package let range: NSRange
         package let spans: [Span]
         package let tree: SyntaxTree?
     }
 
-    private static let queue = DispatchQueue(label: "rain.syntax", qos: .userInitiated)
-    private static var engines: [Grammar: TreeSyntax] = [:]
+    /// An immutable copy of the editor text, handed to the highlighting queue.
+    private struct Snapshot: @unchecked Sendable {
+        let text: NSString
+    }
 
+    private static let queue = DispatchQueue(label: "rain.syntax", qos: .userInitiated)
+    /// Parsers keep per-grammar state between runs. Only accessed on `queue`.
+    nonisolated(unsafe) private static var engines: [Grammar: TreeSyntax] = [:]
+
+    /// Larger files are shown without highlighting.
     package static let maximumLength = 1_000_000
 
+    /// Parses `source` on a serial background queue and delivers the result on the main actor.
+    ///
+    /// The autoclosure is only evaluated when the file is highlightable, so plain text and
+    /// oversized files never pay for a snapshot. Pass an immutable copy of the editor text.
+    /// The returned work item can be cancelled before it starts.
+    @MainActor
     package static func highlight(
-        _ source: @autoclosure () -> String,
+        _ source: @autoclosure () -> NSString,
         file: URL,
         starts: LineIndex,
         previous: SyntaxTree?,
         edits: TextEdits,
-        apply: @escaping (Result) -> Void
+        apply: @escaping @MainActor (Result) -> Void
     ) -> DispatchWorkItem? {
         let length = starts.length
         let clear = Result(range: NSRange(location: 0, length: length), spans: [], tree: nil)
@@ -122,16 +149,18 @@ package enum Syntax {
             apply(clear)
             return nil
         }
-        let snapshot = source()
+        let snapshot = Snapshot(text: source())
         let work = DispatchWorkItem {
             if engines[grammar] == nil { engines[grammar] = TreeSyntax(grammar) }
-            let result = engines[grammar]?.highlight(snapshot, starts: starts, previous: previous, edits: edits)
+            let result = engines[grammar]?.highlight(snapshot.text, starts: starts, previous: previous, edits: edits)
             DispatchQueue.main.async { apply(result ?? clear) }
         }
         queue.async(execute: work)
         return work
     }
 
+    /// Replaces the temporary foreground colors in `result.range`. Temporary attributes
+    /// never touch the text storage, so painting does not register undo or edit events.
     @MainActor
     package static func paint(_ result: Result, on layout: NSLayoutManager) {
         layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: result.range)

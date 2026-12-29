@@ -2,7 +2,7 @@ import AppKit
 
 final class AboutPanel: NSPanel {
     private static let repository = "github.com/jingjiangyuan923/Rain"
-    private static let url = URL(string: "https://" + repository)!
+    private static let url = URL(string: "https://" + repository)
 
     init(accent: NSColor) {
         let bundle = Bundle.main
@@ -31,7 +31,7 @@ final class AboutPanel: NSPanel {
             .font: NSFont.systemFont(ofSize: 13, weight: .medium), .foregroundColor: accent
         ])
         link.cell?.wraps = false
-        link.toolTip = Self.url.absoluteString
+        link.toolTip = Self.url?.absoluteString
         link.setAccessibilityLabel("在浏览器打开 \(Self.repository)")
 
         // Size the panel to the widest line before placing any of the rows.
@@ -67,7 +67,7 @@ final class AboutPanel: NSPanel {
     }
 
     @objc private func openRepository() {
-        NSWorkspace.shared.open(Self.url)
+        if let url = Self.url { NSWorkspace.shared.open(url) }
     }
 
     override func cancelOperation(_ sender: Any?) { close() }

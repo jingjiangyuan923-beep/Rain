@@ -1,5 +1,6 @@
 import AppKit
 
+/// A layer-backed, flipped container view with a solid background. All app layouts use top-left origins.
 open class Pane: NSView {
     open override var isFlipped: Bool { true }
 
@@ -15,12 +16,20 @@ open class Pane: NSView {
 }
 
 package extension NSView {
+    /// Sets the frame in the superview's (usually flipped) coordinates, rounded to whole points.
+    /// Skips the assignment when nothing changed, avoiding redundant layout passes.
     func place(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) {
         let rect = NSRect(x: x.rounded(), y: y.rounded(), width: max(0, w.rounded()), height: max(0, h.rounded()))
         if frame != rect { frame = rect }
     }
+
+    /// Places the view using `rect`'s origin and size, rounded and clamped like `place(_:_:_:_:)`.
+    func place(_ rect: CGRect) {
+        place(rect.minX, rect.minY, rect.width, rect.height)
+    }
 }
 
+@MainActor
 package func makeLabel(
     _ value: String,
     size: CGFloat = 12,
@@ -39,6 +48,8 @@ package func symbolImage(_ name: String, size: CGFloat = 13, weight: NSFont.Weig
         .withSymbolConfiguration(.init(pointSize: size, weight: weight))
 }
 
+/// An invisible drag handle. Horizontal dividers report absolute x positions; vertical ones report
+/// the vertical distance from the mouse-down point, so callers can apply it to a pre-drag layout.
 package final class ResizeDivider: Pane {
     package enum Orientation { case horizontal, vertical }
 

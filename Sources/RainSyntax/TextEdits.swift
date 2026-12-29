@@ -1,7 +1,6 @@
 import Foundation
 
-// The prefix and suffix are unchanged relative to the last save or paint.
-// Length-changing edits shift the suffix but do not change its length.
+/// Tracks the unchanged UTF-16 prefix and suffix relative to a baseline text snapshot.
 package struct TextEdits: Sendable {
     package private(set) var prefix = Int.max
     package private(set) var suffix = Int.max

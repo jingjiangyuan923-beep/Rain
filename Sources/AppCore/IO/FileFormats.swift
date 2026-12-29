@@ -1,5 +1,6 @@
 import Foundation
 
+/// Extension-based file format predicates shared by Rain and Line previews.
 package enum FileFormats {
     package static let markdownExtensions: [String] = ["md", "markdown", "mdown", "mkd"]
     package static let imageExtensions: [String] = [

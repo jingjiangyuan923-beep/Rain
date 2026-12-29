@@ -1,5 +1,6 @@
 import Foundation
 
+/// Escapes text and builds Content-Security-Policy-guarded HTML documents for previews.
 package enum PreviewHTML {
     package static func escape(_ value: String) -> String {
         value

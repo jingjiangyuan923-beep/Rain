@@ -2,33 +2,6 @@ import AppCore
 import AppKit
 import WebKit
 
-enum PreviewKind {
-    case office, pdf, image, html, markdown, video
-
-    init?(_ url: URL) {
-        if FileFormats.isOffice(url) { self = .office }
-        else if FileFormats.isPDF(url) { self = .pdf }
-        else if FileFormats.isImage(url) { self = .image }
-        else if FileFormats.isHTML(url) { self = .html }
-        else if FileFormats.isMarkdown(url) { self = .markdown }
-        else if !url.hasDirectoryPath, ["mp4", "m4v", "mov"].contains(url.pathExtension.lowercased()) { self = .video }
-        else { return nil }
-    }
-
-    /// True when the backing file is UTF-8 text edited via `NSTextView`.
-    var isTextBacked: Bool { self == .markdown || self == .html }
-    var usesFilePreview: Bool { self != .markdown }
-
-    /// True when the user can switch between edit and preview modes.
-    func isEditable(for url: URL) -> Bool {
-        switch self {
-        case .markdown, .html: return true
-        case .office: return FileFormats.isEditableOffice(url)
-        case .pdf, .image, .video: return false
-        }
-    }
-}
-
 @MainActor
 protocol PreviewHost: AnyObject {
     var interactive: Bool { get }
@@ -146,7 +119,7 @@ final class RainWebHost: NSObject, WKNavigationDelegate {
         }
         let meta = "<meta charset=\"utf-8\">\(PreviewHTML.cspMeta(Self.policy))"
         let page = quirksMode ? meta + html : "<!doctype html>" + meta + html
-        webView.loadHTMLString(page, baseURL: URL(string: "rain-local://local/")!)
+        webView.loadHTMLString(page, baseURL: URL(string: "rain-local://local/"))
     }
 
     func zoom(factor: CGFloat) {

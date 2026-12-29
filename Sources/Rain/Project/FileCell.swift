@@ -1,5 +1,6 @@
 import AppCore
 import AppKit
+import RainKit
 
 final class FileCell: NSTableCellView {
     override var isFlipped: Bool { true }

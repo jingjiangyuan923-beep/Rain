@@ -12,6 +12,7 @@ import TreeSitterSwift
 import TreeSitterTSX
 import TreeSitterTypeScript
 
+/// Supported Tree-sitter grammars and their file-extension / highlight-query mappings.
 package enum Grammar: String, CaseIterable, Sendable {
     case swift, python, javascript, typescript, tsx, c, cpp, go, rust, bash, json
 
