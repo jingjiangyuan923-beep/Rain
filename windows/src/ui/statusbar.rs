@@ -21,7 +21,7 @@ impl RioWorkspace {
                     .and_then(|r| self.git_svc.status_for(r))
             });
 
-        let term_count = self.console_layout.items().len();
+        let term_count = self.terminals.len();
         let toast_text = self
             .toast
             .as_ref()
@@ -87,17 +87,20 @@ impl RioWorkspace {
             row
         };
 
-        let doc_detail = if let Some(doc) = self.store.active() {
-            doc.status_label()
-        } else if let Some(term) = self
-            .console_layout
-            .current()
-            .and_then(|id| self.terminals.get(id))
-        {
-            format!("{}  ·  UTF-8", term.display_title())
-        } else {
-            String::new()
-        };
+        let doc_detail =
+            if let Some(doc) = self.store.active().filter(|_| {
+                self.terminal_layout.mode != crate::core::layout::TerminalMode::Expanded
+            }) {
+                doc.status_label()
+            } else if let Some(term) = self
+                .console_layout
+                .current()
+                .and_then(|id| self.terminals.get(id))
+            {
+                format!("{}  ·  UTF-8", term.display_title())
+            } else {
+                String::new()
+            };
 
         let mut stock_strip = div()
             .flex()

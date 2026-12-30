@@ -47,6 +47,7 @@ impl RioWorkspace {
                 let alive = this
                     .update(cx, |ws, cx| {
                         let mut changed = ws.poll_background_work();
+                        changed |= ws.poll_side_preview(cx);
                         if !ws.pending_webview_drops.is_empty() {
                             to_drop.append(&mut ws.pending_webview_drops);
                             active_work = true;

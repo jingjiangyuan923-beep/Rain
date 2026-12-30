@@ -3,10 +3,12 @@
 
 use super::geometry::{MIN_EDITOR_W, SPLITTER_W, STATUS_BAR_H};
 use super::{DragState, RioWorkspace};
+use crate::core::console_layout::Axis;
 use crate::core::layout::TerminalMode;
 use crate::core::theme::{colors, font_size, fonts};
 #[cfg(windows)]
 use crate::platform::apply_win11_window_chrome;
+use crate::ui::state::FocusRegion;
 use crate::ui::state::{DragKind, TOP_BAR_H};
 use gpui::{
     canvas, div, prelude::*, px, rgb, Context, Div, ElementInputHandler, KeyDownEvent, MouseButton,
@@ -19,8 +21,6 @@ use raw_window_handle::RawWindowHandle;
 /// Smallest sidebar drag range and terminal drag range, so dragging stays usable in tiny windows.
 const MIN_SIDEBAR_DRAG_RANGE: f32 = 155.0;
 const MIN_TERMINAL_DRAG_RANGE: f32 = 100.0;
-/// Narrowest right column used when converting a split-drag position into a ratio.
-const MIN_RIGHT_COLUMN_W: f32 = 200.0;
 
 impl RioWorkspace {
     /// Captures the native window handle once and applies Win11 DWM chrome.
@@ -48,12 +48,16 @@ impl RioWorkspace {
             || (new_size.1 - self.window_size.1).abs() > 0.5
         {
             self.window_size = new_size;
+            self.reveal_terminal_tab();
             self.sync_preview_for_active_doc();
             self.sync_terminal_sizes();
         }
     }
 
-    fn sidebar_width(&self) -> f32 {
+    pub(in crate::ui) fn sidebar_width(&self) -> f32 {
+        if self.terminal_layout.mode == TerminalMode::Expanded {
+            return 0.;
+        }
         self.active_sidebar_layout()
             .width((self.window_size.0 - MIN_EDITOR_W).max(0.0))
     }
@@ -75,14 +79,25 @@ impl RioWorkspace {
                 let avail = self.right_column_height().max(MIN_TERMINAL_DRAG_RANGE);
                 let delta = drag.start_pos - pos_y;
                 self.terminal_layout = drag.start_terminal.dragged(delta, avail);
+                if self.terminal_layout.mode == TerminalMode::Expanded {
+                    self.focus_region = FocusRegion::Terminal;
+                } else if self.terminal_layout.mode == TerminalMode::Hidden
+                    && self.focus_region == FocusRegion::Terminal
+                {
+                    self.focus_region = FocusRegion::Editor;
+                }
             }
-            DragKind::TerminalSplit => {
-                let side_w = self.sidebar_width();
-                let side_rule = if side_w > 0.0 { SPLITTER_W } else { 0.0 };
-                let right_w = (self.window_size.0 - side_w - side_rule).max(MIN_RIGHT_COLUMN_W);
-                let local_x = pos_x - side_w - side_rule;
-                let clamped = self.terminal_split_x_for(local_x, right_w);
-                self.terminal_split_ratio = (clamped / right_w).clamp(0.15, 0.85);
+            DragKind::Preview => {
+                self.side_preview.width = Some(self.window_size.0 - pos_x - SPLITTER_W * 0.5)
+            }
+            DragKind::TerminalSplit(divider) => {
+                let pos = if divider.axis == Axis::Right {
+                    pos_x
+                } else {
+                    pos_y
+                };
+                self.console_layout
+                    .resize(divider.key, divider.ratio_after_drag(pos - drag.start_pos));
             }
         }
         self.sync_preview_for_active_doc();
@@ -198,13 +213,49 @@ impl Render for RioWorkspace {
             right_column = right_column.child(self.render_terminal_console(term_h, cx));
         }
 
-        let mut middle = div().flex().flex_row().flex_1().w_full().overflow_hidden();
+        let mut middle = div()
+            .relative()
+            .flex()
+            .flex_row()
+            .flex_1()
+            .w_full()
+            .overflow_hidden();
         if side_w > 0.0 {
             middle = middle
                 .child(self.render_sidebar(side_w, cx))
                 .child(self.render_sidebar_splitter(cx));
         }
         middle = middle.child(right_column);
+        if self.terminal_layout.mode != TerminalMode::Expanded
+            && self.active_sidebar_layout().collapsed
+        {
+            // Leave a grab target even when the actual splitter has zero width.
+            let edge = |width: f32, height: f32, cx: &mut Context<Self>| {
+                div()
+                    .absolute()
+                    .left(px(0.))
+                    .top(px(0.))
+                    .h(px(height))
+                    .w(px(width))
+                    .cursor_col_resize()
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, ev: &MouseDownEvent, _, cx| {
+                            cx.stop_propagation();
+                            this.begin_drag(DragKind::Sidebar, ev.position.x.into());
+                        }),
+                    )
+            };
+            middle = middle.child(edge(
+                crate::terminal::view::TERM_PAD_X,
+                self.right_column_height(),
+                cx,
+            ));
+            let editor_h = self.right_column_height() - term_h - SPLITTER_W;
+            if self.store.active().is_none() && editor_h >= 48. {
+                middle = middle.child(edge(24., editor_h, cx));
+            }
+        }
 
         let mut root = div()
             .relative()
@@ -230,6 +281,9 @@ impl Render for RioWorkspace {
                 cx.listener(|this, _ev: &MouseUpEvent, _, cx| {
                     let was_dragging = this.dragging.take().is_some();
                     this.editor_selecting_doc = None;
+                    if was_dragging {
+                        this.sync_preview_for_active_doc();
+                    }
                     if was_dragging && this.term_resize_deferred {
                         this.sync_terminal_sizes();
                         cx.notify();

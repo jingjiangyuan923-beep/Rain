@@ -8,7 +8,7 @@
 
 ## 设计特点
 
-- **按需挂载 WebView2**：编辑源码、浏览目录树、跨文件搜索和运行终端时不加载 WebView2；仅在打开 Markdown 可编辑预览、HTML、PDF、Office 文档或视频时按需创建系统自带的 WebView2 宿主，切回源码或关闭预览标签后立即销毁。
+- **按需挂载 WebView2**：编辑源码、浏览目录树、跨文件搜索和运行终端时不加载 WebView2；仅在打开 Markdown 文档预览或终端侧边预览、HTML、PDF、Office 文档或视频时按需创建系统自带的 WebView2 宿主，切回源码或关闭预览标签后立即销毁。
 - **项目与编辑工作流**：支持 `Ctrl+P` 模糊快速打开项目文件、`Ctrl+G` 跳转到行与列、`Ctrl+F` / `Ctrl+H` 自动带入当前选中文本查找替换，以及 `Ctrl+Shift+F` / `Ctrl+Shift+H` 多线程跨文件查找与基于 SHA-256 指纹校验的替换。
 - **不设人工大小硬上限**：不对打开文件的体积、语法高亮长度、搜索文件体积、搜索命中条数或 XLSX 行列数设置硬编码上限；超过 2 MiB 的文本文件自动转入后台线程解码并构建 `ropey::Rope`。
 - **原生 Windows 11 桌面集成**：36px 一体化深色自定义标题栏（菜单、项目切换按钮、面板开关与 `—`/`□`/`×` 窗口按钮合为一行）、DWM 暗黑圆角边框、Per-Monitor DPI v2 缩放与 Windows 11 TSF 输入法候选框跟随。
@@ -33,14 +33,14 @@ flowchart TD
 
 | 目录 / 模块 | 职责与关键不变量 |
 |---|---|
-| [windows/src/core/](../windows/src/core) | 不依赖 UI 的跨平台纯逻辑：目录树模型（预计算扁平可见列表）、Git 状态解析、并行字面搜索与 `fuzzy_match_path` 模糊评分、SHA-256 持久化冲突检测与短重试原子写入、工作区快捷键路由表（`keymap`）、平台滚轮换算（`scroll`）、布局约束、偏好与微指标解析 |
+| [windows/src/core/](../windows/src/core) | 不依赖 UI 的跨平台纯逻辑：目录树模型（预计算扁平可见列表）、Git 状态解析、并行字面搜索与 `fuzzy_match_path` 模糊评分、SHA-256 持久化冲突检测与短重试原子写入、工作区快捷键路由表（`keymap`）、平台滚轮换算（`scroll`）、终端标签与嵌套分屏几何（`console_layout`）、布局约束、偏好与微指标解析 |
 | [windows/src/services/](../windows/src/services) | 脱离 GPUI 的后台协调器，通过统一的 `BgMessage` 通道回传界面线程：`FsWatchService`（防抖与 `.git`/`target`/`node_modules` 噪声过滤）、`GitService`（按仓库合并并发刷新请求）、`SearchService`（防抖、原子取消与序号去重）、`SyntaxService`（独立高亮线程，按文档合并最新 `Rope` 快照）、`StockService`（30 秒轮询与并发保护） |
 | [windows/src/syntax/](../windows/src/syntax) | 11 种语言离线 Tree-sitter 解析（Swift、Python、JS/JSX、TS/TSX、C、C++、Go、Rust、Bash、JSON）；`flatten_spans` 将嵌套或跨行捕获规整为有序不相交区间 |
 | [windows/src/editor/](../windows/src/editor) | `ropey::Rope` 文本缓冲（单字合并撤销栈、词级移动与删除、多行缩进、基于 `unicode-width` 的宽字符列映射）、文档存储（异步大文件载入去重与路径重定位）及虚拟行渲染视口 |
-| [windows/src/terminal/](../windows/src/terminal) | `session/`（Win11 ConPTY 与 `CREATE_SUSPENDED` 原子绑定 Job Object、读取线程与 VT 同步更新超时保护、网格渲染快照提取、Unix 回退）、应用光标模式（`DECCKM`）及内置混合 Shell 环境构造（`env.rs`） |
+| [windows/src/terminal/](../windows/src/terminal) | `session/`（Win11 ConPTY 与 `CREATE_SUSPENDED` 原子绑定 Job Object、读取线程与 VT 同步更新超时保护、网格渲染快照提取、Unix 回退）、目录上报解析、终端路径识别、应用光标模式（`DECCKM`）及内置混合 Shell 环境构造（`env.rs`） |
 | [windows/src/preview/](../windows/src/preview) | 按需 WebView2 生命周期管理（在 GPUI 实体借用外创建与销毁以避免 Win32 消息重入）、`rio-local` 自定义协议流式响应大体积 Office 文档与 HTTP `Range 206` 视频分片、复用仓库预构建的 `MarkdownEditor` 与 `OfficeEditor` 脚本 |
 | [windows/src/platform/](../windows/src/platform) | Win11 平台封装与非 Windows 回退：DWM 暗黑圆角、异步窗口控制、跨客户区命中检测，以及基于 `FILE_FLAG_OVERLAPPED` + `CancelIoEx` 的可即时取消目录监听 |
-| [windows/src/ui/](../windows/src/ui) | GPUI 界面编排与渲染：`workspace/`（状态、消息泵、项目、文档、预览、布局渲染）、`titlebar.rs`、`sidebar/`（资源管理器与搜索面板）、`editor_pane/`（标签栏、代码视口、查找替换栏与预览容器）、`terminal_pane.rs`、`statusbar.rs`、`overlays/`（快速打开/跳行弹窗、顶部菜单与右键菜单）、`input/`（按键分发、编辑器与面板按键、TSF 输入法）、`widgets.rs`、`icons.rs` 与 `state.rs` |
+| [windows/src/ui/](../windows/src/ui) | GPUI 界面编排与渲染：`workspace/`（状态、消息泵、项目、文档、预览、布局渲染）、`titlebar.rs`、`sidebar/`（资源管理器与搜索面板）、`editor_pane/`（标签栏、代码视口、查找替换栏与预览容器）、`terminal_pane.rs`、`terminal_preview.rs`（只读侧边预览）、`statusbar.rs`、`overlays/`（快速打开/跳行弹窗、顶部菜单与右键菜单）、`input/`（按键分发、编辑器与面板按键、TSF 输入法）、`widgets.rs`、`icons.rs` 与 `state.rs` |
 
 ## 内置混合终端
 
@@ -51,6 +51,19 @@ Rio 随发布包附带未经修改的 **BusyBox-w32**（`tools/busybox.exe`，GP
 1. **内置常用 POSIX 工具**：无需预先安装 Git Bash 或 WSL 即可使用常见命令行工具。
 2. **保留系统与用户 `PATH`**：启动会话时读取并展开 Windows 注册表中的系统与用户环境变量，未内置的命令直接交由 Windows 原生可执行程序处理。
 3. **多 Shell 切换**：可在顶部「终端」菜单或终端标签栏新建并切换默认 Shell：**Linux Shell (内置 sh)**、**Git Bash**（自动探测）、**PowerShell**、**命令提示符 (CMD)** 或 **WSL**。
+
+**终端布局与会话**
+
+- 每个标签都有独立的分屏、焦点和名称。可以在任一分屏继续向右或向下拆分，拖动分隔线改变大小，双击均分。空间不足时只显示当前分屏，拉大后恢复。各会话保留 10,000 行滚动历史。
+- 分屏沿用当前 Shell 的启动配置。Rio 收到本地盘符目录上报（OSC 7 或 OSC 9;9）后，新分屏和相对路径预览使用该目录。未收到上报时使用会话启动目录。内置 sh 的默认提示符包含目录上报。
+- 单击分屏或用方向快捷键切换焦点。只有一个分屏时，放大按钮切换整个终端的最大化状态。多个分屏时，放大按钮只作用于当前分屏，上下箭头切换整个终端。
+- 最大化时收起编辑区和侧栏，终端标签与操作并入顶栏，保留底部状态栏。还原后继续使用原会话和预览。拖动底部终端的上沿或标签栏空白处可调整高度。普通布局下侧栏折叠后，可从窗口左侧向右拖出。
+- 双击标签重命名，清空名称恢复自动标题。关闭分屏只结束一个会话。点击标签上的关闭按钮或用鼠标中键点击标签，会关闭该标签的全部分屏。检测到子任务时先确认。
+- 从项目树拖动文件或文件夹，或从资源管理器拖入多个路径，可将按目标 Shell 转义后的路径插入指定分屏。松手不会执行命令。
+
+**终端侧边预览**
+
+单击终端输出中可识别的本地 Markdown 或图片路径，或选择「终端」里的「侧边打开 Markdown 或图片…」。含空格的路径请用引号包裹。预览在右侧独立打开，可拖动分隔线调整宽度。Markdown 以只读方式加载磁盘内容（上限 4 MiB），可切换源码或重新载入。终端内的鼠标跟踪程序运行时，请使用菜单打开预览。
 
 ## 编辑与文档预览
 
@@ -77,8 +90,11 @@ Rio 随发布包附带未经修改的 **BusyBox-w32**（`tools/busybox.exe`，GP
 | 切换源码与预览 | `Ctrl+Shift+V` |
 | 显示或隐藏侧边栏 / 显示或隐藏终端 / 最大化终端 | `Ctrl+B` / `Ctrl+J` / `Ctrl+Shift+J` |
 | 在终端与编辑区之间切换焦点 | `` Ctrl+` `` |
-| 新建终端 / 左右分屏终端 / 关闭当前终端 | `Ctrl+T` / `Ctrl+Shift+D` / `Ctrl+Shift+W` |
-| 切换到第 1–9 个终端 | `Ctrl+1` … `Ctrl+9` |
+| 新建终端标签 / 关闭当前分屏 | `Ctrl+T` / `Ctrl+Shift+W` |
+| 向右分屏 / 向下分屏 | `Ctrl+Shift+D` / `Ctrl+Shift+E` |
+| 切换分屏 / 放大或还原 | `Ctrl+Alt+方向键` / `Ctrl+Shift+Enter` |
+| 侧边打开 Markdown 或图片 / 关闭侧边预览 | `Ctrl+Alt+O` / `Ctrl+Shift+B` |
+| 终端侧边预览切换 Markdown 源码 / 重新载入 | `Ctrl+Alt+V` / `Ctrl+Alt+R` |
 | 终端复制 / 粘贴（粘贴目录树复制的路径时按当前 Shell 转义） | `Ctrl+Shift+C` / `Ctrl+V` |
 
 焦点在终端时，常规控制组合键（`Ctrl+C`、`Ctrl+D`、`Ctrl+P`、`Ctrl+R`、`Ctrl+L`、`Ctrl+A/E/U/K/W/Z` 等）直接送达终端会话，不被工作区快捷键拦截。

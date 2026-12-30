@@ -66,7 +66,43 @@ impl RioWorkspace {
         );
     }
 
+    pub(in crate::ui) fn toggle_sidebar(&mut self) {
+        if self.terminal_layout.mode == TerminalMode::Expanded {
+            self.terminal_layout.mode = TerminalMode::Split;
+            self.showing_search = false;
+            self.files_layout.collapsed = false;
+        } else if self.showing_search {
+            self.showing_search = false;
+            self.files_layout.collapsed = false;
+            self.focus_region = FocusRegion::Explorer;
+        } else {
+            self.files_layout.collapsed = !self.files_layout.collapsed;
+            if self.files_layout.collapsed && self.focus_region == FocusRegion::Explorer {
+                self.focus_region = FocusRegion::Editor;
+            }
+        }
+        self.sync_preview_for_active_doc();
+        self.sync_terminal_sizes();
+    }
+
+    pub(in crate::ui) fn toggle_terminal_panel(&mut self) {
+        if self.terminal_layout.mode == TerminalMode::Hidden {
+            self.terminal_layout.mode = TerminalMode::Split;
+            self.focus_region = FocusRegion::Terminal;
+        } else {
+            self.terminal_layout.mode = TerminalMode::Hidden;
+            self.focus_region = FocusRegion::Editor;
+        }
+        self.sync_preview_for_active_doc();
+        self.sync_terminal_sizes();
+    }
+
     pub(in crate::ui) fn open_find_bar(&mut self, show_replace: bool) {
+        if self.terminal_layout.mode == TerminalMode::Expanded {
+            self.terminal_layout.mode = TerminalMode::Split;
+            self.sync_preview_for_active_doc();
+            self.sync_terminal_sizes();
+        }
         let mut switched_from_preview = None;
         if let Some(doc) = self.store.active_mut() {
             if doc.showing_preview
@@ -106,6 +142,9 @@ impl RioWorkspace {
     }
 
     pub(in crate::ui) fn open_project_search(&mut self, focus_replace: bool) {
+        if self.terminal_layout.mode == TerminalMode::Expanded {
+            self.terminal_layout.mode = TerminalMode::Split;
+        }
         if let Some(doc) = self.store.active() {
             if let Some(buf) = doc.text_buffer() {
                 let sel = buf.selected_text();
@@ -120,6 +159,7 @@ impl RioWorkspace {
         self.focus_region = FocusRegion::ProjectSearch;
         self.trigger_project_search();
         self.sync_preview_for_active_doc();
+        self.sync_terminal_sizes();
     }
 
     pub(in crate::ui) fn handle_key_down(
@@ -199,53 +239,20 @@ impl RioWorkspace {
                     self.close_terminal(tid, false);
                 }
             }
-            Command::ToggleSidebar => {
-                if self.showing_search {
-                    self.showing_search = false;
-                } else {
-                    let mut l = self.active_sidebar_layout();
-                    l.collapsed = !l.collapsed;
-                    self.set_active_sidebar_layout(l);
-                }
-                self.sync_preview_for_active_doc();
+            Command::ToggleSidebar => self.toggle_sidebar(),
+            Command::ToggleTerminalPanel => self.toggle_terminal_panel(),
+            Command::ToggleTerminalMaximized => self.toggle_maximized(),
+            Command::SplitTerminal(axis) => self.split_terminal(axis),
+            Command::OpenSidePreview => self.pick_side_preview(cx),
+            Command::CloseSidePreview => self.close_side_preview(),
+            Command::ReloadSidePreview => self.reload_side_preview(cx),
+            Command::ToggleSideSource => self.toggle_side_source(),
+            Command::ZoomTerminal => self.zoom_terminal(),
+            Command::FocusPane(direction) => {
+                self.console_layout.focus(direction, self.pane_bounds());
                 self.sync_terminal_sizes();
             }
-            Command::ToggleTerminalPanel => {
-                self.terminal_layout.mode = if self.terminal_layout.mode == TerminalMode::Hidden {
-                    TerminalMode::Split
-                } else {
-                    TerminalMode::Hidden
-                };
-                self.focus_region = if self.terminal_layout.mode != TerminalMode::Hidden {
-                    FocusRegion::Terminal
-                } else {
-                    FocusRegion::Editor
-                };
-                self.sync_preview_for_active_doc();
-                self.sync_terminal_sizes();
-            }
-            Command::ToggleTerminalMaximized => {
-                self.terminal_layout.mode = if self.terminal_layout.mode == TerminalMode::Expanded {
-                    TerminalMode::Split
-                } else {
-                    TerminalMode::Expanded
-                };
-                if self.terminal_layout.mode == TerminalMode::Expanded {
-                    self.focus_region = FocusRegion::Terminal;
-                }
-                self.sync_preview_for_active_doc();
-                self.sync_terminal_sizes();
-            }
-            Command::NewTerminal => {
-                self.spawn_terminal(None);
-                self.focus_region = FocusRegion::Terminal;
-                self.sync_preview_for_active_doc();
-                self.sync_terminal_sizes();
-            }
-            Command::ToggleTerminalSplit => {
-                self.toggle_terminal_split();
-                self.focus_region = FocusRegion::Terminal;
-            }
+            Command::NewTerminal => self.spawn_terminal(None),
             Command::CloseTerminal => {
                 if let Some(&id) = self.console_layout.current() {
                     self.close_terminal(id, false);
@@ -254,6 +261,11 @@ impl RioWorkspace {
             Command::ToggleTerminalFocus => {
                 if self.focus_region == FocusRegion::Terminal {
                     self.focus_region = FocusRegion::Editor;
+                    if self.terminal_layout.mode == TerminalMode::Expanded {
+                        self.terminal_layout.mode = TerminalMode::Split;
+                        self.sync_preview_for_active_doc();
+                        self.sync_terminal_sizes();
+                    }
                 } else {
                     if self.terminal_layout.mode == TerminalMode::Hidden {
                         self.terminal_layout.mode = TerminalMode::Split;
@@ -272,17 +284,6 @@ impl RioWorkspace {
             Command::TogglePreview => self.toggle_preview_mode(),
             Command::NextTab => self.cycle_document_tab(false),
             Command::PreviousTab => self.cycle_document_tab(true),
-            Command::SelectTerminal(idx) => {
-                if let Some(&id) = self.console_layout.items().get(idx) {
-                    if self.terminal_layout.mode == TerminalMode::Hidden {
-                        self.terminal_layout.mode = TerminalMode::Split;
-                    }
-                    self.console_layout.select(Some(id));
-                    self.focus_region = FocusRegion::Terminal;
-                    self.sync_preview_for_active_doc();
-                    self.sync_terminal_sizes();
-                }
-            }
             Command::Quit => {
                 let mut to_drop = Vec::new();
                 self.prepare_for_window_close(&mut to_drop);

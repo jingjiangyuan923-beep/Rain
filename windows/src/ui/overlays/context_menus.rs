@@ -14,9 +14,12 @@ use std::path::PathBuf;
 impl RioWorkspace {
     pub(in crate::ui) fn render_popup_menu(&self, menu: &PopupMenu, cx: &mut Context<Self>) -> Div {
         let (raw_x, raw_y, menu_w, mut items): (f32, f32, f32, Vec<AnyElement>) = match menu {
-            PopupMenu::TopMenu { name, x } => {
-                (*x, TOP_BAR_H, 248.0, self.build_top_menu_items(name, cx))
-            }
+            PopupMenu::TopMenu { name, x } => (
+                *x,
+                TOP_BAR_H,
+                if *name == "终端" { 300.0 } else { 248.0 },
+                self.build_top_menu_items(name, cx),
+            ),
             PopupMenu::ExplorerCreate { parent, x, y } => {
                 let p1 = parent.clone();
                 let p2 = parent.clone();
@@ -70,6 +73,9 @@ impl RioWorkspace {
         );
 
         let mut panel = div()
+            .id("popup-menu")
+            .max_h(px((self.window_size.1 - TOP_BAR_H - 10.).max(20.)))
+            .overflow_y_scroll()
             .absolute()
             .left(px(left))
             .top(px(top))
@@ -293,11 +299,6 @@ impl RioWorkspace {
         tid: u64,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let split_label = if self.console_layout.is_split() {
-            "取消终端分屏"
-        } else {
-            "左右分屏终端"
-        };
         let mut rows = vec![
             popup_item(
                 "重命名终端…",
@@ -305,9 +306,9 @@ impl RioWorkspace {
                 false,
                 cx.listener(move |this, _, window, cx| {
                     let cur = this
-                        .terminals
-                        .get(&tid)
-                        .and_then(|t| t.custom_name.clone())
+                        .console_layout
+                        .name(tid)
+                        .map(str::to_owned)
                         .unwrap_or_default();
                     this.open_modal(
                         ModalKind::RenameTerminal {
@@ -329,8 +330,6 @@ impl RioWorkspace {
                     this.close_popups();
                     this.reclaim_focus(window, cx);
                     this.spawn_terminal(None);
-                    this.focus_region = FocusRegion::Terminal;
-                    this.sync_terminal_sizes();
                     cx.notify();
                 }),
             ),
@@ -345,8 +344,6 @@ impl RioWorkspace {
                         this.close_popups();
                         this.reclaim_focus(window, cx);
                         this.spawn_terminal(Some(ShellChoice::BuiltinSh));
-                        this.focus_region = FocusRegion::Terminal;
-                        this.sync_terminal_sizes();
                         cx.notify();
                     }),
                 ));
@@ -359,8 +356,6 @@ impl RioWorkspace {
                     this.close_popups();
                     this.reclaim_focus(window, cx);
                     this.spawn_terminal(Some(ShellChoice::PowerShell));
-                    this.focus_region = FocusRegion::Terminal;
-                    this.sync_terminal_sizes();
                     cx.notify();
                 }),
             ));
@@ -372,32 +367,19 @@ impl RioWorkspace {
                     this.close_popups();
                     this.reclaim_focus(window, cx);
                     this.spawn_terminal(Some(ShellChoice::Cmd));
-                    this.focus_region = FocusRegion::Terminal;
-                    this.sync_terminal_sizes();
                     cx.notify();
                 }),
             ));
         }
-        rows.push(popup_item(
-            split_label,
-            "Ctrl+Shift+D",
-            false,
-            cx.listener(|this, _, window, cx| {
-                this.close_popups();
-                this.reclaim_focus(window, cx);
-                this.toggle_terminal_split();
-                this.focus_region = FocusRegion::Terminal;
-                cx.notify();
-            }),
-        ));
+        rows.extend(self.pane_menu_items(Some(tid), cx));
         rows.push(popup_sep());
         rows.push(popup_item(
-            "关闭终端",
+            "关闭整个终端标签",
             "",
             true,
             cx.listener(move |this, _, _, cx| {
                 this.close_popups();
-                this.close_terminal(tid, false);
+                this.close_terminal_tab(tid);
                 cx.notify();
             }),
         ));
@@ -409,12 +391,7 @@ impl RioWorkspace {
         tid: u64,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let split_label = if self.console_layout.is_split() {
-            "取消终端分屏"
-        } else {
-            "左右分屏终端"
-        };
-        vec![
+        let mut rows = vec![
             popup_item(
                 "复制可见输出",
                 "Ctrl+Shift+C",
@@ -467,26 +444,14 @@ impl RioWorkspace {
             ),
             popup_sep(),
             popup_item(
-                split_label,
-                "Ctrl+Shift+D",
-                false,
-                cx.listener(|this, _, window, cx| {
-                    this.close_popups();
-                    this.reclaim_focus(window, cx);
-                    this.toggle_terminal_split();
-                    this.focus_region = FocusRegion::Terminal;
-                    cx.notify();
-                }),
-            ),
-            popup_item(
                 "重命名终端…",
                 "",
                 false,
                 cx.listener(move |this, _, window, cx| {
                     let cur = this
-                        .terminals
-                        .get(&tid)
-                        .and_then(|t| t.custom_name.clone())
+                        .console_layout
+                        .name(tid)
+                        .map(str::to_owned)
                         .unwrap_or_default();
                     this.open_modal(
                         ModalKind::RenameTerminal {
@@ -508,11 +473,21 @@ impl RioWorkspace {
                     this.close_popups();
                     this.reclaim_focus(window, cx);
                     this.spawn_terminal(None);
-                    this.focus_region = FocusRegion::Terminal;
-                    this.sync_terminal_sizes();
                     cx.notify();
                 }),
             ),
-        ]
+        ];
+        rows.extend(self.pane_menu_items(Some(tid), cx));
+        rows.push(popup_item(
+            "关闭当前分屏",
+            "Ctrl+Shift+W",
+            true,
+            cx.listener(move |this, _, _, cx| {
+                this.close_popups();
+                this.close_terminal(tid, false);
+                cx.notify();
+            }),
+        ));
+        rows
     }
 }

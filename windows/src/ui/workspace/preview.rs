@@ -73,6 +73,7 @@ impl RioWorkspace {
             }
         }
         if self.terminal_layout.mode == TerminalMode::Expanded
+            || self.dragging.is_some()
             || self.modal.is_some()
             || self.popup_menu.is_some()
         {
@@ -110,6 +111,12 @@ impl RioWorkspace {
         } else {
             0.0
         };
+        // A native child would otherwise eat the mouse-down on a collapsed sidebar grip.
+        let x = if self.active_sidebar_layout().collapsed {
+            crate::terminal::view::TERM_PAD_X
+        } else {
+            x
+        };
         let w = (win_w - x).max(1.0);
         let h = (win_h - top_chrome - term_h - split_rule - find_h - STATUS_BAR_H).max(1.0);
         (x as f64, top_chrome as f64, w as f64, h as f64)
@@ -118,6 +125,7 @@ impl RioWorkspace {
     /// Reconciles the preview surface with the active document: reuses, repositions, hides,
     /// tears down or (re)creates the WebView2 host, and refreshes the image preview cache.
     pub(in crate::ui) fn sync_preview_for_active_doc(&mut self) {
+        self.sync_side_preview();
         self.preview_error = None;
         let Some(doc) = self.store.active() else {
             self.teardown_webview();
@@ -164,6 +172,7 @@ impl RioWorkspace {
 
         let rect = self.compute_preview_rect();
         let target = PreviewTarget {
+            terminal_preview: false,
             doc_id,
             path,
             kind,

@@ -280,10 +280,8 @@ impl RioWorkspace {
                 "新建终端",
                 "Ctrl+T",
                 cx.listener(|this, _, window, cx| {
-                    this.spawn_terminal(None);
-                    this.focus_region = FocusRegion::Terminal;
                     this.reclaim_focus(window, cx);
-                    this.sync_terminal_sizes();
+                    this.spawn_terminal(None);
                     cx.notify();
                 }),
             ))

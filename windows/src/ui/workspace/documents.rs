@@ -108,6 +108,7 @@ impl RioWorkspace {
     pub(super) fn finish_doc_activation(&mut self, doc_id: u64, path: &Path, focus_editor: bool) {
         if self.terminal_layout.mode == TerminalMode::Expanded {
             self.terminal_layout.mode = TerminalMode::Split;
+            self.sync_terminal_sizes();
         }
         if let Some(parent) = path.parent() {
             self.git_svc.discover_for(parent, &self.bg_tx);

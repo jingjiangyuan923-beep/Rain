@@ -1,7 +1,7 @@
 //! Windows 11 TSF / macOS IME composition and candidate window positioning (`EntityInputHandler`).
 
 use crate::editor::view::LINE_HEIGHT_PX;
-use crate::terminal::view::{TERM_CHAR_WIDTH_PX, TERM_LINE_HEIGHT_PX};
+use crate::terminal::view::{TERM_CHAR_WIDTH_PX, TERM_LINE_HEIGHT_PX, TERM_PAD_X, TERM_PAD_Y};
 use crate::ui::state::{FocusRegion, ModalKind, TOP_BAR_H};
 use crate::ui::workspace::geometry::{
     BREADCRUMB_H, FIND_BAR_H, MIN_EDITOR_W, SPLITTER_W, STATUS_BAR_H, TAB_STRIP_H,
@@ -119,28 +119,22 @@ impl RioWorkspace {
                 (x, y)
             }
             FocusRegion::Terminal => {
-                let avail_h = (win_h - TOP_BAR_H - STATUS_BAR_H).max(0.0);
-                let term_h = self.terminal_layout.height(avail_h);
-                let term_top = (win_h - STATUS_BAR_H - term_h + 32.0 + 6.0).max(40.0);
-                let right_w = (win_w - side_w - side_rule).max(200.0);
-                let split_offset = if let Some(split) = self.console_layout.split() {
-                    if self.console_layout.current() == Some(&split.right) {
-                        self.terminal_split_x(right_w) + 3.0
-                    } else {
-                        0.0
-                    }
-                } else {
-                    0.0
-                };
+                let bounds = self.terminal_bounds();
+                let pane = self
+                    .console_layout
+                    .current()
+                    .and_then(|id| self.console_layout.geometry(self.pane_bounds()).pane(*id))
+                    .unwrap_or_default();
                 let (col, row) = self
                     .console_layout
                     .current()
                     .and_then(|id| self.term_snapshots.get(id))
                     .map(|s| (s.cursor_col as f32, s.cursor_row as f32))
                     .unwrap_or((0.0, 0.0));
-                let x = (side_w + side_rule + split_offset + 16.0 + col * TERM_CHAR_WIDTH_PX)
-                    .min(win_w - 40.0);
-                let y = (term_top + row * TERM_LINE_HEIGHT_PX).min(win_h - 36.0);
+                let x =
+                    (bounds.x + pane.x + TERM_PAD_X + col * TERM_CHAR_WIDTH_PX).min(win_w - 40.0);
+                let y =
+                    (bounds.y + pane.y + TERM_PAD_Y + row * TERM_LINE_HEIGHT_PX).min(win_h - 36.0);
                 (x, y)
             }
             FocusRegion::FindBar => {

@@ -19,11 +19,12 @@ pub(super) enum FocusRegion {
     Modal,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) enum DragKind {
     Sidebar,
     Terminal,
-    TerminalSplit,
+    Preview,
+    TerminalSplit(crate::core::console_layout::Divider),
 }
 
 #[derive(Debug, Clone)]
@@ -92,7 +93,7 @@ pub(super) enum ModalKind {
         replacement: String,
     },
     ConfirmCloseTerminal {
-        term_id: u64,
+        ids: Vec<u64>,
     },
     ConfirmSwitchProject {
         folder: PathBuf,

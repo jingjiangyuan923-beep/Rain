@@ -1,11 +1,12 @@
 //! Interactive terminal session backed by:
 //! - Windows 11 inbox ConPTY (`CreatePseudoConsole`) + Windows Job Object (`KILL_ON_JOB_CLOSE`)
 //! - Unix PTY (`openpty`) on macOS for local UI/terminal development
-//! - `alacritty_terminal` VT100/xterm state machine with 5,000-line scrollback and
+//! - `alacritty_terminal` VT100/xterm state machine with 10,000-line scrollback and
 //!   synchronized-update (`CSI ? 2026 h` / `CSI ? 2026 l`) timeout recovery.
 
 #[cfg(windows)]
 mod conpty;
+mod directory;
 mod reader;
 mod snapshot;
 #[cfg(unix)]
@@ -52,6 +53,7 @@ impl Dimensions for GridSize {
 #[derive(Clone, Default)]
 pub(super) struct RioTermListener {
     pub title: Arc<Mutex<Option<String>>>,
+    pub directory: Arc<Mutex<Option<PathBuf>>>,
     pub dirty: Arc<AtomicBool>,
     pub sync_pending: Arc<AtomicBool>,
     pub write_back: Arc<Mutex<Vec<u8>>>,
@@ -162,7 +164,7 @@ pub struct TerminalSession {
     pub number: usize,
     pub shell_kind: ShellKind,
     pub default_name: String,
-    pub custom_name: Option<String>,
+    pub launch: ShellLaunchSpec,
     pub working_dir: PathBuf,
     engine: Arc<Mutex<TermEngine>>,
     listener: RioTermListener,
@@ -218,8 +220,8 @@ impl TerminalSession {
             id,
             number,
             shell_kind: launch.kind,
-            default_name: launch.display_name,
-            custom_name: None,
+            default_name: launch.display_name.clone(),
+            launch,
             working_dir,
             engine,
             listener,
@@ -229,16 +231,19 @@ impl TerminalSession {
         })
     }
 
+    pub fn current_directory(&self) -> PathBuf {
+        self.listener
+            .directory
+            .lock()
+            .clone()
+            .unwrap_or_else(|| self.working_dir.clone())
+    }
+
     pub fn last_size(&self) -> (u16, u16) {
         self.last_size
     }
 
     pub fn display_title(&self) -> String {
-        if let Some(ref custom) = self.custom_name {
-            if !custom.trim().is_empty() {
-                return custom.clone();
-            }
-        }
         if let Some(ref osc_title) = *self.listener.title.lock() {
             if let Some(clean) = clean_osc_title(osc_title) {
                 return clean.to_string();
@@ -285,6 +290,7 @@ impl TerminalSession {
         };
         self.engine.lock().term.resize(size);
         self.backend.resize(cols, rows);
+        self.listener.dirty.store(true, Ordering::Release);
     }
 
     /// Scroll history lines (positive = scroll up into history, negative = scroll down).

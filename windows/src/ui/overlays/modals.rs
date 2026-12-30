@@ -260,7 +260,7 @@ impl RioWorkspace {
                             )),
                     );
             }
-            ModalKind::ConfirmCloseTerminal { .. } => {
+            ModalKind::ConfirmCloseTerminal { ids } => {
                 card = card
                     .child(
                         div()
@@ -273,7 +273,7 @@ impl RioWorkspace {
                         div()
                             .text_size(px(12.5))
                             .text_color(rgb(colors::MUTED))
-                            .child("关闭将通过 Windows Job Object 结束该会话及其子进程。"),
+                            .child(format!("将结束 {} 个终端会话及其子进程。", ids.len())),
                     );
             }
             ModalKind::ConfirmSwitchProject { folder } => {

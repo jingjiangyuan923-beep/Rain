@@ -21,10 +21,16 @@ pub(super) fn spawn_pty_reader_thread(
         .name("rio-pty-reader".into())
         .spawn(move || {
             let mut buf = [0u8; 8192];
+            let mut parser = alacritty_terminal::vte::Parser::new();
+            let mut reports = super::directory::DirectoryReports::default();
             loop {
                 match reader.read(&mut buf) {
                     Ok(0) | Err(_) => break,
                     Ok(n) => {
+                        parser.advance(&mut reports, &buf[..n]);
+                        if let Some(path) = reports.0.take() {
+                            *listener.directory.lock() = Some(path);
+                        }
                         let (rendered, pending_sync) =
                             engine.lock().advance_bytes(&buf[..n], Instant::now());
                         listener.sync_pending.store(pending_sync, Ordering::Release);

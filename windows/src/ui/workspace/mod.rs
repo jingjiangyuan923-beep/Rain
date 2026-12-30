@@ -135,10 +135,11 @@ pub struct RioWorkspace {
     pub(super) image_cache: Option<ImagePreviewCache>,
 
     // Integrated Multi-Tab & Split Terminal Console
+    pub(super) side_preview: crate::ui::terminal_preview::SidePreview,
     pub(super) terminal_layout: TerminalLayout,
-    pub(super) terminal_split_ratio: f32,
+    pub(super) terminal_scroll: gpui::ScrollHandle,
     pub(super) default_shell: ShellChoice,
-    pub(super) console_layout: ConsoleLayout<u64>,
+    pub(super) console_layout: ConsoleLayout,
     pub(super) terminals: HashMap<u64, TerminalSession>,
     pub(super) term_snapshots: HashMap<u64, TerminalSnapshot>,
     pub(super) next_term_id: u64,
@@ -234,10 +235,11 @@ impl RioWorkspace {
             preview_error: None,
             image_cache: None,
 
+            side_preview: Default::default(),
             terminal_layout: TerminalLayout::default(),
-            terminal_split_ratio: 0.5,
+            terminal_scroll: gpui::ScrollHandle::new(),
             default_shell,
-            console_layout: ConsoleLayout::new(),
+            console_layout: ConsoleLayout::default(),
             terminals: HashMap::new(),
             term_snapshots: HashMap::new(),
             next_term_id: 1,
@@ -271,7 +273,7 @@ impl RioWorkspace {
             ws.open_project_folder(last);
         }
 
-        if ws.console_layout.items().is_empty() {
+        if ws.console_layout.current().is_none() {
             ws.spawn_terminal(None);
         }
         if ws.store.active().is_none() && ws.terminal_layout.mode != TerminalMode::Hidden {
@@ -295,8 +297,8 @@ impl RioWorkspace {
             host.set_visible(false);
             to_drop.push(host);
         }
-        to_drop.append(&mut self.pending_webview_drops);
         self.terminate_all_terminals();
+        to_drop.append(&mut self.pending_webview_drops);
         self.fs_watch.stop();
     }
 
@@ -305,8 +307,9 @@ impl RioWorkspace {
         for (_, mut term) in self.terminals.drain() {
             term.terminate();
         }
+        self.clear_side_preview();
         self.term_snapshots.clear();
-        self.console_layout.reset();
+        self.console_layout = ConsoleLayout::default();
     }
 
     pub(in crate::ui) fn show_toast(&mut self, msg: impl Into<String>) {
@@ -337,6 +340,7 @@ impl RioWorkspace {
             start_sidebar: self.active_sidebar_layout(),
             start_terminal: self.terminal_layout,
         });
+        self.sync_preview_for_active_doc();
     }
 
     pub(in crate::ui) fn reclaim_focus(&self, window: &mut Window, cx: &mut Context<Self>) {

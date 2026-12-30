@@ -12,7 +12,7 @@ use std::path::PathBuf;
 #[cfg(windows)]
 use std::sync::OnceLock;
 
-pub const TERMINAL_SCROLLBACK_LINES: usize = 5_000;
+pub const TERMINAL_SCROLLBACK_LINES: usize = 10_000;
 
 const STRIPPED_ENV_KEYS: &[&str] = &[
     "TERM_PROGRAM_VERSION",
@@ -238,7 +238,7 @@ open()  { cmd.exe /c start "" "$@"; }
 win()   { cmd.exe /c "$@"; }
 pw()    { powershell.exe -NoLogo -NoProfile -Command "$@"; }
 
-PS1='\[\033[38;2;145;182;240m\]\W\[\033[0m\] \[\033[38;2;133;142;156m\]$\[\033[0m\] '
+PS1='\[\033]9;9;$PWD\007\]\[\033[38;2;145;182;240m\]\W\[\033[0m\] \[\033[38;2;133;142;156m\]$\[\033[0m\] '
 [ -f "$HOME/.rio_shrc" ] && . "$HOME/.rio_shrc"
 "#;
 

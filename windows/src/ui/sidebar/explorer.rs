@@ -18,6 +18,21 @@ use gpui::{
 use std::path::PathBuf;
 use std::thread;
 
+struct DraggedEntry(String);
+
+impl gpui::Render for DraggedEntry {
+    fn render(&mut self, _: &mut gpui::Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .px(px(8.))
+            .py(px(4.))
+            .rounded(px(4.))
+            .text_size(px(13.))
+            .bg(rgb(colors::RAISED))
+            .text_color(rgb(colors::FG))
+            .child(self.0.clone())
+    }
+}
+
 impl RioWorkspace {
     pub(super) fn render_explorer_sidebar(&self, width: f32, cx: &mut Context<Self>) -> Div {
         let rows = self.tree.flat_rows();
@@ -190,25 +205,35 @@ impl RioWorkspace {
                             s.bg(rgb(colors::RAISED))
                         }
                     })
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
-                            this.close_popups();
-                            this.tree.selected = Some(click_path.clone());
-                            this.focus_region = FocusRegion::Explorer;
-                            this.reclaim_focus(window, cx);
-                            if is_folder {
-                                let (_exp, git_dirs) = this.tree.toggle_expand(&click_path);
-                                for g in git_dirs {
-                                    this.git_svc.discover_for(&g, &this.bg_tx);
-                                }
-                            } else {
-                                let focus_ed = ev.click_count >= 2;
-                                this.open_file(click_path.clone(), focus_ed);
+                    .on_drag(click_path.clone(), |path, _, _, cx| {
+                        cx.new(|_| {
+                            DraggedEntry(
+                                path.file_name()
+                                    .unwrap_or_default()
+                                    .to_string_lossy()
+                                    .into_owned(),
+                            )
+                        })
+                    })
+                    .on_click(cx.listener(move |this, ev: &gpui::ClickEvent, window, cx| {
+                        if ev.is_right_click() || ev.is_middle_click() {
+                            return;
+                        }
+                        this.close_popups();
+                        this.tree.selected = Some(click_path.clone());
+                        this.focus_region = FocusRegion::Explorer;
+                        this.reclaim_focus(window, cx);
+                        if is_folder {
+                            let (_exp, git_dirs) = this.tree.toggle_expand(&click_path);
+                            for g in git_dirs {
+                                this.git_svc.discover_for(&g, &this.bg_tx);
                             }
-                            cx.notify();
-                        }),
-                    )
+                        } else {
+                            let focus_ed = ev.click_count() >= 2;
+                            this.open_file(click_path.clone(), focus_ed);
+                        }
+                        cx.notify();
+                    }))
                     .on_mouse_down(
                         MouseButton::Right,
                         cx.listener(move |this, ev: &MouseDownEvent, window, cx| {

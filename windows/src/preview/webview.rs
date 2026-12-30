@@ -48,6 +48,7 @@ fn build_response(
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PreviewTarget {
     pub doc_id: u64,
+    pub terminal_preview: bool,
     pub path: PathBuf,
     pub kind: PreviewKind,
     pub interactive_html: bool,
@@ -113,6 +114,13 @@ impl PreviewWebHost {
                 let script = load_bundled_script("Markdown", "editor.js").ok_or_else(|| {
                     "缺少 Markdown 编辑脚本 (assets/Markdown/editor.js)".to_string()
                 })?;
+                // Render with the bundled parser, then detach the editable DOM and its handlers.
+                let script = if target.terminal_preview {
+                    builder = builder.with_focused(false).with_visible(false);
+                    format!("{READONLY_SETUP}\n{script}\n{READONLY_FINISH}")
+                } else {
+                    script
+                };
                 let root_dir = target
                     .path
                     .parent()
@@ -313,6 +321,12 @@ impl PreviewWebHost {
         let _ = self.webview.set_bounds(rect);
     }
 
+    pub fn toggle_terminal_source(&self) {
+        if self.target.terminal_preview {
+            let _ = self.webview.evaluate_script("window.rioToggleSource?.()");
+        }
+    }
+
     pub fn set_visible(&self, visible: bool) {
         let _ = self.webview.set_visible(visible);
     }
@@ -360,6 +374,38 @@ impl PreviewWebHost {
         out
     }
 }
+
+const READONLY_SETUP: &str = r#"
+const rioText = new TextDecoder().decode(Uint8Array.from(atob(document.getElementById('rain-source').textContent), c=>c.charCodeAt(0)));
+"#;
+
+const READONLY_FINISH: &str = r#"
+const rioContent = document.querySelector('.ProseMirror')?.cloneNode(true);
+const rioSource = document.createElement('pre');
+rioSource.style.whiteSpace = 'pre-wrap';
+rioSource.textContent = rioText;
+if (rioContent) {
+    rioContent.setAttribute('contenteditable','false');
+    rioContent.setAttribute('aria-label','Markdown 只读预览');
+    rioContent.querySelectorAll('input').forEach(el=>el.disabled=true);
+    rioContent.querySelectorAll('a').forEach(el=>el.removeAttribute('href'));
+    document.body.replaceChildren(rioContent);
+} else {
+    document.body.replaceChildren(rioSource);
+}
+delete window.rainCommand;
+window.rioToggleSource = () => {
+    if (rioContent) document.body.replaceChildren(rioSource.isConnected ? rioContent : rioSource);
+};
+window.addEventListener('keydown', e=>{
+    if (!e.ctrlKey) return;
+    const key=e.key.toLowerCase();
+    const action=e.shiftKey && (key==='b' || key==='w') ? 'close' : e.altKey && key==='r' ? 'reload' : e.altKey && key==='v' ? 'source' : null;
+    if (!action) return;
+    e.preventDefault();
+    window.webkit.messageHandlers.rainChange.postMessage({action});
+});
+"#;
 
 fn wrap_on_dom_ready(script: &str) -> String {
     format!(

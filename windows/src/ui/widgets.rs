@@ -127,6 +127,7 @@ pub fn popup_item(
         .mx(px(4.0))
         .px(px(10.0))
         .h(px(26.0))
+        .flex_shrink_0()
         .rounded(px(4.0))
         .cursor_pointer()
         .hover(|s| s.bg(rgb(colors::SELECTED)))

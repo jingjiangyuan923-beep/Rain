@@ -6,6 +6,8 @@ use crate::core::theme::{colors, font_size, fonts};
 use crate::terminal::session::TerminalSnapshot;
 use gpui::{div, prelude::*, px, rgb, Keystroke, SharedString};
 
+pub const TERM_PAD_X: f32 = 10.;
+pub const TERM_PAD_Y: f32 = 6.;
 pub const TERM_LINE_HEIGHT_PX: f32 = 19.5;
 pub const TERM_CHAR_WIDTH_PX: f32 = 8.6;
 
@@ -144,8 +146,8 @@ pub fn render_terminal_grid(snapshot: &TerminalSnapshot, focused: bool) -> gpui:
         .flex()
         .flex_col()
         .size_full()
-        .px(px(10.0))
-        .py(px(6.0))
+        .px(px(TERM_PAD_X))
+        .py(px(TERM_PAD_Y))
         .bg(rgb(colors::CONSOLE))
         .font_family(fonts::MONO_FAMILY)
         .text_size(px(font_size::TERMINAL))

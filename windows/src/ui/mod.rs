@@ -8,6 +8,7 @@ pub mod sidebar;
 pub mod state;
 pub mod statusbar;
 pub mod terminal_pane;
+mod terminal_preview;
 pub mod titlebar;
 pub mod widgets;
 pub mod workspace;

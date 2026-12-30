@@ -10,7 +10,7 @@ use crate::platform::{
     is_cursor_over_win11_window, is_win11_maximized, request_win11_close, toggle_win11_maximize,
 };
 use crate::ui::icons::{icon, rio_badge_image, Icon};
-use crate::ui::state::{FocusRegion, ModalKind, PopupMenu, TOP_BAR_H};
+use crate::ui::state::{ModalKind, PopupMenu, TOP_BAR_H};
 use crate::ui::widgets::tooltip_view;
 use crate::ui::workspace::RioWorkspace;
 use gpui::{
@@ -34,7 +34,8 @@ impl RioWorkspace {
             .unwrap_or("打开文件夹")
             .to_string();
 
-        let side_open = !self.active_sidebar_layout().collapsed;
+        let expanded = self.terminal_layout.mode == TerminalMode::Expanded;
+        let side_open = self.sidebar_width() > 0.;
         let term_open = self.terminal_layout.mode != TerminalMode::Hidden;
 
         #[cfg(windows)]
@@ -61,7 +62,13 @@ impl RioWorkspace {
         };
 
         // Left: Rio mini squircle badge (Win11) + compact menus + native drag spacer
-        let mut left_cluster = div().flex().flex_row().items_center().h_full().flex_1();
+        let mut left_cluster = div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .h_full()
+            .when(!expanded, |s| s.flex_1())
+            .when(expanded, |s| s.flex_shrink_0());
 
         if cfg!(target_os = "macos") {
             left_cluster = left_cluster.pl(px(76.0));
@@ -141,12 +148,16 @@ impl RioWorkspace {
             div()
                 .flex_1()
                 .h_full()
+                .min_w(px(32.))
                 .window_control_area(WindowControlArea::Drag),
         );
 
         // Center: sleek project switcher pill
         let center_folder = div()
             .id("top-project-pill")
+            .max_w(px(200.))
+            .overflow_hidden()
+            .whitespace_nowrap()
             .flex()
             .flex_row()
             .items_center()
@@ -184,11 +195,13 @@ impl RioWorkspace {
             .items_center()
             .justify_end()
             .h_full()
-            .flex_1()
+            .when(!expanded, |s| s.flex_1())
+            .when(expanded, |s| s.flex_shrink_0())
             .child(
                 div()
                     .flex_1()
                     .h_full()
+                    .min_w(px(32.))
                     .window_control_area(WindowControlArea::Drag),
             )
             .child(
@@ -220,14 +233,15 @@ impl RioWorkspace {
                                 cx.listener(|this, _, window, cx| {
                                     cx.stop_propagation();
                                     this.close_popups();
-                                    if this.showing_search && !this.search_layout.collapsed {
-                                        this.showing_search = false;
-                                        this.focus_region = FocusRegion::Explorer;
+                                    if this.terminal_layout.mode != TerminalMode::Expanded
+                                        && this.showing_search
+                                        && !this.search_layout.collapsed
+                                    {
+                                        this.toggle_sidebar();
                                     } else {
                                         this.open_project_search(false);
                                     }
                                     this.reclaim_focus(window, cx);
-                                    this.sync_preview_for_active_doc();
                                     cx.notify();
                                 }),
                             )
@@ -263,16 +277,8 @@ impl RioWorkspace {
                                 cx.listener(|this, _, window, cx| {
                                     cx.stop_propagation();
                                     this.close_popups();
-                                    if this.showing_search {
-                                        this.showing_search = false;
-                                    } else {
-                                        let mut l = this.active_sidebar_layout();
-                                        l.collapsed = !l.collapsed;
-                                        this.set_active_sidebar_layout(l);
-                                    }
+                                    this.toggle_sidebar();
                                     this.reclaim_focus(window, cx);
-                                    this.sync_preview_for_active_doc();
-                                    this.sync_terminal_sizes();
                                     cx.notify();
                                 }),
                             )
@@ -308,20 +314,8 @@ impl RioWorkspace {
                                 cx.listener(|this, _, window, cx| {
                                     cx.stop_propagation();
                                     this.close_popups();
-                                    this.terminal_layout.mode =
-                                        if this.terminal_layout.mode == TerminalMode::Hidden {
-                                            TerminalMode::Split
-                                        } else {
-                                            TerminalMode::Hidden
-                                        };
-                                    if this.terminal_layout.mode != TerminalMode::Hidden {
-                                        this.focus_region = FocusRegion::Terminal;
-                                    } else {
-                                        this.focus_region = FocusRegion::Editor;
-                                    }
+                                    this.toggle_terminal_panel();
                                     this.reclaim_focus(window, cx);
-                                    this.sync_preview_for_active_doc();
-                                    this.sync_terminal_sizes();
                                     cx.notify();
                                 }),
                             )
@@ -434,7 +428,10 @@ impl RioWorkspace {
             .border_b_1()
             .border_color(rgb(colors::BORDER))
             .child(left_cluster)
-            .child(center_folder)
+            .when(!expanded || self.window_size.0 >= 1160., |bar| {
+                bar.child(center_folder)
+            })
+            .when(expanded, |bar| bar.child(self.render_terminal_header(cx)))
             .child(right_cluster)
     }
 }

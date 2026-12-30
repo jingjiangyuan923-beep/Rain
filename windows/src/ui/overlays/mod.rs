@@ -288,14 +288,7 @@ impl RioWorkspace {
                 }
             }
             ModalKind::RenameTerminal { term_id, input } => {
-                if let Some(term) = self.terminals.get_mut(&term_id) {
-                    let trimmed = input.trim();
-                    term.custom_name = if trimmed.is_empty() {
-                        None
-                    } else {
-                        Some(trimmed.to_string())
-                    };
-                }
+                self.console_layout.rename(term_id, &input);
             }
             ModalKind::ConfirmDelete { path } => {
                 self.flush_all_dirty_sync();
@@ -308,8 +301,8 @@ impl RioWorkspace {
             ModalKind::ConfirmReplaceAll { hits, replacement } => {
                 self.execute_project_replace(&hits, &replacement);
             }
-            ModalKind::ConfirmCloseTerminal { term_id } => {
-                self.close_terminal(term_id, true);
+            ModalKind::ConfirmCloseTerminal { ids } => {
+                self.close_terminals(ids, true);
             }
             ModalKind::ConfirmSwitchProject { folder } => {
                 self.pre_modal_focus = None;

@@ -5,6 +5,8 @@
 //! `Ctrl+C/D/P/R/W/A/E/U/K/L/Z`). Region-local keys such as caret movement or text-field
 //! editing are handled by the focused region, not here.
 
+use super::console_layout::{Axis, Direction};
+
 /// A key press reduced to what the shortcut table cares about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct KeyChord<'a> {
@@ -40,7 +42,13 @@ pub enum Command {
     ToggleTerminalPanel,
     ToggleTerminalMaximized,
     NewTerminal,
-    ToggleTerminalSplit,
+    SplitTerminal(Axis),
+    ZoomTerminal,
+    OpenSidePreview,
+    CloseSidePreview,
+    ToggleSideSource,
+    ReloadSidePreview,
+    FocusPane(Direction),
     CloseTerminal,
     /// Move focus between the terminal and the editor, revealing the terminal if hidden.
     ToggleTerminalFocus,
@@ -53,8 +61,6 @@ pub enum Command {
     TogglePreview,
     NextTab,
     PreviousTab,
-    /// Select the n-th terminal tab (0-based).
-    SelectTerminal(usize),
     Quit,
 }
 
@@ -68,6 +74,23 @@ pub fn resolve(chord: KeyChord<'_>, context: KeyContext) -> Option<Command> {
         alt,
     } = chord;
 
+    if primary && alt && !shift {
+        match key {
+            "o" => return Some(Command::OpenSidePreview),
+            "r" if context == KeyContext::Terminal => return Some(Command::ReloadSidePreview),
+            "v" if context == KeyContext::Terminal => return Some(Command::ToggleSideSource),
+            _ => {}
+        }
+    }
+    if primary && alt && !shift && context == KeyContext::Terminal {
+        return Some(Command::FocusPane(match key {
+            "left" => Direction::Left,
+            "right" => Direction::Right,
+            "up" => Direction::Up,
+            "down" => Direction::Down,
+            _ => return None,
+        }));
+    }
     if primary && !alt {
         return match context {
             KeyContext::Terminal => terminal_binding(key, shift),
@@ -106,7 +129,7 @@ fn terminal_binding(key: &str, shift: bool) -> Option<Command> {
         ("j", false) => Some(Command::ToggleTerminalPanel),
         ("t", false) => Some(Command::NewTerminal),
         ("`", false) => Some(Command::ToggleTerminalFocus),
-        (_, false) => terminal_index(key).map(Command::SelectTerminal),
+        (_, false) => None,
         // Ctrl+Shift+C / Ctrl+Shift+V are the terminal's own copy / paste. Ctrl+Shift+Tab stays
         // with the terminal too, matching plain Ctrl+Tab.
         ("c" | "v" | "tab", true) => None,
@@ -126,10 +149,13 @@ fn workspace_binding(key: &str, shift: bool) -> Option<Command> {
         ("w", false) => Command::CloseTab,
         ("w", true) => Command::CloseTerminal,
         ("b", false) => Command::ToggleSidebar,
+        ("b", true) => Command::CloseSidePreview,
         ("j", false) => Command::ToggleTerminalPanel,
         ("j", true) => Command::ToggleTerminalMaximized,
         ("t", _) => Command::NewTerminal,
-        ("d", _) => Command::ToggleTerminalSplit,
+        ("e", true) => Command::SplitTerminal(Axis::Down),
+        ("enter", true) => Command::ZoomTerminal,
+        ("d", _) => Command::SplitTerminal(Axis::Right),
         ("`", false) => Command::ToggleTerminalFocus,
         ("f", false) => Command::Find,
         ("r" | "h", false) => Command::Replace,
@@ -139,18 +165,9 @@ fn workspace_binding(key: &str, shift: bool) -> Option<Command> {
         ("tab", false) => Command::NextTab,
         ("tab", true) => Command::PreviousTab,
         ("q", false) => Command::Quit,
-        (_, false) => return terminal_index(key).map(Command::SelectTerminal),
         _ => return None,
     };
     Some(command)
-}
-
-/// `"1"`..=`"9"` -> terminal index 0..=8.
-fn terminal_index(key: &str) -> Option<usize> {
-    match key.as_bytes() {
-        [digit @ b'1'..=b'9'] => Some(usize::from(digit - b'1')),
-        _ => None,
-    }
 }
 
 /// Parse a `Go to Line` input string (`"42"` or `"42:10"`) into 1-based `(line, col)`.
@@ -216,14 +233,14 @@ mod tests {
     }
 
     #[test]
-    fn terminal_keeps_layout_toggles_and_terminal_switching() {
+    fn terminal_keeps_layout_toggles_without_number_shortcuts() {
         let t = KeyContext::Terminal;
         assert_eq!(resolve(ctrl("b"), t), Some(Command::ToggleSidebar));
         assert_eq!(resolve(ctrl("j"), t), Some(Command::ToggleTerminalPanel));
         assert_eq!(resolve(ctrl("t"), t), Some(Command::NewTerminal));
         assert_eq!(resolve(ctrl("`"), t), Some(Command::ToggleTerminalFocus));
-        assert_eq!(resolve(ctrl("1"), t), Some(Command::SelectTerminal(0)));
-        assert_eq!(resolve(ctrl("9"), t), Some(Command::SelectTerminal(8)));
+        assert_eq!(resolve(ctrl("1"), t), None);
+        assert_eq!(resolve(ctrl("9"), t), None);
     }
 
     #[test]
@@ -237,7 +254,7 @@ mod tests {
         assert_eq!(resolve(ctrl_shift("w"), t), Some(Command::CloseTerminal));
         assert_eq!(
             resolve(ctrl_shift("d"), t),
-            Some(Command::ToggleTerminalSplit)
+            Some(Command::SplitTerminal(Axis::Right))
         );
         assert_eq!(
             resolve(ctrl_shift("j"), t),
@@ -281,9 +298,12 @@ mod tests {
         assert_eq!(resolve(ctrl("tab"), w), Some(Command::NextTab));
         assert_eq!(resolve(ctrl_shift("tab"), w), Some(Command::PreviousTab));
         assert_eq!(resolve(ctrl("`"), w), Some(Command::ToggleTerminalFocus));
-        assert_eq!(resolve(ctrl("d"), w), Some(Command::ToggleTerminalSplit));
+        assert_eq!(
+            resolve(ctrl("d"), w),
+            Some(Command::SplitTerminal(Axis::Right))
+        );
         assert_eq!(resolve(ctrl("q"), w), Some(Command::Quit));
-        assert_eq!(resolve(ctrl("3"), w), Some(Command::SelectTerminal(2)));
+        assert_eq!(resolve(ctrl("3"), w), None);
     }
 
     #[test]
@@ -326,7 +346,54 @@ mod tests {
     }
 
     #[test]
-    fn ctrl_alt_chords_are_not_shortcuts() {
+    fn terminal_split_zoom_and_focus() {
+        let t = KeyContext::Terminal;
+        assert_eq!(
+            resolve(ctrl_shift("e"), t),
+            Some(Command::SplitTerminal(Axis::Down))
+        );
+        assert_eq!(resolve(ctrl_shift("enter"), t), Some(Command::ZoomTerminal));
+        for (key, dir) in [
+            ("left", Direction::Left),
+            ("right", Direction::Right),
+            ("up", Direction::Up),
+            ("down", Direction::Down),
+        ] {
+            let chord = KeyChord {
+                alt: true,
+                ..ctrl(key)
+            };
+            assert_eq!(resolve(chord, t), Some(Command::FocusPane(dir)));
+            assert_eq!(resolve(chord, KeyContext::Workspace), None);
+        }
+    }
+
+    #[test]
+    fn side_preview_does_not_replace_terminal_paste_or_history() {
+        let t = KeyContext::Terminal;
+        for (key, cmd) in [
+            ("o", Command::OpenSidePreview),
+            ("v", Command::ToggleSideSource),
+            ("r", Command::ReloadSidePreview),
+        ] {
+            assert_eq!(
+                resolve(
+                    KeyChord {
+                        alt: true,
+                        ..ctrl(key)
+                    },
+                    t
+                ),
+                Some(cmd)
+            );
+            assert_eq!(resolve(ctrl(key), t), None);
+        }
+        assert_eq!(resolve(ctrl_shift("b"), t), Some(Command::CloseSidePreview));
+        assert_eq!(resolve(ctrl_shift("v"), t), None);
+    }
+
+    #[test]
+    fn unrelated_ctrl_alt_chords_are_not_shortcuts() {
         let chord = KeyChord {
             alt: true,
             ..ctrl("p")
