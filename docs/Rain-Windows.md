@@ -4,13 +4,33 @@
 
 **Rio** 是 RainIDE 面向 **Windows 11（64 位 ARM64 / x64）** 的原生项目编辑器与集成终端，基于 **Rust + GPUI（Direct3D 11 + DirectWrite）+ `ropey` + Tree-sitter + `alacritty_terminal` + Win11 ConPTY** 构建。全部源码、打包资源、单元测试与脚本集中在 [windows/](../windows/) 目录下，与 macOS 工程相互独立。
 
-[设计特点](#设计特点) · [模块化架构](#模块化架构) · [内置混合终端](#内置混合终端) · [编辑与文档预览](#编辑与文档预览) · [常用快捷键](#常用快捷键) · [实测性能与边界](#实测性能与边界) · [构建与打包](#构建与打包)
+[下载与首次运行](#下载与首次运行) · [设计特点](#设计特点) · [模块化架构](#模块化架构) · [内置混合终端](#内置混合终端) · [编辑与文档预览](#编辑与文档预览) · [常用快捷键](#常用快捷键) · [实测性能与边界](#实测性能与边界) · [构建与打包](#构建与打包)
+
+## 下载与首次运行
+
+**Rio 0.2.0-rc.1** 是 Windows 11 预发布版。本次在 macOS 上交叉构建，尚未在 Windows 实机验证。需要已发布的稳定版时，可下载 [Rio 0.1.0](https://github.com/jingjiangyuan923/Rain/releases/tag/v1.3.1)。
+
+| 设置 → 系统 → 系统信息 → 系统类型 | 下载 | ZIP 大小 | 解压后 |
+|---|---|---:|---:|
+| 基于 x64 的处理器（Intel、AMD） | [Rio-Windows-x64.zip](https://raw.githubusercontent.com/jingjiangyuan923/Rain/rio-downloads/0.2.0-rc.1/Rio-Windows-x64.zip) | 6.15 MiB | 28.06 MiB |
+| 基于 ARM64 的处理器（如骁龙） | [Rio-Windows-arm64.zip](https://raw.githubusercontent.com/jingjiangyuan923/Rain/rio-downloads/0.2.0-rc.1/Rio-Windows-arm64.zip) | 5.86 MiB | 27.22 MiB |
+
+1. 在下载目录打开 PowerShell，运行以下命令。将输出与 [SHA-256 校验清单](https://raw.githubusercontent.com/jingjiangyuan923/Rain/rio-downloads/0.2.0-rc.1/SHA256SUMS.txt) 中同名文件的值逐位核对。
+
+   ```powershell
+   Get-FileHash .\Rio-Windows-*.zip -Algorithm SHA256
+   ```
+
+2. 把 ZIP 完整解压到新目录，保留 `assets` 和 `tools`，双击 `Rio.exe`。升级时先退出旧版，确认新版本可用后再清理旧目录。
+3. 按 `Ctrl+O` 打开项目，按 `Ctrl+T` 新建终端。按 `Ctrl+Shift+D` 向右分屏，按 `Ctrl+Shift+E` 向下分屏，再按 `Ctrl+Shift+J` 最大化或还原。更多操作见[内置混合终端](#内置混合终端)。
+
+[本次更新说明与 BusyBox 源码](https://github.com/jingjiangyuan923/Rain/tree/rio-downloads/0.2.0-rc.1)
 
 ## 设计特点
 
 - **按需挂载 WebView2**：编辑源码、浏览目录树、跨文件搜索和运行终端时不加载 WebView2；仅在打开 Markdown 文档预览或终端侧边预览、HTML、PDF、Office 文档或视频时按需创建系统自带的 WebView2 宿主，切回源码或关闭预览标签后立即销毁。
 - **项目与编辑工作流**：支持 `Ctrl+P` 模糊快速打开项目文件、`Ctrl+G` 跳转到行与列、`Ctrl+F` / `Ctrl+H` 自动带入当前选中文本查找替换，以及 `Ctrl+Shift+F` / `Ctrl+Shift+H` 多线程跨文件查找与基于 SHA-256 指纹校验的替换。
-- **不设人工大小硬上限**：不对打开文件的体积、语法高亮长度、搜索文件体积、搜索命中条数或 XLSX 行列数设置硬编码上限；超过 2 MiB 的文本文件自动转入后台线程解码并构建 `ropey::Rope`。
+- **大文件处理**　超过 2 MiB 的文本文件由后台线程解码并构建 `ropey::Rope`。终端侧边的只读 Markdown 预览单独限制为 4 MiB。
 - **原生 Windows 11 桌面集成**：36px 一体化深色自定义标题栏（菜单、项目切换按钮、面板开关与 `—`/`□`/`×` 窗口按钮合为一行）、DWM 暗黑圆角边框、Per-Monitor DPI v2 缩放与 Windows 11 TSF 输入法候选框跟随。
 - **确定的进程与状态回收**：关闭标签或窗口前同步落盘未保存的文本修改，通过 Windows Job Object（`KILL_ON_JOB_CLOSE`）和非阻塞 ConPTY 关闭流程统一回收终端子进程树。
 
@@ -21,9 +41,9 @@
 ```mermaid
 flowchart TD
     Main["main.rs · 入口与崩溃日志"] --> WS["ui/workspace/ · 工作区状态与事件编排"]
-    WS --> UIViews["ui/ 视图与交互子模块<br/>titlebar / sidebar / editor_pane / terminal_pane<br/>statusbar / overlays / input / widgets / icons / state"]
+    WS --> UIViews["ui/ 视图与交互子模块<br/>titlebar / sidebar / editor_pane / terminal_pane / terminal_preview<br/>statusbar / overlays / input / widgets / icons / state"]
     WS --> Services["services/ 后台服务层（BgMessage 通道）<br/>FsWatchService / GitService / SearchService<br/>StockService / SyntaxService"]
-    Services --> Core["core/ 跨平台纯逻辑<br/>tree / git / search / persistence / layout / keymap / scroll / prefs / stocks"]
+    Services --> Core["core/ 跨平台纯逻辑<br/>tree / git / search / persistence / layout / console_layout / keymap / scroll / prefs / stocks"]
     Services --> Syntax["syntax/ Tree-sitter 11 种语法离线高亮"]
     WS --> Editor["editor/ ropey 文本缓冲 · 文档存储 · 虚拟行视口"]
     WS --> Term["terminal/ Win11 ConPTY · Job Object · alacritty_terminal · 混合 Shell"]
@@ -101,7 +121,7 @@ Rio 随发布包附带未经修改的 **BusyBox-w32**（`tools/busybox.exe`，GP
 
 ## 实测性能与边界
 
-以下数据在 **Windows 11 24H2 ARM64 虚拟机**（Release 构建，打开包含代码、文档与媒体的示例项目）下测得：
+以下为早期版本数据，不代表 0.2.0-rc.1 的实机表现。测试在 **Windows 11 24H2 ARM64 虚拟机**（Release 构建，打开包含代码、文档与媒体的示例项目）下测得：
 
 | 指标 | 测量结果 | 测量条件与说明 |
 |---|---|---|
@@ -127,6 +147,7 @@ zsh windows/scripts/check.sh
 # 2. 在 macOS 上交叉编译并打包 Windows 11 发布包（ARM64 或 x64）
 zsh windows/scripts/build-cross.sh arm64
 zsh windows/scripts/build-cross.sh x64
+# 同时打两个包时，直接运行 zsh windows/scripts/build-cross.sh all
 ```
 
 在 **Windows 11 本机**（已安装 Rust stable MSVC 工具链与 Visual Studio C++ 生成工具）可直接运行原生打包脚本：
@@ -136,6 +157,8 @@ zsh windows/scripts/build-cross.sh x64
 .\windows\scripts\build-win.ps1 -Arch x64
 ```
 
-**macOS 交叉编译准备**：需安装 Rust stable 工具链、`llvm`、`cargo-xwin`，并添加对应编译目标（`rustup target add aarch64-pc-windows-msvc x86_64-pc-windows-msvc`）。[windows/packaging/shaders/](../windows/packaging/shaders) 已包含 Direct3D 11 预编译着色器（`.cso`），[windows/packaging/tools/](../windows/packaging/tools) 已包含 ARM64 与 x64 的 `busybox.exe`。打包脚本会自动组装 `Rio.exe`、编辑器脚本、内置工具及开源许可声明（详见 [windows/packaging/THIRD-PARTY-LICENSES.md](../windows/packaging/THIRD-PARTY-LICENSES.md)），生成 `dist/Windows/Rio-Windows-<arch>.zip`。
+**macOS 交叉编译准备**：安装 Rust stable 工具链、`llvm`、`cargo-xwin`，并通过 `rustup target add aarch64-pc-windows-msvc x86_64-pc-windows-msvc` 添加编译目标。确保构建时能在 `PATH` 中找到 `llvm-rc`，GPUI 的窗口清单与 Rio 的应用图标都需要资源编译器。
+
+[windows/packaging/shaders/](../windows/packaging/shaders) 已包含 Direct3D 11 预编译着色器（`.cso`），[windows/packaging/tools/](../windows/packaging/tools) 已包含 ARM64 与 x64 的 `busybox.exe`。打包脚本会自动组装 `Rio.exe`、编辑器脚本、内置工具及开源许可声明（详见 [windows/packaging/THIRD-PARTY-LICENSES.md](../windows/packaging/THIRD-PARTY-LICENSES.md)），生成 `dist/Windows/Rio-Windows-<arch>.zip`。
 
 通过 SSH 连接 Windows 11 虚拟机执行远程测试与桌面会话冒烟验证的方法见 [测试指南 · Windows 11 虚拟机验证](Testing.md#windows-11-虚拟机验证)。
