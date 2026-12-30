@@ -75,7 +75,7 @@ impl RioWorkspace {
             self.show_toast(format!("正在后台载入 {name}（{mb:.1} MB）…"));
             let tx = self.bg_tx.clone();
             thread::spawn(move || {
-                let result = OpenDocument::load_from_disk(0, canonical.clone());
+                let result = OpenDocument::load_from_disk(0, canonical.clone()).map(Box::new);
                 let _ = tx.send(BgMessage::FileLoaded {
                     path: canonical,
                     focus_editor,

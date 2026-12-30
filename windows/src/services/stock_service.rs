@@ -1,8 +1,7 @@
 //! 30-second micro-indicator stock quote polling coordinator with in-flight guard.
 
 use crate::core::stocks::{StockQuote, StockSymbol};
-use crate::services::BgMessage;
-use crossbeam_channel::Sender;
+use crate::services::{BgMessage, BgSender};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -38,7 +37,7 @@ impl StockService {
         self.quotes.insert(code, quote);
     }
 
-    pub fn poll_if_due(&mut self, bg_tx: &Sender<BgMessage>) {
+    pub fn poll_if_due(&mut self, bg_tx: &BgSender) {
         if self.symbols.is_empty() || self.in_flight.load(Ordering::Acquire) {
             return;
         }

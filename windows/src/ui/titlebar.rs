@@ -4,7 +4,7 @@
 #![cfg(feature = "ui")]
 
 use crate::core::layout::TerminalMode;
-use crate::core::theme::colors;
+use crate::core::theme::{colors, radius, space};
 #[cfg(windows)]
 use crate::platform::{
     is_cursor_over_win11_window, is_win11_maximized, request_win11_close, toggle_win11_maximize,
@@ -19,6 +19,9 @@ use gpui::{
 };
 #[cfg(windows)]
 use raw_window_handle::RawWindowHandle;
+
+/// Width kept clear for the macOS window buttons (traffic lights) in the dev build.
+const MACOS_TRAFFIC_LIGHTS_W: f32 = 76.0;
 
 impl RioWorkspace {
     pub(super) fn render_top_bar(
@@ -71,7 +74,7 @@ impl RioWorkspace {
             .when(expanded, |s| s.flex_shrink_0());
 
         if cfg!(target_os = "macos") {
-            left_cluster = left_cluster.pl(px(76.0));
+            left_cluster = left_cluster.pl(px(MACOS_TRAFFIC_LIGHTS_W));
         } else {
             left_cluster = left_cluster.child(
                 div()
@@ -79,11 +82,10 @@ impl RioWorkspace {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .pl(px(10.0))
-                    .pr(px(6.0))
+                    .pl(px(space::LG))
+                    .pr(px(space::SM))
                     .h_full()
                     .cursor_pointer()
-                    .tooltip(tooltip_view("关于 Rio"))
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|this, _, window, cx| {
@@ -92,11 +94,15 @@ impl RioWorkspace {
                             cx.notify();
                         }),
                     )
-                    .child(img(rio_badge_image()).size(px(18.0)).rounded(px(4.0))),
+                    .child(
+                        img(rio_badge_image())
+                            .size(px(18.0))
+                            .rounded(px(radius::SM)),
+                    ),
             );
         }
 
-        let mut menu_strip = div().flex().flex_row().items_center().gap(px(1.0));
+        let mut menu_strip = div().flex().flex_row().items_center().gap(px(space::HAIR));
         for (idx, name) in ["文件", "编辑", "查找", "显示", "终端"]
             .into_iter()
             .enumerate()
@@ -110,8 +116,8 @@ impl RioWorkspace {
                     .flex()
                     .items_center()
                     .h(px(24.0))
-                    .px(px(7.0))
-                    .rounded(px(5.0))
+                    .px(px(space::MD))
+                    .rounded(px(radius::MD))
                     .cursor_pointer()
                     .bg(if active {
                         rgb(colors::SELECTED)
@@ -162,10 +168,10 @@ impl RioWorkspace {
             .flex_row()
             .items_center()
             .justify_center()
-            .gap(px(6.0))
-            .px(px(10.0))
+            .gap(px(space::SM))
+            .px(px(space::LG))
             .h(px(24.0))
-            .rounded(px(6.0))
+            .rounded(px(radius::LG))
             .bg(rgb(0x22252b))
             .border_1()
             .border_color(rgb(0x2c3038))
@@ -209,7 +215,7 @@ impl RioWorkspace {
                     .flex()
                     .flex_row()
                     .items_center()
-                    .gap(px(3.0))
+                    .gap(px(space::XS))
                     .pr(px(if cfg!(windows) { 4.0 } else { 10.0 }))
                     .child(
                         div()
@@ -219,7 +225,7 @@ impl RioWorkspace {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .rounded(px(5.0))
+                            .rounded(px(radius::MD))
                             .cursor_pointer()
                             .bg(if self.showing_search && side_open {
                                 rgb(0x252d3a)
@@ -263,7 +269,7 @@ impl RioWorkspace {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .rounded(px(5.0))
+                            .rounded(px(radius::MD))
                             .cursor_pointer()
                             .bg(if side_open && !self.showing_search {
                                 rgb(0x252d3a)
@@ -300,7 +306,7 @@ impl RioWorkspace {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .rounded(px(5.0))
+                            .rounded(px(radius::MD))
                             .cursor_pointer()
                             .bg(if term_open {
                                 rgb(0x252d3a)
@@ -337,7 +343,7 @@ impl RioWorkspace {
                     div()
                         .w(px(1.0))
                         .h(px(14.0))
-                        .mx(px(4.0))
+                        .mx(px(space::XS))
                         .bg(rgb(colors::BORDER)),
                 )
                 .child(

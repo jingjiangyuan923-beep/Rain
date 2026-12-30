@@ -6,6 +6,7 @@
 pub mod fs_watch;
 pub mod git_service;
 pub mod search_service;
+pub mod side_preview_loader;
 pub mod stock_service;
 pub mod syntax_service;
 
@@ -18,12 +19,40 @@ use crate::editor::large_file::SparseLineIndex;
 use crate::syntax::HighlightSpan;
 use std::path::PathBuf;
 
+/// [`BgMessage`] sender that also wakes the UI pump, so results show up without polling.
+#[derive(Clone)]
+pub struct BgSender {
+    tx: crossbeam_channel::Sender<BgMessage>,
+    wake: crate::core::wake::WakeSignal,
+}
+
+impl BgSender {
+    pub fn new(
+        tx: crossbeam_channel::Sender<BgMessage>,
+        wake: crate::core::wake::WakeSignal,
+    ) -> Self {
+        Self { tx, wake }
+    }
+
+    /// Deliver `msg` and wake the pump. Fails only after the workspace is gone.
+    pub fn send(&self, msg: BgMessage) -> Result<(), Disconnected> {
+        let sent = self.tx.send(msg).map_err(|_| Disconnected);
+        self.wake.notify();
+        sent
+    }
+}
+
+/// The receiving workspace has been dropped.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Disconnected;
+
 /// Unified message bus delivered from all background workers back to the UI workspace.
 pub enum BgMessage {
     FileLoaded {
         path: PathBuf,
         focus_editor: bool,
-        result: Result<OpenDocument, String>,
+        /// Boxed: a loaded document is far larger than every other message.
+        result: Result<Box<OpenDocument>, String>,
     },
     ProjectFilesIndexed {
         root: PathBuf,

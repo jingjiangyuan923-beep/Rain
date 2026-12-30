@@ -5,7 +5,7 @@
 
 #![cfg(feature = "ui")]
 
-use crate::core::theme::colors;
+use crate::core::theme::{colors, radius, space};
 use crate::ui::icons::{icon, Icon};
 use gpui::{
     div, prelude::*, px, rgb, rgba, AnyElement, AnyView, Context, Div, ElementId, MouseButton,
@@ -17,9 +17,9 @@ pub struct RioTooltip(pub &'static str);
 impl Render for RioTooltip {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
         div()
-            .px(px(8.0))
-            .py(px(4.0))
-            .rounded(px(5.0))
+            .px(px(space::MD))
+            .py(px(space::XS))
+            .rounded(px(radius::MD))
             .bg(rgb(0x282c34))
             .border_1()
             .border_color(rgb(0x3a404c))
@@ -43,9 +43,9 @@ pub fn seg_btn(
 ) -> Stateful<Div> {
     div()
         .id(id)
-        .px(px(10.0))
-        .py(px(4.0))
-        .rounded(px(5.0))
+        .px(px(space::LG))
+        .py(px(space::XS))
+        .rounded(px(radius::MD))
         .cursor_pointer()
         .bg(if active {
             rgb(colors::SELECTED)
@@ -81,7 +81,7 @@ pub fn icon_action_btn(
         .flex()
         .items_center()
         .justify_center()
-        .rounded(px(5.0))
+        .rounded(px(radius::MD))
         .cursor_pointer()
         .bg(if active {
             rgb(0x252d3a)
@@ -101,9 +101,9 @@ pub fn mini_action_btn(
 ) -> Stateful<Div> {
     div()
         .id(id)
-        .px(px(7.0))
-        .py(px(3.0))
-        .rounded(px(4.0))
+        .px(px(space::MD))
+        .py(px(space::XS))
+        .rounded(px(radius::SM))
         .cursor_pointer()
         .hover(|s| s.bg(rgb(colors::RAISED)))
         .text_size(px(12.0))
@@ -124,11 +124,11 @@ pub fn popup_item(
         .flex_row()
         .items_center()
         .justify_between()
-        .mx(px(4.0))
-        .px(px(10.0))
+        .mx(px(space::XS))
+        .px(px(space::LG))
         .h(px(26.0))
         .flex_shrink_0()
-        .rounded(px(4.0))
+        .rounded(px(radius::SM))
         .cursor_pointer()
         .hover(|s| s.bg(rgb(colors::SELECTED)))
         .on_mouse_down(MouseButton::Left, handler)
@@ -141,7 +141,7 @@ pub fn popup_item(
         .when(!shortcut.is_empty(), |d| {
             d.child(
                 div()
-                    .pl(px(16.0))
+                    .pl(px(space::XXXL))
                     .text_size(px(11.5))
                     .text_color(rgb(colors::MUTED))
                     .child(shortcut),
@@ -153,8 +153,8 @@ pub fn popup_item(
 pub fn popup_sep() -> AnyElement {
     div()
         .h(px(1.0))
-        .my(px(4.0))
-        .mx(px(8.0))
+        .my(px(space::XS))
+        .mx(px(space::MD))
         .bg(rgb(colors::BORDER))
         .into_any_element()
 }
@@ -164,9 +164,9 @@ pub fn modal_input_box(value: &str, placeholder: &'static str, select_all: bool)
         .flex()
         .flex_row()
         .items_center()
-        .px(px(10.0))
-        .py(px(7.0))
-        .rounded(px(5.0))
+        .px(px(space::LG))
+        .py(px(space::MD))
+        .rounded(px(radius::MD))
         .bg(rgb(colors::BG))
         .border_1()
         .border_color(rgb(colors::ACCENT))
@@ -178,15 +178,15 @@ pub fn modal_input_box(value: &str, placeholder: &'static str, select_all: bool)
                 div()
                     .w(px(1.5))
                     .h(px(16.0))
-                    .mr(px(2.0))
+                    .mr(px(space::XXS))
                     .bg(rgb(colors::ACCENT)),
             )
             .child(div().text_color(rgb(colors::DIM)).child(placeholder));
     } else if select_all {
         row = row.child(
             div()
-                .px(px(3.0))
-                .rounded(px(3.0))
+                .px(px(space::XS))
+                .rounded(px(radius::SM))
                 .bg(rgb(colors::TEXT_SELECTION))
                 .text_color(rgb(colors::FG))
                 .child(SharedString::from(value.to_string())),
@@ -202,7 +202,7 @@ pub fn modal_input_box(value: &str, placeholder: &'static str, select_all: bool)
                 div()
                     .w(px(1.5))
                     .h(px(16.0))
-                    .ml(px(1.0))
+                    .ml(px(space::HAIR))
                     .bg(rgb(colors::ACCENT)),
             );
     }

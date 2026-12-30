@@ -5,13 +5,13 @@
 
 #![cfg(feature = "ui")]
 
-use crate::core::theme::{colors, font_size, fonts};
+use crate::core::theme::{colors, font_size, fonts, radius, space};
 use crate::editor::document::{DocumentBody, OpenDocument};
 use crate::syntax::HighlightSpan;
 use gpui::{div, prelude::*, px, rgb, rgba, SharedString};
 use std::ops::Range;
 
-pub const LINE_HEIGHT_PX: f32 = 22.0;
+pub const LINE_HEIGHT_PX: f32 = crate::core::editor_geometry::EDITOR_LINE_HEIGHT;
 
 pub struct ViewportParams<'a> {
     pub scroll_line: usize,
@@ -20,6 +20,8 @@ pub struct ViewportParams<'a> {
     pub editor_focused: bool,
     pub find_matches: &'a [Range<usize>],
     pub active_find_match: Option<usize>,
+    /// Gutter width from `core::editor_geometry::gutter_width`, shared with hit testing.
+    pub gutter_w: f32,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -32,12 +34,15 @@ pub struct FindBarState {
     pub focus_replace: bool,
     pub match_ranges: Vec<std::ops::Range<usize>>,
     pub active_match: usize,
+    /// `(doc_id, buffer version)` that `match_ranges` were computed for.
+    pub matches_for: Option<(u64, u64)>,
 }
 
 impl FindBarState {
     pub fn reset_matches(&mut self) {
         self.match_ranges.clear();
         self.active_match = 0;
+        self.matches_for = None;
     }
 }
 
@@ -106,8 +111,7 @@ pub fn render_code_viewport(
         DocumentBody::FilePreview => 0,
     };
 
-    let digits = total_lines.max(1).to_string().len().max(3);
-    let gutter_width = (digits as f32 * 8.5 + 24.0).max(48.0);
+    let gutter_width = params.gutter_w;
     let first_line = params.scroll_line.min(total_lines.saturating_sub(1));
     let last_line = (first_line + params.visible_rows).min(total_lines);
 
@@ -152,7 +156,7 @@ pub fn render_code_viewport(
         row = row.child(
             div()
                 .w(px(gutter_width))
-                .pr(px(12.0))
+                .pr(px(space::XL))
                 .flex_shrink_0()
                 .text_right()
                 .text_size(px(font_size::GUTTER))
@@ -374,7 +378,7 @@ pub fn render_code_viewport(
                 .top(px(thumb_top))
                 .w(px(5.0))
                 .h(px(thumb_h))
-                .rounded(px(3.0))
+                .rounded(px(radius::SM))
                 .bg(rgba(0x9ca5b444)),
         );
     }

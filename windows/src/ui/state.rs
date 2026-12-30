@@ -7,7 +7,7 @@ use crate::preview::webview::PreviewTarget;
 use raw_window_handle::RawWindowHandle;
 use std::path::PathBuf;
 
-pub const TOP_BAR_H: f32 = 36.0;
+pub use crate::core::editor_geometry::chrome::TOP_BAR_H;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum FocusRegion {

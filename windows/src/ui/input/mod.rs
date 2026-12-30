@@ -86,6 +86,15 @@ impl RioWorkspace {
     }
 
     pub(in crate::ui) fn toggle_terminal_panel(&mut self) {
+        if self.terminal_layout.mode == TerminalMode::Hidden
+            && self.console_layout.current().is_none()
+        {
+            // Showing the panel always brings at least one session.
+            self.focus_region = FocusRegion::Terminal;
+            self.spawn_terminal(None);
+            self.sync_preview_for_active_doc();
+            return;
+        }
         if self.terminal_layout.mode == TerminalMode::Hidden {
             self.terminal_layout.mode = TerminalMode::Split;
             self.focus_region = FocusRegion::Terminal;

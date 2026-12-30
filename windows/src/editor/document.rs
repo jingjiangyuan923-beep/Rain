@@ -2,6 +2,7 @@
 //! lazy large-file loading, preview/source switching, and path relocation.
 //! Mirrors `Sources/Rain/Application/DocumentStore.swift` and `Sources/Rain/Editor/Document.swift`.
 
+use crate::core::edits::remap;
 use crate::core::formats::PreviewKind;
 use crate::core::path_util::{normalized_key, platform_path_key, strip_verbatim_prefix};
 use crate::core::persistence::DocumentPersistence;
@@ -17,7 +18,10 @@ pub enum DocumentBody {
         buffer: TextBuffer,
         grammar: Option<Grammar>,
         highlights: Vec<HighlightSpan>,
+        /// Buffer version the last parse ran on; resubmitted while it differs.
         highlight_version: u64,
+        /// Buffer version the offsets in `highlights` currently refer to.
+        highlights_at: u64,
     },
     LargeReadOnly(LargeFileView),
     FilePreview,
@@ -35,6 +39,27 @@ pub struct OpenDocument {
 }
 
 impl OpenDocument {
+    /// Bring highlight offsets up to the current buffer by remapping them through the edits
+    /// made since; typed text keeps the color of the token it extends until the next parse.
+    pub fn sync_highlight_offsets(&mut self) {
+        if let DocumentBody::Text {
+            buffer,
+            highlights,
+            highlights_at,
+            ..
+        } = &mut self.body
+        {
+            if *highlights_at == buffer.version {
+                return;
+            }
+            match buffer.edits_since(*highlights_at) {
+                Some(edits) => remap(highlights, &edits, true, |span| &mut span.range),
+                None => highlights.clear(),
+            }
+            *highlights_at = buffer.version;
+        }
+    }
+
     pub fn title(&self) -> String {
         self.path
             .file_name()
@@ -142,6 +167,7 @@ impl OpenDocument {
                 grammar,
                 highlights: Vec::new(),
                 highlight_version: u64::MAX,
+                highlights_at: 0,
             },
         })
     }
@@ -162,6 +188,7 @@ impl OpenDocument {
             grammar,
             highlights: Vec::new(),
             highlight_version: u64::MAX,
+            highlights_at: 0,
         };
         Ok(())
     }
@@ -220,7 +247,10 @@ impl OpenDocument {
             let raw = fs::read(&self.path).map_err(|e| e.to_string())?;
             let decoded = DecodedText::decode_bytes(&raw).map_err(|e| e.to_string())?;
             let cursor = buffer.cursor;
+            // Keep versions increasing so in-flight results for the old text are never adopted.
+            let next_version = buffer.version + 1;
             *buffer = TextBuffer::new(&decoded.text);
+            buffer.version = next_version;
             buffer.set_cursor(cursor, false);
             self.persistence.reset_baseline(&decoded, &raw);
             highlights.clear();
@@ -323,6 +353,7 @@ impl DocumentStore {
                 grammar,
                 highlights: Vec::new(),
                 highlight_version: u64::MAX,
+                highlights_at: 0,
             },
         });
         self.active_id = Some(id);

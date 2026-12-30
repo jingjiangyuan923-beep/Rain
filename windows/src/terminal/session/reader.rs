@@ -51,7 +51,7 @@ pub(super) fn spawn_pty_reader_thread(
                             }
                         }
                         if rendered {
-                            listener.dirty.store(true, Ordering::Release);
+                            listener.mark_dirty();
                         }
                     }
                 }
@@ -60,6 +60,6 @@ pub(super) fn spawn_pty_reader_thread(
             engine.lock().stop_sync_if_pending();
             listener.sync_pending.store(false, Ordering::Release);
             exited.store(true, Ordering::Release);
-            listener.dirty.store(true, Ordering::Release);
+            listener.mark_dirty();
         });
 }

@@ -12,9 +12,10 @@ mod snapshot;
 #[cfg(unix)]
 mod unix_pty;
 
-pub use snapshot::{resolve_ansi_color, RenderCell, TerminalSnapshot};
+pub use snapshot::{resolve_ansi_color, RenderCell, TermCursorShape, TerminalSnapshot};
 
 use crate::core::path_util::ShellKind;
+use crate::core::wake::WakeSignal;
 use crate::terminal::env::{
     refresh_windows_path_in_env, sanitized_shell_env, ShellLaunchSpec, TERMINAL_SCROLLBACK_LINES,
 };
@@ -57,6 +58,15 @@ pub(super) struct RioTermListener {
     pub dirty: Arc<AtomicBool>,
     pub sync_pending: Arc<AtomicBool>,
     pub write_back: Arc<Mutex<Vec<u8>>>,
+    pub wake: WakeSignal,
+}
+
+impl RioTermListener {
+    /// Flag new content for the next snapshot and wake the UI pump.
+    pub fn mark_dirty(&self) {
+        self.dirty.store(true, Ordering::Release);
+        self.wake.notify();
+    }
 }
 
 impl EventListener for RioTermListener {
@@ -64,14 +74,14 @@ impl EventListener for RioTermListener {
         match event {
             TermEvent::Title(t) => {
                 *self.title.lock() = Some(t);
-                self.dirty.store(true, Ordering::Release);
+                self.mark_dirty();
             }
             TermEvent::ResetTitle => {
                 *self.title.lock() = None;
-                self.dirty.store(true, Ordering::Release);
+                self.mark_dirty();
             }
             TermEvent::Wakeup => {
-                self.dirty.store(true, Ordering::Release);
+                self.mark_dirty();
             }
             TermEvent::PtyWrite(text) => {
                 self.write_back.lock().extend_from_slice(text.as_bytes());
@@ -92,6 +102,11 @@ impl TermEngine {
     pub fn new(cols: usize, rows: usize, listener: RioTermListener) -> Self {
         let cfg = TermConfig {
             scrolling_history: TERMINAL_SCROLLBACK_LINES,
+            // Steady bar by default, like Rain; shells may still switch shape via DECSCUSR.
+            default_cursor_style: alacritty_terminal::vte::ansi::CursorStyle {
+                shape: alacritty_terminal::vte::ansi::CursorShape::Beam,
+                blinking: false,
+            },
             ..Default::default()
         };
         let size = GridSize { cols, rows };
@@ -181,11 +196,15 @@ impl TerminalSession {
         spec: Option<ShellLaunchSpec>,
         cols: u16,
         rows: u16,
+        wake: WakeSignal,
     ) -> Result<Self, String> {
         let launch = spec.unwrap_or_else(ShellLaunchSpec::discover_default);
         let cols = cols.max(10);
         let rows = rows.max(4);
-        let listener = RioTermListener::default();
+        let listener = RioTermListener {
+            wake,
+            ..Default::default()
+        };
         let engine = Arc::new(Mutex::new(TermEngine::new(
             cols as usize,
             rows as usize,
@@ -290,7 +309,7 @@ impl TerminalSession {
         };
         self.engine.lock().term.resize(size);
         self.backend.resize(cols, rows);
-        self.listener.dirty.store(true, Ordering::Release);
+        self.listener.mark_dirty();
     }
 
     /// Scroll history lines (positive = scroll up into history, negative = scroll down).
@@ -311,21 +330,12 @@ impl TerminalSession {
         };
         eng.term
             .scroll_display(Scroll::Delta(delta_lines * multiplier));
-        self.listener.dirty.store(true, Ordering::Release);
+        self.listener.mark_dirty();
     }
 
     pub fn scroll_to_bottom(&mut self) {
         self.engine.lock().term.scroll_display(Scroll::Bottom);
-        self.listener.dirty.store(true, Ordering::Release);
-    }
-
-    /// Forward an SGR mouse-wheel event (button 64 = up, 65 = down) when a TUI app enables mouse tracking.
-    pub fn send_mouse_wheel(&mut self, up: bool, col_1based: usize, row_1based: usize) {
-        let btn = if up { 64 } else { 65 };
-        let col = col_1based.max(1);
-        let row = row_1based.max(1);
-        let seq = format!("\x1b[<{btn};{col};{row}M");
-        self.write_input(seq.as_bytes());
+        self.listener.mark_dirty();
     }
 
     pub fn has_pending_sync(&self) -> bool {
@@ -339,7 +349,7 @@ impl TerminalSession {
                 .sync_pending
                 .store(still_pending, Ordering::Release);
             if flushed {
-                self.listener.dirty.store(true, Ordering::Release);
+                self.listener.mark_dirty();
             }
         }
         self.listener.dirty.swap(false, Ordering::AcqRel)

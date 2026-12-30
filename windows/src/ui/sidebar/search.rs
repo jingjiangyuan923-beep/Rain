@@ -1,8 +1,8 @@
 //! Project-wide literal search and fingerprint-verified replace sidebar panel.
 
 use super::{SEARCH_HIT_ROW_H, SIDEBAR_HEADER_H};
-use crate::core::scroll::{clamp_scroll_offset, scroll_row_delta};
-use crate::core::theme::colors;
+use crate::core::scroll::{clamp_scroll_offset, scroll_row_delta, ScrollSurface};
+use crate::core::theme::{colors, radius, space};
 use crate::ui::icons::{icon, Icon};
 use crate::ui::state::{FocusRegion, ModalKind};
 use crate::ui::widgets::{mini_action_btn, tooltip_view};
@@ -24,9 +24,10 @@ impl RioWorkspace {
             .flex_1()
             .w_full()
             .overflow_hidden()
-            .py(px(4.0))
+            .py(px(space::XS))
             .on_scroll(cx.listener(move |this, ev: &ScrollEvent, _, cx| {
-                let delta = scroll_row_delta(gpui_wheel_delta(ev.delta), SEARCH_HIT_ROW_H);
+                let rows = scroll_row_delta(gpui_wheel_delta(ev.delta), SEARCH_HIT_ROW_H);
+                let delta = this.wheel.rows(ScrollSurface::Search, rows);
                 if delta == 0 {
                     return;
                 }
@@ -57,10 +58,10 @@ impl RioWorkspace {
                     .id(("search-hit", hit_idx))
                     .flex()
                     .flex_col()
-                    .px(px(10.0))
-                    .py(px(5.0))
-                    .mx(px(4.0))
-                    .rounded(px(5.0))
+                    .px(px(space::LG))
+                    .py(px(space::SM))
+                    .mx(px(space::XS))
+                    .rounded(px(radius::MD))
                     .cursor_pointer()
                     .hover(|s| s.bg(rgb(colors::RAISED)))
                     .on_mouse_down(
@@ -103,7 +104,7 @@ impl RioWorkspace {
                                     .flex()
                                     .flex_row()
                                     .items_center()
-                                    .gap(px(6.0))
+                                    .gap(px(space::SM))
                                     .flex_shrink_0()
                                     .child(
                                         div()
@@ -175,7 +176,7 @@ impl RioWorkspace {
                     .items_center()
                     .justify_between()
                     .h(px(SIDEBAR_HEADER_H))
-                    .px(px(12.0))
+                    .px(px(space::XL))
                     .child(
                         div()
                             .text_size(px(12.5))
@@ -192,7 +193,7 @@ impl RioWorkspace {
                             .flex()
                             .flex_row()
                             .items_center()
-                            .gap(px(2.0))
+                            .gap(px(space::XXS))
                             .child(
                                 div()
                                     .id("search-btn-refresh")
@@ -201,7 +202,7 @@ impl RioWorkspace {
                                     .flex()
                                     .items_center()
                                     .justify_center()
-                                    .rounded(px(5.0))
+                                    .rounded(px(radius::MD))
                                     .cursor_pointer()
                                     .hover(|s| s.bg(rgb(colors::RAISED)))
                                     .tooltip(tooltip_view("重新搜索"))
@@ -223,7 +224,7 @@ impl RioWorkspace {
                                     .flex()
                                     .items_center()
                                     .justify_center()
-                                    .rounded(px(5.0))
+                                    .rounded(px(radius::MD))
                                     .cursor_pointer()
                                     .hover(|s| s.bg(rgb(colors::RAISED)))
                                     .tooltip(tooltip_view("关闭项目查找"))
@@ -245,8 +246,8 @@ impl RioWorkspace {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(6.0))
-                    .p(px(10.0))
+                    .gap(px(space::SM))
+                    .p(px(space::LG))
                     .border_b_1()
                     .border_color(rgb(colors::BORDER))
                     .child(
@@ -254,9 +255,9 @@ impl RioWorkspace {
                             .flex()
                             .flex_row()
                             .items_center()
-                            .px(px(8.0))
-                            .py(px(5.0))
-                            .rounded(px(4.0))
+                            .px(px(space::MD))
+                            .py(px(space::SM))
+                            .rounded(px(radius::SM))
                             .bg(rgb(colors::BG))
                             .border_1()
                             .border_color(if query_focused {
@@ -294,7 +295,7 @@ impl RioWorkspace {
                                     div()
                                         .w(px(1.5))
                                         .h(px(14.0))
-                                        .ml(px(1.0))
+                                        .ml(px(space::HAIR))
                                         .bg(rgb(colors::ACCENT)),
                                 )
                             }),
@@ -304,9 +305,9 @@ impl RioWorkspace {
                             .flex()
                             .flex_row()
                             .items_center()
-                            .px(px(8.0))
-                            .py(px(5.0))
-                            .rounded(px(4.0))
+                            .px(px(space::MD))
+                            .py(px(space::SM))
+                            .rounded(px(radius::SM))
                             .bg(rgb(colors::BG))
                             .border_1()
                             .border_color(if repl_focused {
@@ -344,7 +345,7 @@ impl RioWorkspace {
                                     div()
                                         .w(px(1.5))
                                         .h(px(14.0))
-                                        .ml(px(1.0))
+                                        .ml(px(space::HAIR))
                                         .bg(rgb(colors::ACCENT)),
                                 )
                             }),

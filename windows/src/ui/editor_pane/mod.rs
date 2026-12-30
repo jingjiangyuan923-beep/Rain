@@ -9,7 +9,7 @@ mod preview_pane;
 
 use crate::core::path_util::format_breadcrumb;
 use crate::core::tab_state::{CloseMark, TabState};
-use crate::core::theme::{colors, file_style, font_size};
+use crate::core::theme::{colors, file_style, font_size, radius, space};
 use crate::editor::document::OpenDocument;
 use crate::ui::icons::{icon, Icon};
 use crate::ui::widgets::mini_action_btn;
@@ -73,10 +73,10 @@ impl RioWorkspace {
             .flex()
             .flex_row()
             .items_center()
-            .gap(px(4.0))
+            .gap(px(space::XS))
             .h(px(TAB_STRIP_H))
             .w_full()
-            .px(px(8.0))
+            .px(px(space::MD))
             .bg(rgb(colors::BAR))
             .border_b_1()
             .border_color(rgb(colors::BORDER))
@@ -117,11 +117,11 @@ impl RioWorkspace {
                     .flex()
                     .flex_row()
                     .items_center()
-                    .gap(px(6.0))
+                    .gap(px(space::SM))
                     .h(px(26.0))
                     .max_w(px(220.0))
-                    .px(px(9.0))
-                    .rounded(px(6.0))
+                    .px(px(space::LG))
+                    .rounded(px(radius::LG))
                     .cursor_pointer()
                     .bg(if active {
                         rgb(colors::RAISED)
@@ -174,7 +174,7 @@ impl RioWorkspace {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .rounded(px(4.0))
+                            .rounded(px(radius::SM))
                             .hover(|s| s.bg(rgb(colors::SELECTED)))
                             .on_mouse_down(
                                 MouseButton::Left,
@@ -216,7 +216,7 @@ impl RioWorkspace {
             .justify_between()
             .h(px(BREADCRUMB_H))
             .w_full()
-            .px(px(14.0))
+            .px(px(space::XXL))
             .bg(rgb(colors::BG))
             .child(
                 div()
@@ -227,16 +227,21 @@ impl RioWorkspace {
                     .child(SharedString::from(breadcrumb)),
             );
 
-        let mut right_status = div().flex().flex_row().items_center().gap(px(8.0)).child(
-            div()
-                .text_size(px(font_size::STATUS))
-                .text_color(rgb(if is_warning {
-                    colors::WARNING
-                } else {
-                    colors::DIM
-                }))
-                .child(SharedString::from(notice_text)),
-        );
+        let mut right_status = div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(space::MD))
+            .child(
+                div()
+                    .text_size(px(font_size::STATUS))
+                    .text_color(rgb(if is_warning {
+                        colors::WARNING
+                    } else {
+                        colors::DIM
+                    }))
+                    .child(SharedString::from(notice_text)),
+            );
 
         if doc.persistence.conflict {
             right_status = right_status

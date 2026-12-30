@@ -17,20 +17,15 @@ impl RioWorkspace {
             ks.modifiers.control
         };
 
-        // Ctrl+Shift+C copies visible terminal output.
+        // Ctrl+Shift+C copies the selection, or the visible output when nothing is selected.
         if primary && ks.modifiers.shift && ks.key == "c" {
             if let Some(&id) = self.console_layout.current() {
-                if let Some(term) = self.terminals.get(&id) {
-                    let text = term.copy_visible_text();
-                    if !text.is_empty() {
-                        cx.write_to_clipboard(ClipboardItem::new_string(text));
-                        self.marked_copied_path = None;
-                        self.show_toast("已复制终端可见输出");
-                    }
-                }
+                self.copy_terminal_output(id, cx);
             }
             return;
         }
+        // Any other key goes to the shell, which may redraw the selected text.
+        self.term_selection = None;
 
         // Ctrl+V or Ctrl+Shift+V pastes into terminal (with smart Explorer path escaping).
         if primary && ks.key == "v" {
@@ -75,7 +70,7 @@ impl RioWorkspace {
                         let delta = if ks.key == "pageup" { page } else { -page };
                         term.scroll_lines(delta);
                         let snap = term.snapshot();
-                        self.term_snapshots.insert(id, snap);
+                        self.term_snapshots.insert(id, std::sync::Arc::new(snap));
                     }
                     return;
                 }
@@ -89,6 +84,7 @@ impl RioWorkspace {
             .map(|s| s.app_cursor)
             .unwrap_or(false);
         if let Some(bytes) = control_keystroke_to_pty_bytes(ks, app_cursor) {
+            self.cursor_blink_epoch = std::time::Instant::now();
             if let Some(&id) = self.console_layout.current() {
                 if let Some(term) = self.terminals.get_mut(&id) {
                     term.scroll_to_bottom();
@@ -118,7 +114,7 @@ impl RioWorkspace {
                                 self.find_bar_select_all = false;
                             }
                             self.find_bar.query.push_str(&clean);
-                            self.refresh_find_matches();
+                            self.request_find_refresh();
                         }
                     }
                 }
@@ -141,7 +137,7 @@ impl RioWorkspace {
                         self.find_bar.replacement.clear();
                     } else {
                         self.find_bar.query.clear();
-                        self.refresh_find_matches();
+                        self.request_find_refresh();
                     }
                 }
                 _ => {}
@@ -178,7 +174,7 @@ impl RioWorkspace {
                     field.pop();
                 }
                 if !self.find_bar.focus_replace {
-                    self.refresh_find_matches();
+                    self.request_find_refresh();
                 }
             }
             _ => {}

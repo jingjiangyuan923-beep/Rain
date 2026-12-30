@@ -1,6 +1,7 @@
 //! UTF-8 Rope text buffer with O(1) snapshots for background Tree-sitter parsing,
 //! undo/redo stack, cursor/selection handling, and in-file literal find/replace.
 
+use crate::core::edits::EditDelta;
 use crate::core::search::find_literal_ranges;
 use ropey::Rope;
 use std::collections::VecDeque;
@@ -25,7 +26,12 @@ pub struct TextBuffer {
     undo: VecDeque<UndoEntry>,
     redo: Vec<UndoEntry>,
     pub version: u64,
+    /// Recent edits with the version each produced, oldest first (see [`Self::edits_since`]).
+    edit_log: VecDeque<(u64, EditDelta)>,
 }
+
+/// Edits kept for remapping highlights and find matches; older consumers fall back to a rescan.
+const EDIT_LOG_CAP: usize = 512;
 
 impl Default for TextBuffer {
     fn default() -> Self {
@@ -42,6 +48,7 @@ impl TextBuffer {
             undo: VecDeque::new(),
             redo: Vec::new(),
             version: 0,
+            edit_log: VecDeque::new(),
         }
     }
 
@@ -142,6 +149,77 @@ impl TextBuffer {
         self.cursor = self.rope.len_bytes();
     }
 
+    /// Bump the version for an edit and remember it for [`Self::edits_since`].
+    fn record_edit(&mut self, start: usize, removed: usize, inserted: usize) {
+        self.version += 1;
+        self.edit_log.push_back((
+            self.version,
+            EditDelta {
+                start,
+                removed,
+                inserted,
+            },
+        ));
+        if self.edit_log.len() > EDIT_LOG_CAP {
+            self.edit_log.pop_front();
+        }
+    }
+
+    /// Edits that turn the text at `version` into the current text, oldest first, or `None`
+    /// when the log no longer reaches back that far (or `version` is from another buffer).
+    pub fn edits_since(&self, version: u64) -> Option<Vec<EditDelta>> {
+        if version == self.version {
+            return Some(Vec::new());
+        }
+        if version > self.version {
+            return None;
+        }
+        let oldest = self.edit_log.front()?.0;
+        if oldest > version + 1 {
+            return None;
+        }
+        Some(
+            self.edit_log
+                .iter()
+                .filter(|(v, _)| *v > version)
+                .map(|(_, e)| *e)
+                .collect(),
+        )
+    }
+
+    /// Find matches after one edit without a full rescan: shift the old matches, then search
+    /// only the text around the edit. `matches` must be the complete result before `edit`.
+    pub fn refind_after_edit(
+        &self,
+        matches: Vec<Range<usize>>,
+        edit: EditDelta,
+        query: &str,
+        case_sensitive: bool,
+    ) -> Vec<Range<usize>> {
+        if query.is_empty() {
+            return Vec::new();
+        }
+        // Case folding can change byte lengths, so leave generous room on both sides.
+        let margin = query.len() * 4 + 4;
+        let lo = self.clamp_to_char_boundary(edit.start.saturating_sub(margin));
+        let hi = self.clamp_to_char_boundary(edit.start + edit.inserted + margin);
+        let mut out: Vec<Range<usize>> = matches
+            .into_iter()
+            .filter_map(|r| edit.map(r, false))
+            .filter(|r| r.start < lo || r.end > hi)
+            .collect();
+        let window = self.rope.byte_slice(lo..hi).to_string();
+        let cancel = AtomicBool::new(false);
+        out.extend(
+            find_literal_ranges(&window, query, case_sensitive, usize::MAX, &cancel)
+                .into_iter()
+                .map(|r| r.start + lo..r.end + lo),
+        );
+        out.sort_by_key(|r| r.start);
+        out.dedup_by(|next, prev| next.start < prev.end);
+        out
+    }
+
     pub fn clamp_to_char_boundary(&self, pos: usize) -> usize {
         let clamped = pos.min(self.rope.len_bytes());
         let char_idx = self.rope.byte_to_char(clamped);
@@ -155,7 +233,11 @@ impl TextBuffer {
 
     pub fn replace_byte_range(&mut self, range: Range<usize>, inserted: &str) {
         let start = self.clamp_to_char_boundary(range.start);
-        let end = self.clamp_to_char_boundary(range.end);
+        let end = self.clamp_to_char_boundary(range.end).max(start);
+        if start == end && inserted.is_empty() {
+            // Nothing changes: keep the version so the document is not marked dirty.
+            return;
+        }
         let prev_cursor = self.cursor;
         let removed = self.rope.byte_slice(start..end).to_string();
 
@@ -170,7 +252,7 @@ impl TextBuffer {
         let next_cursor = start + inserted.len();
         self.cursor = next_cursor;
         self.anchor = next_cursor;
-        self.version += 1;
+        self.record_edit(start, end - start, inserted.len());
         self.redo.clear();
 
         // Coalesce consecutive single-character word insertions on the same line so Ctrl+Z
@@ -612,7 +694,7 @@ impl TextBuffer {
         }
         self.cursor = entry.prev_cursor.min(self.rope.len_bytes());
         self.anchor = self.cursor;
-        self.version += 1;
+        self.record_edit(entry.start_byte, entry.inserted.len(), entry.removed.len());
         self.redo.push(entry);
         true
     }
@@ -633,7 +715,7 @@ impl TextBuffer {
         }
         self.cursor = entry.next_cursor.min(self.rope.len_bytes());
         self.anchor = self.cursor;
-        self.version += 1;
+        self.record_edit(entry.start_byte, entry.removed.len(), entry.inserted.len());
         self.undo.push_back(entry);
         true
     }
@@ -713,5 +795,90 @@ mod tests {
         assert_eq!(cjk.byte_offset_for_visual_col(0, 0.4), 0);
         assert_eq!(cjk.byte_offset_for_visual_col(0, 2.2), "中".len());
         assert_eq!(cjk.byte_offset_for_visual_col(0, 4.1), "中文".len());
+    }
+
+    #[test]
+    fn empty_buffer_edits_are_noops() {
+        let mut b = TextBuffer::new("");
+        assert!(!b.undo());
+        assert!(!b.redo());
+        b.backspace();
+        b.delete_forward();
+        b.replace_byte_range(0..0, "");
+        assert_eq!(b.version, 0);
+        assert_eq!(b.len_bytes(), 0);
+        assert_eq!(b.len_lines(), 1);
+        assert_eq!(b.cursor_line_col(), (1, 1));
+    }
+
+    #[test]
+    fn edits_clamp_to_document_edges_and_char_boundaries() {
+        let mut b = TextBuffer::new("中文");
+        assert_eq!(b.clamp_to_char_boundary(1), 0);
+        assert_eq!(b.clamp_to_char_boundary(99), 6);
+        b.replace_byte_range(0..0, "a");
+        b.replace_byte_range(50..60, "z");
+        assert_eq!(b.to_string_full(), "a中文z");
+        // 2..5 starts and ends inside multi-byte characters: clamps to the 中 boundaries.
+        b.replace_byte_range(2..5, "");
+        assert_eq!(b.to_string_full(), "a文z");
+        // A reversed range never removes text past its start.
+        let (start, end) = (4, 1);
+        b.replace_byte_range(start..end, "-");
+        assert_eq!(b.to_string_full(), "a文-z");
+        assert!(b.undo());
+        assert_eq!(b.to_string_full(), "a文z");
+    }
+
+    #[test]
+    fn edit_log_reports_edits_since_a_version() {
+        let mut b = TextBuffer::new("hello");
+        b.replace_byte_range(5..5, "!");
+        b.replace_byte_range(0..1, "J");
+        assert!(b.undo());
+        let edits = b.edits_since(0).expect("log covers version 0");
+        assert_eq!(edits.len(), 3);
+        assert_eq!(
+            (edits[0].start, edits[0].removed, edits[0].inserted),
+            (5, 0, 1)
+        );
+        assert_eq!(
+            (edits[2].start, edits[2].removed, edits[2].inserted),
+            (0, 1, 1)
+        );
+        assert_eq!(b.edits_since(b.version), Some(Vec::new()));
+        assert_eq!(b.edits_since(b.version + 1), None);
+        for _ in 0..EDIT_LOG_CAP + 1 {
+            b.replace_byte_range(0..0, "x");
+        }
+        assert_eq!(b.edits_since(0), None);
+        assert!(b.edits_since(b.version - 3).is_some_and(|e| e.len() == 3));
+    }
+
+    #[test]
+    fn incremental_refind_matches_a_full_search() {
+        let mut b = TextBuffer::new("let foo = foo_bar(foo);\nfoo\n");
+        let mut matches = b.find_all("foo", false);
+        let steps: [(Range<usize>, &str); 6] = [
+            (0..0, "FOO "),
+            (10..13, "bar"),
+            (2..2, "fo"),
+            (5..9, ""),
+            (999..999, "\nfoofoo"),
+            (0..3, "中文foo"),
+        ];
+        for (range, text) in steps {
+            let before = b.version;
+            b.replace_byte_range(range, text);
+            let edits = b.edits_since(before).unwrap();
+            assert_eq!(edits.len(), 1);
+            matches = b.refind_after_edit(matches, edits[0], "foo", false);
+            assert_eq!(
+                matches,
+                b.find_all("foo", false),
+                "after {:?}",
+                b.to_string_full()
+            );
+        }
     }
 }

@@ -1,6 +1,6 @@
 //! In-file Find and Replace bar docked along the bottom of the active code editor.
 
-use crate::core::theme::colors;
+use crate::core::theme::{colors, radius, space};
 use crate::ui::icons::Icon;
 use crate::ui::state::FocusRegion;
 use crate::ui::widgets::{icon_action_btn, mini_action_btn};
@@ -30,10 +30,10 @@ impl RioWorkspace {
             .flex()
             .flex_row()
             .items_center()
-            .gap(px(8.0))
+            .gap(px(space::MD))
             .h(px(FIND_BAR_H))
             .w_full()
-            .px(px(12.0))
+            .px(px(space::XL))
             .bg(rgb(colors::BAR))
             .border_t_1()
             .border_color(rgb(colors::BORDER))
@@ -43,9 +43,9 @@ impl RioWorkspace {
                     .flex_row()
                     .items_center()
                     .w(px(200.0))
-                    .px(px(8.0))
-                    .py(px(3.0))
-                    .rounded(px(4.0))
+                    .px(px(space::MD))
+                    .py(px(space::XS))
+                    .rounded(px(radius::SM))
                     .bg(rgb(colors::BG))
                     .border_1()
                     .border_color(if find_focused {
@@ -73,8 +73,8 @@ impl RioWorkspace {
                                     && self.find_bar_select_all
                                     && !self.find_bar.query.is_empty(),
                                 |d| {
-                                    d.px(px(2.0))
-                                        .rounded(px(2.0))
+                                    d.px(px(space::XXS))
+                                        .rounded(px(radius::XS))
                                         .bg(rgb(colors::TEXT_SELECTION))
                                 },
                             )
@@ -94,7 +94,7 @@ impl RioWorkspace {
                             div()
                                 .w(px(1.5))
                                 .h(px(14.0))
-                                .ml(px(1.0))
+                                .ml(px(space::HAIR))
                                 .bg(rgb(colors::ACCENT)),
                         )
                     }),
@@ -108,9 +108,9 @@ impl RioWorkspace {
                         .flex_row()
                         .items_center()
                         .w(px(180.0))
-                        .px(px(8.0))
-                        .py(px(3.0))
-                        .rounded(px(4.0))
+                        .px(px(space::MD))
+                        .py(px(space::XS))
+                        .rounded(px(radius::SM))
                         .bg(rgb(colors::BG))
                         .border_1()
                         .border_color(if repl_focused {
@@ -138,8 +138,8 @@ impl RioWorkspace {
                                         && self.find_bar_select_all
                                         && !self.find_bar.replacement.is_empty(),
                                     |d| {
-                                        d.px(px(2.0))
-                                            .rounded(px(2.0))
+                                        d.px(px(space::XXS))
+                                            .rounded(px(radius::XS))
                                             .bg(rgb(colors::TEXT_SELECTION))
                                     },
                                 )
@@ -159,7 +159,7 @@ impl RioWorkspace {
                                 div()
                                     .w(px(1.5))
                                     .h(px(14.0))
-                                    .ml(px(1.0))
+                                    .ml(px(space::HAIR))
                                     .bg(rgb(colors::ACCENT)),
                             )
                         }),

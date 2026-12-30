@@ -1,16 +1,17 @@
 //! Code editor keyboard editing, cursor navigation, viewport scrolling, and in-file find navigation.
 
 use super::has_primary_modifier;
+use crate::core::editor_geometry;
+use crate::core::scroll::clamp_scroll_offset;
 use crate::editor::buffer::TextBuffer;
 use crate::editor::document::DocumentBody;
-use crate::editor::view::LINE_HEIGHT_PX;
-use crate::ui::state::TOP_BAR_H;
-use crate::ui::workspace::geometry::{
-    BREADCRUMB_H, FIND_BAR_H, MIN_EDITOR_W, SPLITTER_W, STATUS_BAR_H, TAB_STRIP_H,
-};
 use crate::ui::workspace::RioWorkspace;
 use gpui::{ClipboardItem, Context, KeyDownEvent, Window};
-use std::time::Instant;
+use std::time::{Duration, Instant};
+
+/// Documents larger than this debounce find-bar typing by [`FIND_DEBOUNCE`].
+const FIND_DEBOUNCE_MIN_BYTES: usize = 512 * 1024;
+const FIND_DEBOUNCE: Duration = Duration::from_millis(120);
 
 impl RioWorkspace {
     pub(super) fn handle_editor_key(
@@ -242,56 +243,79 @@ impl RioWorkspace {
         }
         self.ensure_cursor_visible(doc_id);
         if mutated {
-            if self.find_bar.visible && !self.find_bar.query.is_empty() {
-                self.refresh_find_matches();
-            }
+            self.sync_find_matches();
             self.schedule_doc_background_tasks(doc_id);
         }
     }
 
     fn editor_visible_rows(&self) -> usize {
-        let avail_h = (self.window_size.1 - TOP_BAR_H - STATUS_BAR_H).max(0.0);
-        let term_h = self.terminal_layout.height(avail_h);
-        let find_h = if self.find_bar.visible {
-            FIND_BAR_H
-        } else {
-            0.0
+        self.editor_rows().full
+    }
+
+    /// Ends an editor drag-select (mouse-up, or a move without the left button held).
+    pub(in crate::ui) fn end_editor_drag_select(&mut self) {
+        self.editor_selecting_doc = None;
+        self.editor_drag_pointer = None;
+    }
+
+    /// Extends the drag selection to the pointer at window `(x, y)`. With `autoscroll`, first
+    /// scrolls when the pointer is past the top or bottom edge and does nothing otherwise.
+    /// Returns `true` when the view changed.
+    pub(in crate::ui) fn drag_select_to(&mut self, x: f32, y: f32, autoscroll: bool) -> bool {
+        let Some(doc_id) = self.editor_selecting_doc else {
+            return false;
         };
-        let editor_h =
-            (avail_h - term_h - TAB_STRIP_H - BREADCRUMB_H - find_h).max(LINE_HEIGHT_PX * 8.0);
-        ((editor_h / LINE_HEIGHT_PX).floor() as usize).max(8)
+        let Some(doc) = self.store.get(doc_id) else {
+            self.end_editor_drag_select();
+            return false;
+        };
+        let Some(total) = doc.text_buffer().map(|b| b.len_lines()) else {
+            self.end_editor_drag_select();
+            return false;
+        };
+        let top = editor_geometry::code_body_top(doc.preview_kind.is_some());
+        let bottom = top + self.editor_body_h();
+        let mut scroll = self.editor_scroll_lines.get(&doc_id).copied().unwrap_or(0);
+        if autoscroll {
+            let delta = editor_geometry::drag_autoscroll_rows(y, top, bottom);
+            if delta == 0 {
+                return false;
+            }
+            scroll = clamp_scroll_offset(scroll, delta, total, 1);
+            self.editor_scroll_lines.insert(doc_id, scroll);
+        }
+        let line = editor_geometry::pointer_line(y, top, bottom, scroll, total);
+        let origin = editor_geometry::code_origin_x(self.sidebar_width(), self.doc_gutter_w(total));
+        let scroll_x = self.editor_scroll_x.get(&doc_id).copied().unwrap_or(0.0);
+        let col =
+            editor_geometry::pointer_visual_col(x, origin, scroll_x, self.glyphs.code_advance);
+        if let Some(buf) = self.store.get_mut(doc_id).and_then(|d| d.text_buffer_mut()) {
+            let offset = buf.byte_offset_for_visual_col(line, col);
+            buf.set_cursor(offset, true);
+        }
+        self.ensure_cursor_visible(doc_id);
+        true
     }
 
     pub(in crate::ui) fn ensure_cursor_visible(&mut self, doc_id: u64) {
         let visible_rows = self.editor_visible_rows();
-        let side_w = self
-            .active_sidebar_layout()
-            .width((self.window_size.0 - MIN_EDITOR_W).max(0.0));
-        let side_rule = if side_w > 0.0 { SPLITTER_W } else { 0.0 };
-        let code_view_w = (self.window_size.0 - side_w - side_rule - 76.0).max(160.0);
-
+        let side_w = self.sidebar_width();
+        let glyphs = self.glyphs;
         let Some(doc) = self.store.get(doc_id) else {
             return;
         };
         let Some(buf) = doc.text_buffer() else {
             return;
         };
+        let gutter_w = editor_geometry::gutter_width(buf.len_lines(), glyphs.gutter_digit);
+        let code_view_w = editor_geometry::code_view_width(self.window_size.0, side_w, gutter_w);
         let (line_1, _) = buf.cursor_line_col();
-        let line_0 = line_1.saturating_sub(1);
         let scroll = self.editor_scroll_lines.entry(doc_id).or_insert(0);
-        if line_0 < *scroll {
-            *scroll = line_0;
-        } else if line_0 >= *scroll + visible_rows {
-            *scroll = line_0.saturating_sub(visible_rows.saturating_sub(2));
-        }
+        *scroll = editor_geometry::reveal_line(line_1.saturating_sub(1), *scroll, visible_rows);
 
-        let cursor_x = buf.cursor_visual_col() as f32 * 8.6;
+        let cursor_x = editor_geometry::visual_col_x(buf.cursor_visual_col(), glyphs.code_advance);
         let scroll_x = self.editor_scroll_x.entry(doc_id).or_insert(0.0);
-        if cursor_x < *scroll_x + 16.0 {
-            *scroll_x = (cursor_x - 32.0).max(0.0);
-        } else if cursor_x > *scroll_x + code_view_w - 24.0 {
-            *scroll_x = (cursor_x - code_view_w + 48.0).max(0.0);
-        }
+        *scroll_x = editor_geometry::reveal_x(cursor_x, *scroll_x, code_view_w);
     }
 
     /// Places the active cursor comfortably at ~1/3 from the top of the viewport (used on jumps).
@@ -310,6 +334,7 @@ impl RioWorkspace {
     }
 
     pub(in crate::ui) fn refresh_find_matches(&mut self) {
+        self.find_refresh_due = None;
         self.find_bar.reset_matches();
         self.find_bar_just_searched = true;
         let query = self.find_bar.query.clone();
@@ -317,7 +342,63 @@ impl RioWorkspace {
         if let Some(doc) = self.store.active() {
             if let Some(buf) = doc.text_buffer() {
                 self.find_bar.match_ranges = buf.find_all(&query, cs);
+                self.find_bar.matches_for = Some((doc.id, buf.version));
             }
+        }
+    }
+
+    /// Re-run the search for a changed query: immediately on small documents, debounced on
+    /// large ones so typing in the find bar never scans a big file per keystroke.
+    pub(in crate::ui) fn request_find_refresh(&mut self) {
+        let large = self
+            .store
+            .active()
+            .and_then(|d| d.text_buffer())
+            .is_some_and(|b| b.len_bytes() > FIND_DEBOUNCE_MIN_BYTES);
+        if large {
+            self.find_refresh_due = Some(Instant::now() + FIND_DEBOUNCE);
+        } else {
+            self.refresh_find_matches();
+        }
+    }
+
+    /// Bring find matches up to the active buffer after edits from any code path: a single
+    /// edit is applied incrementally, anything else falls back to a full search.
+    pub(in crate::ui) fn sync_find_matches(&mut self) {
+        if !self.find_bar.visible
+            || self.find_bar.query.is_empty()
+            || self.find_refresh_due.is_some()
+        {
+            return;
+        }
+        let Some(doc) = self.store.active() else {
+            return;
+        };
+        let Some(buf) = doc.text_buffer() else {
+            return;
+        };
+        let current = (doc.id, buf.version);
+        let Some((doc_id, version)) = self.find_bar.matches_for else {
+            return self.refresh_find_matches();
+        };
+        if (doc_id, version) == current {
+            return;
+        }
+        let edits = (doc_id == current.0)
+            .then(|| buf.edits_since(version))
+            .flatten();
+        match edits.as_deref() {
+            Some([edit]) => {
+                let old = std::mem::take(&mut self.find_bar.match_ranges);
+                let query = self.find_bar.query.clone();
+                let next = buf.refind_after_edit(old, *edit, &query, self.find_bar.case_sensitive);
+                self.find_bar.active_match =
+                    self.find_bar.active_match.min(next.len().saturating_sub(1));
+                self.find_bar.match_ranges = next;
+                self.find_bar.matches_for = Some(current);
+            }
+            Some([]) => self.find_bar.matches_for = Some(current),
+            _ => self.refresh_find_matches(),
         }
     }
 

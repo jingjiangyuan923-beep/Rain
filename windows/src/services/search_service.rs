@@ -3,8 +3,7 @@
 use crate::core::path_util::platform_path_key;
 use crate::core::search::{ProjectSearch, SearchResults};
 use crate::editor::document::DocumentStore;
-use crate::services::BgMessage;
-use crossbeam_channel::Sender;
+use crate::services::{BgMessage, BgSender};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -67,7 +66,7 @@ impl SearchService {
         &mut self,
         root: Option<PathBuf>,
         store: &DocumentStore,
-        bg_tx: &Sender<BgMessage>,
+        bg_tx: &BgSender,
     ) -> bool {
         if let Some(at) = self.debounce_at {
             if at.elapsed() >= SEARCH_DEBOUNCE_WINDOW {
@@ -79,12 +78,7 @@ impl SearchService {
         false
     }
 
-    pub fn trigger_now(
-        &mut self,
-        root: Option<PathBuf>,
-        store: &DocumentStore,
-        bg_tx: &Sender<BgMessage>,
-    ) {
+    pub fn trigger_now(&mut self, root: Option<PathBuf>, store: &DocumentStore, bg_tx: &BgSender) {
         self.debounce_at = None;
         self.cancel.store(true, Ordering::Release);
         self.ticket += 1;

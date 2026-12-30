@@ -1,6 +1,10 @@
-//! Background event pump: an adaptive ticker drains the unified [`BgMessage`] bus, terminal
-//! PTY updates and WebView2 IPC, and drives debounced work (autosave, project search,
-//! terminal resize, file-system notifications, toast expiry).
+//! Background event pump, in two layers:
+//!
+//! - **Event sources** wake it immediately through [`WakeSignal`](crate::core::wake::WakeSignal):
+//!   PTY output and every [`BgMessage`]. Wake-ups within one frame coalesce into one pass.
+//! - **Timed work** keeps a short tick only while it is pending (autosave and search debounce,
+//!   terminal resize throttle, file-system debounce, toast expiry, live WebView2 IPC); a
+//!   blinking cursor sleeps until its next flip; otherwise the pump sleeps for [`IDLE_TICK`].
 //!
 //! WebView2 hosts are created and destroyed strictly *outside* `this.update(..)` so Win32
 //! message pumping inside WebView2 never re-enters GPUI while `App` is borrowed.
@@ -13,13 +17,15 @@ use crate::preview::webview::PreviewWebHost;
 use crate::services::BgMessage;
 use crate::ui::state::PendingWebViewCreate;
 use gpui::Context;
+use std::future::Future;
 use std::time::{Duration, Instant};
 
-/// Tick interval while there is (or recently was) work to do.
+/// Tick interval while timed work is pending.
 const ACTIVE_TICK: Duration = Duration::from_millis(20);
-/// Tick interval once the workspace has been idle for [`IDLE_AFTER_TICKS`] ticks.
-const IDLE_TICK: Duration = Duration::from_millis(100);
-const IDLE_AFTER_TICKS: u32 = 25;
+/// Longest sleep while idle; covers the 30 s quote poll and anything without a wake source.
+const IDLE_TICK: Duration = Duration::from_millis(500);
+/// Minimum gap between passes, so a burst of wake-ups renders once per frame.
+const MIN_PASS_INTERVAL: Duration = Duration::from_millis(8);
 
 /// Quiet period after the last edit before the document is autosaved.
 const AUTOSAVE_DEBOUNCE: Duration = Duration::from_secs(1);
@@ -27,19 +33,34 @@ const AUTOSAVE_DEBOUNCE: Duration = Duration::from_secs(1);
 const TOAST_TTL: Duration = Duration::from_secs(4);
 /// Minimum spacing between ConPTY resizes while a splitter is being dragged.
 const TERMINAL_RESIZE_THROTTLE: Duration = Duration::from_millis(60);
+/// Step interval of editor autoscroll while drag-selecting past the viewport edge.
+const DRAG_AUTOSCROLL_INTERVAL: Duration = Duration::from_millis(50);
 
 impl RioWorkspace {
     /// Spawns the per-window ticker task. It stops automatically once the entity is released.
     pub(super) fn spawn_background_ticker(cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
-            let mut idle_ticks: u32 = 0;
+            let Ok(wake) = this.update(cx, |ws, _| ws.wake.clone()) else {
+                return;
+            };
+            let mut wait = ACTIVE_TICK;
+            let mut last_pass = Instant::now();
             loop {
-                let wait = if idle_ticks < IDLE_AFTER_TICKS {
-                    ACTIVE_TICK
-                } else {
-                    IDLE_TICK
-                };
-                cx.background_executor().timer(wait).await;
+                let mut timer = std::pin::pin!(cx.background_executor().timer(wait));
+                std::future::poll_fn(|task| {
+                    if wake.poll_woken(task).is_ready() {
+                        return std::task::Poll::Ready(());
+                    }
+                    timer.as_mut().poll(task)
+                })
+                .await;
+                let since = last_pass.elapsed();
+                if since < MIN_PASS_INTERVAL {
+                    cx.background_executor()
+                        .timer(MIN_PASS_INTERVAL - since)
+                        .await;
+                }
+                last_pass = Instant::now();
 
                 let mut to_drop: Vec<PreviewWebHost> = Vec::new();
                 let mut to_create: Option<PendingWebViewCreate> = None;
@@ -48,6 +69,8 @@ impl RioWorkspace {
                     .update(cx, |ws, cx| {
                         let mut changed = ws.poll_background_work();
                         changed |= ws.poll_side_preview(cx);
+                        // A blink flip repaints only the focused grid (see `sync_term_views`).
+                        ws.poll_cursor_blink();
                         if !ws.pending_webview_drops.is_empty() {
                             to_drop.append(&mut ws.pending_webview_drops);
                             active_work = true;
@@ -62,7 +85,14 @@ impl RioWorkspace {
                             changed = true;
                             active_work = true;
                         }
-                        active_work |= changed || ws.has_pending_timed_work();
+                        active_work |= ws.has_pending_timed_work();
+                        wait = if active_work {
+                            ACTIVE_TICK
+                        } else {
+                            ws.cursor_blink_wait()
+                                .map_or(IDLE_TICK, |w| w.min(IDLE_TICK))
+                        };
+                        ws.sync_term_views(cx);
                         if changed {
                             cx.notify();
                         }
@@ -71,11 +101,6 @@ impl RioWorkspace {
                 if !alive {
                     break;
                 }
-                idle_ticks = if active_work {
-                    0
-                } else {
-                    idle_ticks.saturating_add(1)
-                };
 
                 drop(to_drop);
                 if let Some(req) = to_create {
@@ -103,8 +128,10 @@ impl RioWorkspace {
             || self.fs_watch.has_pending()
             || self.search_svc.has_pending_debounce()
             || self.term_resize_deferred
+            || self.editor_drag_pointer.is_some()
             || self.webview_host.is_some()
             || self.toast.is_some()
+            || self.find_refresh_due.is_some()
             || self.terminals.values().any(|t| t.has_pending_sync())
     }
 
@@ -131,7 +158,7 @@ impl RioWorkspace {
                 result,
             } => match result {
                 Ok(doc) => {
-                    let doc_id = self.store.insert_loaded(doc);
+                    let doc_id = self.store.insert_loaded(*doc);
                     self.toast = None;
                     self.finish_doc_activation(doc_id, &path, focus_editor);
                 }
@@ -147,18 +174,25 @@ impl RioWorkspace {
                 version,
                 spans,
             } => {
-                if let Some(DocumentBody::Text {
-                    buffer,
-                    highlights,
-                    highlight_version,
-                    ..
-                }) = self.store.get_mut(doc_id).map(|d| &mut d.body)
-                {
-                    // Drop stale results: the buffer changed after the snapshot was taken.
-                    if buffer.version == version {
-                        *highlights = spans;
-                        *highlight_version = version;
+                if let Some(doc) = self.store.get_mut(doc_id) {
+                    if let DocumentBody::Text {
+                        buffer,
+                        highlights,
+                        highlight_version,
+                        highlights_at,
+                        ..
+                    } = &mut doc.body
+                    {
+                        // A result for an older version is still adopted: its spans are
+                        // remapped through the edits made since, and the newer version that
+                        // is already queued replaces it when it lands.
+                        if buffer.edits_since(version).is_some() {
+                            *highlights = spans;
+                            *highlights_at = version;
+                            *highlight_version = version;
+                        }
                     }
+                    doc.sync_highlight_offsets();
                 }
             }
             BgMessage::LargeIndexDone { doc_id, index } => {
@@ -196,8 +230,13 @@ impl RioWorkspace {
             }
             BgMessage::ImportDone { dir, last } => {
                 let reveal = last.as_ref().map(|(p, _)| p.as_path());
-                self.tree.expand_and_reveal(&dir, reveal);
-                self.refresh_all_git();
+                let git_dirs = self.tree.expand_and_reveal(&dir, reveal);
+                // Only refresh the repository that contains the target (plus any newly revealed
+                // nested repos) instead of re-reading every repository in the project.
+                self.git_svc.discover_for(&dir, &self.bg_tx);
+                for g in git_dirs {
+                    self.git_svc.discover_for(&g, &self.bg_tx);
+                }
                 self.refresh_project_files_index();
                 if let Some(to_open) = self.pending_imports.finish(last) {
                     self.open_file(to_open, true);
@@ -236,6 +275,9 @@ impl RioWorkspace {
     }
 
     /// Refreshes snapshots of terminals whose PTY produced output and closes exited shells.
+    /// Returns `true` only when workspace chrome is affected (a tab title, an exited shell, or an
+    /// IME pre-edit anchored to the cursor). Plain output repaints just that terminal's cached
+    /// grid view through `sync_term_views`.
     fn drain_terminal_updates(&mut self) -> bool {
         let mut dirty_ui = false;
         let mut exited_ids = Vec::new();
@@ -245,12 +287,17 @@ impl RioWorkspace {
                 if snap.exited {
                     exited_ids.push(id);
                 }
-                self.term_snapshots.insert(id, snap);
-                dirty_ui = true;
+                dirty_ui |= self
+                    .term_snapshots
+                    .get(&id)
+                    .is_none_or(|old| old.title != snap.title);
+                dirty_ui |= self.ime_marked.is_some();
+                self.term_snapshots.insert(id, std::sync::Arc::new(snap));
             }
         }
         for id in exited_ids {
             self.close_terminal(id, true);
+            dirty_ui = true;
         }
         dirty_ui
     }
@@ -339,12 +386,29 @@ impl RioWorkspace {
             self.sync_terminal_sizes();
         }
 
+        // Keep scrolling while a drag-select holds the pointer past the editor edge.
+        if let Some((x, y)) = self.editor_drag_pointer {
+            if self.last_drag_scroll_at.elapsed() >= DRAG_AUTOSCROLL_INTERVAL {
+                self.last_drag_scroll_at = Instant::now();
+                dirty_ui |= self.drag_select_to(x, y, true);
+            }
+        }
+
         // Debounced and noise-filtered file-system notifications.
         if self.fs_watch.poll_ready() {
             self.tree.refresh_expanded();
             self.refresh_all_git();
             self.refresh_project_files_index();
             self.check_open_documents_disk();
+            dirty_ui = true;
+        }
+
+        // Debounced find-bar search on large documents.
+        if self
+            .find_refresh_due
+            .is_some_and(|due| Instant::now() >= due)
+        {
+            self.refresh_find_matches();
             dirty_ui = true;
         }
 

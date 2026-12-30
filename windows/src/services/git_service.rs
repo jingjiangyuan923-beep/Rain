@@ -2,8 +2,7 @@
 
 use crate::core::git::{read_git_status, repository_root, GitChange, GitStateStore, GitStatus};
 use crate::core::path_util::platform_path_key;
-use crate::services::BgMessage;
-use crossbeam_channel::Sender;
+use crate::services::{BgMessage, BgSender};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::thread;
@@ -58,7 +57,7 @@ impl GitService {
         true
     }
 
-    pub fn request_refresh(&mut self, root: PathBuf, bg_tx: &Sender<BgMessage>) {
+    pub fn request_refresh(&mut self, root: PathBuf, bg_tx: &BgSender) {
         if !self.store.git_available {
             return;
         }
@@ -72,7 +71,7 @@ impl GitService {
         });
     }
 
-    pub fn discover_for(&mut self, dir: &Path, bg_tx: &Sender<BgMessage>) {
+    pub fn discover_for(&mut self, dir: &Path, bg_tx: &BgSender) {
         if !self.store.git_available {
             return;
         }
@@ -81,7 +80,7 @@ impl GitService {
         }
     }
 
-    pub fn refresh_all(&mut self, project_root: Option<&Path>, bg_tx: &Sender<BgMessage>) {
+    pub fn refresh_all(&mut self, project_root: Option<&Path>, bg_tx: &BgSender) {
         if !self.store.git_available {
             return;
         }
@@ -97,7 +96,7 @@ impl GitService {
         }
     }
 
-    pub fn on_updated(&mut self, root: PathBuf, status: GitStatus, bg_tx: &Sender<BgMessage>) {
+    pub fn on_updated(&mut self, root: PathBuf, status: GitStatus, bg_tx: &BgSender) {
         let key = platform_path_key(&root);
         self.in_flight.remove(&key);
         self.store.upsert(root, status);

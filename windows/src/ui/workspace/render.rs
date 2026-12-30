@@ -1,15 +1,16 @@
 //! Root layout of a Rio window: title bar, sidebar | editor / terminal column, status bar,
 //! overlays and the IME pre-edit bubble — plus the draggable splitters between panes.
 
-use super::geometry::{MIN_EDITOR_W, SPLITTER_W, STATUS_BAR_H};
+use super::geometry::{MIN_EDITOR_W, SPLITTER_W};
 use super::{DragState, RioWorkspace};
 use crate::core::console_layout::Axis;
+use crate::core::editor_geometry::{self, EditorRows, GlyphMetrics};
 use crate::core::layout::TerminalMode;
-use crate::core::theme::{colors, font_size, fonts};
+use crate::core::theme::{colors, font_size, fonts, radius, space};
 #[cfg(windows)]
 use crate::platform::apply_win11_window_chrome;
+use crate::ui::state::DragKind;
 use crate::ui::state::FocusRegion;
-use crate::ui::state::{DragKind, TOP_BAR_H};
 use gpui::{
     canvas, div, prelude::*, px, rgb, Context, Div, ElementInputHandler, KeyDownEvent, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, Render, SharedString, Window,
@@ -64,7 +65,52 @@ impl RioWorkspace {
 
     /// Height available to the editor + terminal column.
     fn right_column_height(&self) -> f32 {
-        (self.window_size.1 - TOP_BAR_H - STATUS_BAR_H).max(0.0)
+        editor_geometry::right_column_height(self.window_size.1)
+    }
+
+    /// Measures the code, gutter and terminal fonts once so hit testing matches the drawn text.
+    fn ensure_glyph_metrics(&mut self, window: &Window) {
+        if self.glyphs_measured {
+            return;
+        }
+        self.glyphs_measured = true;
+        let text_system = window.text_system();
+        let mono = text_system.resolve_font(&gpui::font(fonts::MONO_FAMILY));
+        let advance = |size: f32| {
+            text_system
+                .advance(mono, px(size), '0')
+                .ok()
+                .map(|s| f32::from(s.width))
+        };
+        let glyphs = GlyphMetrics::measured(
+            advance(font_size::CODE),
+            advance(font_size::GUTTER),
+            advance(font_size::TERMINAL),
+        );
+        if glyphs != self.glyphs {
+            self.glyphs = glyphs;
+            self.sync_terminal_sizes();
+        }
+    }
+
+    /// Height of the code viewport for the current window, terminal and find-bar state.
+    pub(in crate::ui) fn editor_body_h(&self) -> f32 {
+        let column = self.right_column_height();
+        editor_geometry::editor_body_height(
+            column,
+            self.terminal_layout.height(column),
+            self.find_bar.visible,
+        )
+    }
+
+    /// Full and rendered row counts of the code viewport (one formula for every caller).
+    pub(in crate::ui) fn editor_rows(&self) -> EditorRows {
+        editor_geometry::editor_rows(self.editor_body_h())
+    }
+
+    /// Gutter width for a document with `total_lines` lines.
+    pub(in crate::ui) fn doc_gutter_w(&self, total_lines: usize) -> f32 {
+        editor_geometry::gutter_width(total_lines, self.glyphs.gutter_digit)
     }
 
     /// Applies a mouse move to the active splitter drag.
@@ -182,9 +228,9 @@ impl RioWorkspace {
             .absolute()
             .left(px(ix))
             .top(px(iy))
-            .px(px(6.0))
-            .py(px(2.0))
-            .rounded(px(4.0))
+            .px(px(space::SM))
+            .py(px(space::XXS))
+            .rounded(px(radius::SM))
             .bg(rgb(colors::SELECTED))
             .border_b_1()
             .border_color(rgb(colors::ACCENT))
@@ -198,6 +244,13 @@ impl Render for RioWorkspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.ensure_window_handle(window);
         self.track_viewport_size(window);
+        self.ensure_glyph_metrics(window);
+        self.sync_term_views(cx);
+        // Edits can come from many input paths; remap highlights and find matches here once.
+        if let Some(doc) = self.store.active_mut() {
+            doc.sync_highlight_offsets();
+        }
+        self.sync_find_matches();
 
         let side_w = self.sidebar_width();
         let term_h = self.terminal_layout.height(self.right_column_height());
@@ -271,16 +324,42 @@ impl Render for RioWorkspace {
                 this.handle_key_down(ev, window, cx);
             }))
             .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, _, cx| {
+                let (x, y) = (f32::from(ev.position.x), f32::from(ev.position.y));
                 if let Some(drag) = this.dragging {
-                    this.update_drag(drag, f32::from(ev.position.x), f32::from(ev.position.y));
+                    this.update_drag(drag, x, y);
+                    cx.notify();
+                }
+                if this.editor_selecting_doc.is_some() {
+                    // A release outside the window never reaches `on_mouse_up`.
+                    if ev.pressed_button != Some(MouseButton::Left) {
+                        this.end_editor_drag_select();
+                    } else {
+                        this.editor_drag_pointer = Some((x, y));
+                        if this.drag_select_to(x, y, false) {
+                            cx.notify();
+                        }
+                    }
+                }
+                if (this.term_selecting.is_some() || this.term_mouse_button.is_some())
+                    && this.terminal_mouse_move(
+                        x,
+                        y,
+                        ev.pressed_button == Some(MouseButton::Left),
+                        &ev.modifiers,
+                    )
+                {
                     cx.notify();
                 }
             }))
             .on_mouse_up(
                 MouseButton::Left,
-                cx.listener(|this, _ev: &MouseUpEvent, _, cx| {
+                cx.listener(|this, ev: &MouseUpEvent, _, cx| {
                     let was_dragging = this.dragging.take().is_some();
-                    this.editor_selecting_doc = None;
+                    this.end_editor_drag_select();
+                    let (x, y) = (f32::from(ev.position.x), f32::from(ev.position.y));
+                    if this.terminal_mouse_up(x, y, &ev.modifiers) {
+                        cx.notify();
+                    }
                     if was_dragging {
                         this.sync_preview_for_active_doc();
                     }

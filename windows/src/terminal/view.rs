@@ -2,14 +2,51 @@
 
 #![cfg(feature = "ui")]
 
-use crate::core::theme::{colors, font_size, fonts};
-use crate::terminal::session::TerminalSnapshot;
+use crate::core::theme::{colors, font_size, fonts, space};
+use crate::terminal::row_runs::{split_row, trim_trailing_blanks};
+use crate::terminal::selection::TermSelection;
+use crate::terminal::session::{RenderCell, TermCursorShape, TerminalSnapshot};
 use gpui::{div, prelude::*, px, rgb, Keystroke, SharedString};
 
-pub const TERM_PAD_X: f32 = 10.;
-pub const TERM_PAD_Y: f32 = 6.;
-pub const TERM_LINE_HEIGHT_PX: f32 = 19.5;
-pub const TERM_CHAR_WIDTH_PX: f32 = 8.6;
+pub use crate::core::editor_geometry::{TERM_PAD_X, TERM_PAD_Y};
+pub const TERM_LINE_HEIGHT_PX: f32 = crate::core::editor_geometry::TERM_LINE_HEIGHT;
+/// Thickness of the bar and underline cursors.
+const CURSOR_THICKNESS_PX: f32 = 2.;
+
+/// Bar, underline, or (while unfocused) hollow cursor drawn over the text grid.
+fn cursor_overlay(snapshot: &TerminalSnapshot, focused: bool, advance: f32) -> gpui::Div {
+    let wide = snapshot
+        .lines
+        .get(snapshot.cursor_row)
+        .and_then(|row| row.get(snapshot.cursor_col + 1))
+        .is_some_and(|cell| cell.wide_spacer);
+    let width = advance * if wide { 2. } else { 1. };
+    let x = TERM_PAD_X + snapshot.cursor_col as f32 * advance;
+    let y = TERM_PAD_Y + snapshot.cursor_row as f32 * TERM_LINE_HEIGHT_PX;
+    let color = rgb(colors::TERMINAL_CURSOR);
+    let cursor = div().absolute().left(px(x));
+    if !focused {
+        return cursor
+            .top(px(y))
+            .w(px(width))
+            .h(px(TERM_LINE_HEIGHT_PX))
+            .border_1()
+            .border_color(color);
+    }
+    match snapshot.cursor_shape {
+        TermCursorShape::Underline => cursor
+            .top(px(y + TERM_LINE_HEIGHT_PX - CURSOR_THICKNESS_PX))
+            .w(px(width))
+            .h(px(CURSOR_THICKNESS_PX))
+            .bg(color),
+        // A focused block is drawn inline; the bar is the fallback overlay.
+        TermCursorShape::Bar | TermCursorShape::Block => cursor
+            .top(px(y))
+            .w(px(CURSOR_THICKNESS_PX))
+            .h(px(TERM_LINE_HEIGHT_PX))
+            .bg(color),
+    }
+}
 
 /// Convert non-printable control & navigation `Keystroke`s into VT100/xterm bytes.
 /// Printable ASCII and Chinese IME text is delivered via `EntityInputHandler::replace_text_in_range`.
@@ -139,10 +176,73 @@ pub fn keystroke_to_pty_bytes(keystroke: &Keystroke, app_cursor: bool) -> Option
     None
 }
 
+/// Style shared by consecutive cells that render as one text run.
+#[derive(Clone, Copy, PartialEq)]
+struct RunStyle {
+    fg: u32,
+    bg: Option<u32>,
+    bold: bool,
+    italic: bool,
+    underline: bool,
+    strikeout: bool,
+}
+
+impl RunStyle {
+    fn of(cell: &RenderCell) -> Self {
+        Self {
+            fg: cell.fg,
+            bg: cell.bg,
+            bold: cell.bold,
+            italic: cell.italic,
+            underline: cell.underline,
+            strikeout: cell.strikeout,
+        }
+    }
+
+    /// Trailing spaces in this style draw nothing and can be dropped.
+    fn is_invisible_blank(self) -> bool {
+        self.bg.is_none() && !self.underline && !self.strikeout
+    }
+
+    fn element(self, text: String) -> gpui::Div {
+        let mut el = div()
+            .text_color(rgb(self.fg))
+            .child(SharedString::from(text));
+        if let Some(bg) = self.bg {
+            el = el.bg(rgb(bg));
+        }
+        if self.bold {
+            el = el.font_weight(gpui::FontWeight::BOLD);
+        }
+        if self.italic {
+            el = el.italic();
+        }
+        if self.underline {
+            el = el.underline();
+        }
+        if self.strikeout {
+            el = el.line_through();
+        }
+        el
+    }
+}
+
 /// Group consecutive cells on a terminal row with identical style into minimal runs
 /// so GPUI renders each row quickly with minimal element allocations.
-pub fn render_terminal_grid(snapshot: &TerminalSnapshot, focused: bool) -> gpui::Div {
+///
+/// `cursor_on` is the blink phase; a steady cursor always passes `true`. A focused block
+/// cursor is drawn inline by inverting its cell; bar, underline and the hollow box shown
+/// while unfocused are drawn as an overlay. `advance` is the measured column width; every run is
+/// pinned to `start_col * advance` so glyphs from fallback fonts cannot shift later columns.
+pub fn render_terminal_grid(
+    snapshot: &TerminalSnapshot,
+    focused: bool,
+    cursor_on: bool,
+    advance: f32,
+    selection: Option<TermSelection>,
+) -> gpui::Div {
     let mut grid = div()
+        .relative()
         .flex()
         .flex_col()
         .size_full()
@@ -153,105 +253,61 @@ pub fn render_terminal_grid(snapshot: &TerminalSnapshot, focused: bool) -> gpui:
         .text_size(px(font_size::TERMINAL))
         .overflow_hidden();
 
+    let show_cursor = snapshot.cursor_visible && (cursor_on || !focused);
+    let inline_block = show_cursor && focused && snapshot.cursor_shape == TermCursorShape::Block;
+
     for (row_idx, row_cells) in snapshot.lines.iter().enumerate() {
+        let cursor_col =
+            (inline_block && row_idx == snapshot.cursor_row).then_some(snapshot.cursor_col);
+        let mut runs = split_row(row_cells, |col, cell| {
+            let mut style = RunStyle::of(cell);
+            if selection.is_some_and(|sel| sel.contains(row_idx, col)) {
+                style.bg = Some(colors::TERMINAL_SELECTION);
+            }
+            if cursor_col == Some(col) {
+                style.fg = colors::CONSOLE;
+                style.bg = Some(colors::TERMINAL_CURSOR);
+            }
+            style
+        });
+        // Trailing blanks that draw nothing are dropped to save shaping work.
+        trim_trailing_blanks(&mut runs, |style| style.is_invisible_blank());
+
         let mut row_div = div()
-            .flex()
-            .flex_row()
-            .items_center()
+            .relative()
             .w_full()
             .h(px(TERM_LINE_HEIGHT_PX))
-            .overflow_hidden()
-            .whitespace_nowrap();
-
-        let mut run_text = String::new();
-        let mut run_fg = colors::FG;
-        let mut run_bg: Option<u32> = None;
-        let mut run_bold = false;
-        let mut run_underline = false;
-
-        let flush_run = |row_div: gpui::Div,
-                         text: &mut String,
-                         fg: u32,
-                         bg: Option<u32>,
-                         bold: bool,
-                         underline: bool|
-         -> gpui::Div {
-            if text.is_empty() {
-                return row_div;
+            .flex_shrink_0()
+            .overflow_hidden();
+        for run in runs {
+            let mut el = run
+                .style
+                .element(run.text)
+                .absolute()
+                .top_0()
+                .left(px(run.start_col as f32 * advance))
+                .w(px(run.cols as f32 * advance))
+                .h_full()
+                .flex()
+                .items_center()
+                .whitespace_nowrap()
+                .overflow_hidden();
+            if run.wide {
+                el = el.justify_center();
             }
-            let s = std::mem::take(text);
-            let mut el = div().text_color(rgb(fg)).child(SharedString::from(s));
-            if let Some(bg_rgb) = bg {
-                el = el.bg(rgb(bg_rgb));
-            }
-            if bold {
-                el = el.font_weight(gpui::FontWeight::BOLD);
-            }
-            if underline {
-                el = el.underline();
-            }
-            row_div.child(el)
-        };
-
-        for (col_idx, cell) in row_cells.iter().enumerate() {
-            if cell.wide_spacer {
-                continue;
-            }
-            let is_cursor = focused
-                && snapshot.cursor_visible
-                && row_idx == snapshot.cursor_row
-                && col_idx == snapshot.cursor_col;
-
-            let (fg, bg) = if is_cursor {
-                (colors::BG, Some(colors::FG))
-            } else {
-                (cell.fg, cell.bg)
-            };
-
-            if !run_text.is_empty()
-                && (fg != run_fg
-                    || bg != run_bg
-                    || cell.bold != run_bold
-                    || cell.underline != run_underline)
-            {
-                row_div = flush_run(
-                    row_div,
-                    &mut run_text,
-                    run_fg,
-                    run_bg,
-                    run_bold,
-                    run_underline,
-                );
-            }
-            if run_text.is_empty() {
-                run_fg = fg;
-                run_bg = bg;
-                run_bold = cell.bold;
-                run_underline = cell.underline;
-            }
-            run_text.push(cell.ch);
+            row_div = row_div.child(el);
         }
-
-        // Trim trailing default-colored whitespace runs to save shaping work while preserving cursor.
-        if run_bg.is_none() {
-            let trimmed_len = run_text.trim_end_matches(' ').len();
-            run_text.truncate(trimmed_len);
-        }
-        row_div = flush_run(
-            row_div,
-            &mut run_text,
-            run_fg,
-            run_bg,
-            run_bold,
-            run_underline,
-        );
         grid = grid.child(row_div);
+    }
+
+    if show_cursor && !inline_block {
+        grid = grid.child(cursor_overlay(snapshot, focused, advance));
     }
 
     if snapshot.exited {
         grid = grid.child(
             div()
-                .mt(px(4.0))
+                .mt(px(space::XS))
                 .text_size(px(font_size::STATUS))
                 .text_color(rgb(colors::DIM))
                 .child("[进程已退出]"),

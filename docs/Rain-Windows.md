@@ -30,6 +30,7 @@
 
 - **按需挂载 WebView2**：编辑源码、浏览目录树、跨文件搜索和运行终端时不加载 WebView2；仅在打开 Markdown 文档预览或终端侧边预览、HTML、PDF、Office 文档或视频时按需创建系统自带的 WebView2 宿主，切回源码或关闭预览标签后立即销毁。
 - **项目与编辑工作流**：支持 `Ctrl+P` 模糊快速打开项目文件、`Ctrl+G` 跳转到行与列、`Ctrl+F` / `Ctrl+H` 自动带入当前选中文本查找替换，以及 `Ctrl+Shift+F` / `Ctrl+Shift+H` 多线程跨文件查找与基于 SHA-256 指纹校验的替换。
+- **目录树拖放**　打开项目后，可在目录树与桌面或文件资源管理器之间双向拖放文件和文件夹，两个方向都保留原件。拖入时，放在文件夹行会复制到该文件夹，放在文件行会复制到文件所在目录，放在树的空白处会复制到项目根目录。遇到同名项时，Rio 会给导入的副本加上「副本」或「副本 2」等后缀。
 - **大文件处理**　超过 2 MiB 的文本文件由后台线程解码并构建 `ropey::Rope`。终端侧边的只读 Markdown 预览单独限制为 4 MiB。
 - **原生 Windows 11 桌面集成**：36px 一体化深色自定义标题栏（菜单、项目切换按钮、面板开关与 `—`/`□`/`×` 窗口按钮合为一行）、DWM 暗黑圆角边框、Per-Monitor DPI v2 缩放与 Windows 11 TSF 输入法候选框跟随。
 - **确定的进程与状态回收**：关闭标签或窗口前同步落盘未保存的文本修改，通过 Windows Job Object（`KILL_ON_JOB_CLOSE`）和非阻塞 ConPTY 关闭流程统一回收终端子进程树。
@@ -41,9 +42,9 @@
 ```mermaid
 flowchart TD
     Main["main.rs · 入口与崩溃日志"] --> WS["ui/workspace/ · 工作区状态与事件编排"]
-    WS --> UIViews["ui/ 视图与交互子模块<br/>titlebar / sidebar / editor_pane / terminal_pane / terminal_preview<br/>statusbar / overlays / input / widgets / icons / state"]
+    WS --> UIViews["ui/ 视图与交互子模块<br/>titlebar / sidebar / editor_pane / terminal_pane / terminal_grid_view / terminal_preview<br/>statusbar / overlays / input / widgets / icons / state"]
     WS --> Services["services/ 后台服务层（BgMessage 通道）<br/>FsWatchService / GitService / SearchService<br/>StockService / SyntaxService"]
-    Services --> Core["core/ 跨平台纯逻辑<br/>tree / git / search / persistence / layout / console_layout / keymap / scroll / prefs / stocks"]
+    Services --> Core["core/ 跨平台纯逻辑<br/>tree / git / search / persistence / layout / console_layout / keymap / scroll / prefs / stocks<br/>editor_geometry / edits / wake / theme"]
     Services --> Syntax["syntax/ Tree-sitter 11 种语法离线高亮"]
     WS --> Editor["editor/ ropey 文本缓冲 · 文档存储 · 虚拟行视口"]
     WS --> Term["terminal/ Win11 ConPTY · Job Object · alacritty_terminal · 混合 Shell"]
@@ -53,14 +54,14 @@ flowchart TD
 
 | 目录 / 模块 | 职责与关键不变量 |
 |---|---|
-| [windows/src/core/](../windows/src/core) | 不依赖 UI 的跨平台纯逻辑：目录树模型（预计算扁平可见列表）、Git 状态解析、并行字面搜索与 `fuzzy_match_path` 模糊评分、SHA-256 持久化冲突检测与短重试原子写入、工作区快捷键路由表（`keymap`）、平台滚轮换算（`scroll`）、终端标签与嵌套分屏几何（`console_layout`）、布局约束、偏好与微指标解析 |
-| [windows/src/services/](../windows/src/services) | 脱离 GPUI 的后台协调器，通过统一的 `BgMessage` 通道回传界面线程：`FsWatchService`（防抖与 `.git`/`target`/`node_modules` 噪声过滤）、`GitService`（按仓库合并并发刷新请求）、`SearchService`（防抖、原子取消与序号去重）、`SyntaxService`（独立高亮线程，按文档合并最新 `Rope` 快照）、`StockService`（30 秒轮询与并发保护） |
+| [windows/src/core/](../windows/src/core) | 不依赖 UI 的跨平台纯逻辑：目录树模型（预计算扁平可见列表）、Git 状态解析、并行字面搜索与 `fuzzy_match_path` 模糊评分、SHA-256 持久化冲突检测与短重试原子写入、工作区快捷键路由表（`keymap`）、平台滚轮换算（`scroll`）、终端标签与嵌套分屏几何（`console_layout`）、布局约束、偏好与微指标解析；`editor_geometry` 是编辑器、终端与窗口外框几何的唯一来源，渲染、命中测试、滚动限位、输入法定位和 PTY 尺寸都读取它；`edits` 以字节偏移记录编辑增量，让查找匹配与高亮区间跟随编辑而无需整体重扫或重解析；`wake` 让后台线程即时唤醒界面消息泵，终端输出不必等下一个轮询周期；`theme` 统一界面配色、圆角与间距档位及光标闪烁节拍 |
+| [windows/src/services/](../windows/src/services) | 脱离 GPUI 的后台协调器，通过统一的 `BgMessage` 通道回传界面线程：`FsWatchService`（防抖与 `.git`/`target`/`node_modules` 噪声过滤）、`GitService`（按仓库合并并发刷新请求）、`SearchService`（防抖、原子取消与序号去重）、`SyntaxService`（独立高亮线程，按文档合并最新 `Rope` 快照）、`StockService`（30 秒轮询与并发保护）；`side_preview_loader` 在后台载入终端侧边预览的 Markdown 文本或图片，并按文件头识别图片格式 |
 | [windows/src/syntax/](../windows/src/syntax) | 11 种语言离线 Tree-sitter 解析（Swift、Python、JS/JSX、TS/TSX、C、C++、Go、Rust、Bash、JSON）；`flatten_spans` 将嵌套或跨行捕获规整为有序不相交区间 |
 | [windows/src/editor/](../windows/src/editor) | `ropey::Rope` 文本缓冲（单字合并撤销栈、词级移动与删除、多行缩进、基于 `unicode-width` 的宽字符列映射）、文档存储（异步大文件载入去重与路径重定位）及虚拟行渲染视口 |
-| [windows/src/terminal/](../windows/src/terminal) | `session/`（Win11 ConPTY 与 `CREATE_SUSPENDED` 原子绑定 Job Object、读取线程与 VT 同步更新超时保护、网格渲染快照提取、Unix 回退）、目录上报解析、终端路径识别、应用光标模式（`DECCKM`）及内置混合 Shell 环境构造（`env.rs`） |
+| [windows/src/terminal/](../windows/src/terminal) | `session/`（Win11 ConPTY 与 `CREATE_SUSPENDED` 原子绑定 Job Object、读取线程与 VT 同步更新超时保护、网格渲染快照提取、Unix 回退）、目录上报解析、终端路径识别、应用光标模式（`DECCKM`）、TUI 程序的 xterm 鼠标上报（`mouse.rs`，含 SGR 编码）、选区与复制文本（`selection.rs`）、按固定列宽切分行渲染段使每个字形落在网格列上（`row_runs.rs`）及内置混合 Shell 环境构造（`env.rs`） |
 | [windows/src/preview/](../windows/src/preview) | 按需 WebView2 生命周期管理（在 GPUI 实体借用外创建与销毁以避免 Win32 消息重入）、`rio-local` 自定义协议流式响应大体积 Office 文档与 HTTP `Range 206` 视频分片、复用仓库预构建的 `MarkdownEditor` 与 `OfficeEditor` 脚本 |
 | [windows/src/platform/](../windows/src/platform) | Win11 平台封装与非 Windows 回退：DWM 暗黑圆角、异步窗口控制、跨客户区命中检测，以及基于 `FILE_FLAG_OVERLAPPED` + `CancelIoEx` 的可即时取消目录监听 |
-| [windows/src/ui/](../windows/src/ui) | GPUI 界面编排与渲染：`workspace/`（状态、消息泵、项目、文档、预览、布局渲染）、`titlebar.rs`、`sidebar/`（资源管理器与搜索面板）、`editor_pane/`（标签栏、代码视口、查找替换栏与预览容器）、`terminal_pane.rs`、`terminal_preview.rs`（只读侧边预览）、`statusbar.rs`、`overlays/`（快速打开/跳行弹窗、顶部菜单与右键菜单）、`input/`（按键分发、编辑器与面板按键、TSF 输入法）、`widgets.rs`、`icons.rs` 与 `state.rs` |
+| [windows/src/ui/](../windows/src/ui) | GPUI 界面编排与渲染：`workspace/`（状态、消息泵、项目、文档、预览、布局渲染）、`titlebar.rs`、`sidebar/`（资源管理器与搜索面板）、`editor_pane/`（标签栏、代码视口、查找替换栏与预览容器）、`terminal_pane.rs`、`terminal_grid_view.rs`（每个终端网格一个缓存视图，PTY 输出与光标闪烁只重绘该视图）、`terminal_preview.rs`（只读侧边预览）、`statusbar.rs`、`overlays/`（快速打开/跳行弹窗、顶部菜单与右键菜单）、`input/`（按键分发、编辑器与面板按键、TSF 输入法）、`widgets.rs`、`icons.rs` 与 `state.rs` |
 
 ## 内置混合终端
 

@@ -4,7 +4,7 @@
 //! per `doc_id` (so rapid typing in tab A never drops queued highlights for tab B), and emits
 //! strictly disjoint highlight spans back over `BgMessage::SyntaxDone`.
 
-use crate::services::BgMessage;
+use crate::services::{BgMessage, BgSender};
 use crate::syntax::{Grammar, SyntaxEngine};
 use crossbeam_channel::{unbounded, Sender};
 use ropey::Rope;
@@ -16,7 +16,7 @@ pub struct SyntaxService {
 }
 
 impl SyntaxService {
-    pub fn spawn(bg_tx: Sender<BgMessage>) -> Self {
+    pub fn spawn(bg_tx: BgSender) -> Self {
         let (tx, rx) = unbounded::<(u64, u64, Grammar, Rope)>();
         let _ = thread::Builder::new()
             .name("rio-syntax".into())

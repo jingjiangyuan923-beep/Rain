@@ -177,6 +177,51 @@ pub fn is_cursor_over_win11_window(hwnd_raw: isize) -> bool {
     }
 }
 
+/// Runs a modal OLE drag of `paths` so they can be dropped onto the desktop or File Explorer.
+/// Only copying is offered, so a drop never moves files out of the project.
+/// Must run on the UI thread (GPUI initializes OLE there) and outside GPUI event dispatch.
+pub fn start_shell_drag(hwnd_raw: isize, paths: &[PathBuf]) -> Result<(), String> {
+    use windows::Win32::System::Com::{CoTaskMemFree, IBindCtx, IDataObject};
+    use windows::Win32::System::Ole::{IDropSource, DROPEFFECT_COPY};
+    use windows::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture;
+    use windows::Win32::UI::Shell::Common::ITEMIDLIST;
+    use windows::Win32::UI::Shell::{
+        BHID_DataObject, IShellItemArray, SHCreateShellItemArrayFromIDLists, SHDoDragDrop,
+        SHParseDisplayName,
+    };
+
+    let mut pidls: Vec<*mut ITEMIDLIST> = Vec::new();
+    let result = (|| -> windows::core::Result<()> {
+        for p in paths {
+            let name = crate::core::path_util::shell_drag_path(p);
+            let wide: Vec<u16> = name.as_os_str().encode_wide().chain(Some(0)).collect();
+            let mut pidl: *mut ITEMIDLIST = std::ptr::null_mut();
+            unsafe {
+                SHParseDisplayName(PCWSTR(wide.as_ptr()), None::<&IBindCtx>, &mut pidl, 0, None)?
+            };
+            pidls.push(pidl);
+        }
+        let ids: Vec<*const ITEMIDLIST> = pidls.iter().map(|p| *p as *const ITEMIDLIST).collect();
+        unsafe {
+            let items: IShellItemArray = SHCreateShellItemArrayFromIDLists(&ids)?;
+            let data: IDataObject = items.BindToHandler(None::<&IBindCtx>, &BHID_DataObject)?;
+            // GPUI captured the mouse on button-down; the OLE drag loop needs it released.
+            let _ = ReleaseCapture();
+            SHDoDragDrop(
+                Some(HWND(hwnd_raw as *mut c_void)),
+                &data,
+                None::<&IDropSource>,
+                DROPEFFECT_COPY,
+            )?;
+        }
+        Ok(())
+    })();
+    for p in pidls {
+        unsafe { CoTaskMemFree(Some(p as *const c_void)) };
+    }
+    result.map_err(|e| e.message())
+}
+
 #[derive(Debug, Clone)]
 pub enum FsWatchEvent {
     Paths(Vec<PathBuf>),

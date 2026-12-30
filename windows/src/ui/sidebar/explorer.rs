@@ -3,8 +3,8 @@
 use super::{EXPLORER_ROW_H, SIDEBAR_HEADER_H};
 use crate::core::files::copy_into;
 use crate::core::path_util::platform_path_key;
-use crate::core::scroll::{clamp_scroll_offset, scroll_row_delta};
-use crate::core::theme::{colors, file_style, font_size};
+use crate::core::scroll::{clamp_scroll_offset, scroll_row_delta, ScrollSurface};
+use crate::core::theme::{colors, file_style, font_size, radius, space};
 use crate::services::BgMessage;
 use crate::ui::icons::{icon, Icon};
 use crate::ui::state::{FocusRegion, PopupMenu, TOP_BAR_H};
@@ -23,9 +23,9 @@ struct DraggedEntry(String);
 impl gpui::Render for DraggedEntry {
     fn render(&mut self, _: &mut gpui::Window, _: &mut Context<Self>) -> impl IntoElement {
         div()
-            .px(px(8.))
-            .py(px(4.))
-            .rounded(px(4.))
+            .px(px(space::MD))
+            .py(px(space::XS))
+            .rounded(px(radius::SM))
             .text_size(px(13.))
             .bg(rgb(colors::RAISED))
             .text_color(rgb(colors::FG))
@@ -71,9 +71,10 @@ impl RioWorkspace {
             .flex_1()
             .w_full()
             .overflow_hidden()
-            .py(px(4.0))
+            .py(px(space::XS))
             .on_scroll(cx.listener(move |this, ev: &ScrollEvent, _, cx| {
-                let delta = scroll_row_delta(gpui_wheel_delta(ev.delta), EXPLORER_ROW_H);
+                let rows = scroll_row_delta(gpui_wheel_delta(ev.delta), EXPLORER_ROW_H);
+                let delta = this.wheel.rows(ScrollSurface::Explorer, rows);
                 if delta == 0 {
                     return;
                 }
@@ -105,8 +106,8 @@ impl RioWorkspace {
         if self.project_root.is_none() {
             list = list.child(
                 div()
-                    .px(px(14.0))
-                    .py(px(16.0))
+                    .px(px(space::XXL))
+                    .py(px(space::XXXL))
                     .text_size(px(font_size::STATUS))
                     .text_color(rgb(colors::DIM))
                     .child("尚未打开文件夹，按 Ctrl+O 打开项目。"),
@@ -131,13 +132,19 @@ impl RioWorkspace {
                 let click_path = row_path.clone();
                 let ctx_path = row_path;
                 let is_folder = row.is_folder;
+                // Folder rows receive drops themselves; file rows drop into their parent folder.
+                let drop_dir = if is_folder {
+                    Some(click_path.clone())
+                } else {
+                    click_path.parent().map(|p| p.to_path_buf())
+                };
 
                 let leading = if row.is_folder {
                     div()
                         .flex()
                         .flex_row()
                         .items_center()
-                        .gap(px(4.0))
+                        .gap(px(space::XS))
                         .flex_shrink_0()
                         .child(icon(
                             if row.expanded {
@@ -172,7 +179,7 @@ impl RioWorkspace {
                         .flex()
                         .flex_row()
                         .items_center()
-                        .pl(px(14.0))
+                        .pl(px(space::XXL))
                         .flex_shrink_0()
                         .child(icon(
                             Icon::from_file_kind(style.icon),
@@ -181,6 +188,8 @@ impl RioWorkspace {
                         ))
                 };
 
+                #[cfg(windows)]
+                let workspace = cx.weak_entity();
                 let mut row_el = div()
                     .id(("tree-row", start_row + vis_idx))
                     .flex()
@@ -188,10 +197,10 @@ impl RioWorkspace {
                     .items_center()
                     .justify_between()
                     .h(px(EXPLORER_ROW_H))
-                    .mx(px(6.0))
+                    .mx(px(space::SM))
                     .pl(px(indent))
-                    .pr(px(8.0))
-                    .rounded(px(6.0))
+                    .pr(px(space::MD))
+                    .rounded(px(radius::LG))
                     .cursor_pointer()
                     .bg(if is_selected {
                         rgb(colors::SELECTED)
@@ -205,7 +214,25 @@ impl RioWorkspace {
                             s.bg(rgb(colors::RAISED))
                         }
                     })
-                    .on_drag(click_path.clone(), |path, _, _, cx| {
+                    .drag_over::<ExternalPaths>(|s, _, _, _| s.bg(rgb(colors::SELECTED)))
+                    .on_drop(cx.listener(move |this, paths: &ExternalPaths, _, cx| {
+                        if let Some(dir) = drop_dir.clone() {
+                            this.import_external_paths(paths, dir, cx);
+                        }
+                    }))
+                    .on_drag(click_path.clone(), move |path, _, _window, cx| {
+                        // A single move can cross both the drag threshold and the window edge.
+                        // GPUI installs the active drag only after this callback returns.
+                        #[cfg(windows)]
+                        {
+                            let path = path.clone();
+                            let workspace = workspace.clone();
+                            _window.defer(cx, move |window, cx| {
+                                let _ = workspace.update(cx, |this, cx| {
+                                    this.maybe_start_external_drag(&path, window, cx);
+                                });
+                            });
+                        }
                         cx.new(|_| {
                             DraggedEntry(
                                 path.file_name()
@@ -257,7 +284,7 @@ impl RioWorkspace {
                             .flex()
                             .flex_row()
                             .items_center()
-                            .gap(px(7.0))
+                            .gap(px(space::MD))
                             .overflow_hidden()
                             .child(leading)
                             .child(
@@ -276,7 +303,7 @@ impl RioWorkspace {
                                 div()
                                     .w(px(6.0))
                                     .h(px(6.0))
-                                    .mr(px(2.0))
+                                    .mr(px(space::XXS))
                                     .rounded_full()
                                     .flex_shrink_0()
                                     .bg(rgb(c.color())),
@@ -284,9 +311,9 @@ impl RioWorkspace {
                         } else {
                             row_el = row_el.child(
                                 div()
-                                    .px(px(4.5))
-                                    .py(px(1.0))
-                                    .rounded(px(3.5))
+                                    .px(px(space::XS))
+                                    .py(px(space::HAIR))
+                                    .rounded(px(radius::SM))
                                     .bg(rgb(0x23262e))
                                     .flex_shrink_0()
                                     .text_size(px(10.5))
@@ -317,29 +344,106 @@ impl RioWorkspace {
             .h_full()
             .flex_shrink_0()
             .bg(rgb(colors::SIDE))
-            .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
-                let target_dir = this
-                    .selected_parent_dir()
-                    .or_else(|| this.project_root.clone());
-                if let Some(dir) = target_dir {
-                    let list: Vec<PathBuf> = paths.paths().to_vec();
-                    this.pending_imports.begin(list.len());
-                    let tx = this.bg_tx.clone();
-                    thread::spawn(move || {
-                        let mut last = None;
-                        for src in &list {
-                            if let Ok(copied) = copy_into(src, &dir) {
-                                let is_dir = copied.is_dir();
-                                last = Some((copied, is_dir));
-                            }
+            .on_drag_move(|ev: &gpui::DragMoveEvent<ExternalPaths>, window, cx| {
+                // GPUI 0.3 translates FileDrop into mouse events after deciding input modality.
+                // Replay the first move after dispatch so keyboard focus cannot suppress drop hit tests.
+                if window.last_input_was_keyboard() {
+                    let event = ev.event.clone();
+                    window.defer(cx, move |window, cx| {
+                        if cx.has_active_drag() && window.last_input_was_keyboard() {
+                            window.dispatch_event(gpui::PlatformInput::MouseMove(event), cx);
                         }
-                        let _ = tx.send(BgMessage::ImportDone { dir, last });
                     });
-                    cx.notify();
+                }
+            })
+            .on_drag_move(
+                cx.listener(|this, ev: &gpui::DragMoveEvent<PathBuf>, window, cx| {
+                    let path = ev.dragged_item().downcast_ref::<PathBuf>();
+                    if let Some(path) = path {
+                        this.maybe_start_external_drag(path, window, cx);
+                    }
+                }),
+            )
+            // Drops on blank sidebar space (not on a row) go to the project root.
+            .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
+                if let Some(dir) = this.project_root.clone() {
+                    this.import_external_paths(paths, dir, cx);
                 }
             }))
             .child(self.render_explorer_header(header_title, root_for_new, cx))
             .child(list)
+    }
+
+    /// Copies externally dropped files into `dir` on a background thread.
+    fn import_external_paths(
+        &mut self,
+        paths: &ExternalPaths,
+        dir: PathBuf,
+        cx: &mut Context<Self>,
+    ) {
+        // Returning to the source tree during an OLE drag must not import a duplicate.
+        #[cfg(windows)]
+        if self.shell_drag_active {
+            return;
+        }
+        let list: Vec<PathBuf> = paths.paths().to_vec();
+        if list.is_empty() {
+            return;
+        }
+        self.pending_imports.begin(list.len());
+        let tx = self.bg_tx.clone();
+        thread::spawn(move || {
+            let mut last = None;
+            for src in &list {
+                if let Ok(copied) = copy_into(src, &dir) {
+                    let is_dir = copied.is_dir();
+                    last = Some((copied, is_dir));
+                }
+            }
+            let _ = tx.send(BgMessage::ImportDone { dir, last });
+        });
+        cx.notify();
+    }
+
+    /// Hands an in-app tree drag to the OS once the cursor leaves the window, so the entry
+    /// can be dropped onto the desktop or File Explorer.
+    fn maybe_start_external_drag(
+        &mut self,
+        path: &std::path::Path,
+        window: &mut gpui::Window,
+        cx: &mut Context<Self>,
+    ) {
+        #[cfg(windows)]
+        {
+            let pos = window.mouse_position();
+            let size = window.viewport_size();
+            if pos.x >= px(0.) && pos.y >= px(0.) && pos.x < size.width && pos.y < size.height {
+                return;
+            }
+            let Some(raw_window_handle::RawWindowHandle::Win32(h)) = self.window_handle else {
+                return;
+            };
+            if !cx.stop_active_drag(window) {
+                return;
+            }
+            let hwnd = h.hwnd.get();
+            let path = path.to_path_buf();
+            self.shell_drag_active = true;
+            // The modal OLE loop can dispatch input back into this window.
+            cx.spawn(async move |this, cx| {
+                let result = crate::platform::start_shell_drag(hwnd, &[path]);
+                let _ = this.update(cx, |ws, cx| {
+                    ws.shell_drag_active = false;
+                    if let Err(err) = result {
+                        ws.show_toast(format!("无法拖出文件：{err}"));
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+        }
+        #[cfg(not(windows))]
+        let _ = (path, window, cx);
     }
 
     fn render_explorer_header(
@@ -354,7 +458,7 @@ impl RioWorkspace {
             .items_center()
             .justify_between()
             .h(px(SIDEBAR_HEADER_H))
-            .px(px(12.0))
+            .px(px(space::XL))
             .child(
                 div()
                     .flex_1()
@@ -374,7 +478,7 @@ impl RioWorkspace {
                     .flex()
                     .flex_row()
                     .items_center()
-                    .gap(px(2.0))
+                    .gap(px(space::XXS))
                     .flex_shrink_0()
                     .when_some(root_for_new, |d, root| {
                         d.child(
@@ -385,7 +489,7 @@ impl RioWorkspace {
                                 .flex()
                                 .items_center()
                                 .justify_center()
-                                .rounded(px(5.0))
+                                .rounded(px(radius::MD))
                                 .cursor_pointer()
                                 .hover(|s| s.bg(rgb(colors::RAISED)))
                                 .tooltip(tooltip_view("新建文件或文件夹"))
@@ -419,7 +523,7 @@ impl RioWorkspace {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .rounded(px(5.0))
+                            .rounded(px(radius::MD))
                             .cursor_pointer()
                             .hover(|s| s.bg(rgb(colors::RAISED)))
                             .tooltip(tooltip_view("刷新目录与 Git 状态"))

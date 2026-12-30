@@ -48,6 +48,24 @@ pub fn strip_verbatim_prefix(path: &str) -> String {
     }
 }
 
+/// Build the parsing name that Explorer receives when dragging a tree entry.
+pub fn shell_drag_path(path: &Path) -> PathBuf {
+    // SHParseDisplayName rejects the verbatim drive and UNC paths returned by canonicalize.
+    // Preserve other namespaces and never substitute a lossy filename.
+    if let Some(name) = path.to_str() {
+        if let Some(rest) = name.strip_prefix(r"\\?\") {
+            let bytes = rest.as_bytes();
+            if rest.starts_with(r"UNC\")
+                || (bytes.first().is_some_and(u8::is_ascii_alphabetic)
+                    && rest[1..].starts_with(r":\"))
+            {
+                return PathBuf::from(strip_verbatim_prefix(name));
+            }
+        }
+    }
+    path.to_path_buf()
+}
+
 /// Apply Windows extended-length prefix when needed for paths exceeding MAX_PATH.
 pub fn to_windows_long_path(path: &Path) -> PathBuf {
     let s = path.to_string_lossy();
@@ -224,6 +242,18 @@ mod tests {
                 ),
                 None
             );
+        }
+    }
+
+    #[test]
+    fn shell_drag_uses_explorer_names_for_canonical_tree_paths() {
+        for (tree, shell) in [
+            (r"\\?\C:\项目\a b.txt", r"C:\项目\a b.txt"),
+            (r"\\?\UNC\server\share\目录", r"\\server\share\目录"),
+            (r"D:\notes.txt", r"D:\notes.txt"),
+            (r"\\?\Volume{test}\note", r"\\?\Volume{test}\note"),
+        ] {
+            assert_eq!(shell_drag_path(Path::new(tree)), Path::new(shell));
         }
     }
 

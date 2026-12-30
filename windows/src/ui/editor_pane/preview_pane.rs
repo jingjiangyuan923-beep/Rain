@@ -2,7 +2,7 @@
 //! and on-demand WebView2 / native GPUI image preview body.
 
 use crate::core::formats::{FileFormats, PreviewKind};
-use crate::core::theme::{colors, font_size};
+use crate::core::theme::{colors, font_size, radius, space};
 use crate::editor::document::OpenDocument;
 use crate::platform::open_with_default_app;
 use crate::ui::icons::{icon, Icon};
@@ -30,7 +30,7 @@ impl RioWorkspace {
         let uses_webview = kind.needs_webview(&doc.path);
         let ext_path = doc.path.clone();
 
-        let mut left = div().flex().flex_row().items_center().gap(px(6.0));
+        let mut left = div().flex().flex_row().items_center().gap(px(space::SM));
         if editable {
             if kind == PreviewKind::Html {
                 left = left
@@ -154,13 +154,13 @@ impl RioWorkspace {
         };
         left = left.child(
             div()
-                .pl(px(8.0))
+                .pl(px(space::MD))
                 .text_size(px(font_size::STATUS))
                 .text_color(rgb(colors::MUTED))
                 .child(caption),
         );
 
-        let mut right = div().flex().flex_row().items_center().gap(px(4.0));
+        let mut right = div().flex().flex_row().items_center().gap(px(space::XS));
         if kind == PreviewKind::Markdown && doc.showing_preview {
             for (idx, (label, cmd)) in [("B", "strong"), ("I", "em"), ("</>", "code")]
                 .into_iter()
@@ -254,10 +254,10 @@ impl RioWorkspace {
                 .flex()
                 .flex_row()
                 .items_center()
-                .gap(px(5.0))
+                .gap(px(space::SM))
                 .h(px(24.0))
-                .px(px(8.0))
-                .rounded(px(5.0))
+                .px(px(space::MD))
+                .rounded(px(radius::MD))
                 .cursor_pointer()
                 .hover(|s| s.bg(rgb(colors::RAISED)))
                 .text_size(px(12.0))
@@ -282,7 +282,7 @@ impl RioWorkspace {
             .justify_between()
             .h(px(PREVIEW_BAR_H))
             .w_full()
-            .px(px(12.0))
+            .px(px(space::XL))
             .bg(rgb(colors::BAR))
             .border_b_1()
             .border_color(rgb(colors::BORDER))
@@ -319,7 +319,7 @@ impl RioWorkspace {
                 .flex_1()
                 .items_center()
                 .justify_center()
-                .gap(px(12.0))
+                .gap(px(space::XL))
                 .bg(rgb(colors::BG))
                 .child(
                     div()

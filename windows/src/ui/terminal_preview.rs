@@ -1,13 +1,13 @@
 //! A read-only companion to the console, independent of document selection and autosave.
-use crate::core::formats::{FileFormats, PreviewKind};
+use crate::core::formats::PreviewKind;
 use crate::core::layout::TerminalMode;
-use crate::core::text_file::read_utf8_file;
-use crate::core::theme::colors;
+use crate::core::theme::{colors, space};
 use crate::preview::bridge::BridgeEvent;
 use crate::preview::webview::{PreviewTarget, PreviewWebHost};
+use crate::services::side_preview_loader::{load_side_preview, ImageKind, SidePreviewContent};
 use crate::terminal::env::{should_activate_link, ClickModifiers};
 use crate::terminal::preview::{path_at, preview_width, supported};
-use crate::terminal::view::{TERM_CHAR_WIDTH_PX, TERM_LINE_HEIGHT_PX, TERM_PAD_X, TERM_PAD_Y};
+use crate::terminal::view::{TERM_LINE_HEIGHT_PX, TERM_PAD_X, TERM_PAD_Y};
 use crate::ui::icons::Icon;
 use crate::ui::state::{DragKind, FocusRegion};
 use crate::ui::widgets::{icon_action_btn, mini_action_btn};
@@ -16,7 +16,7 @@ use gpui::{
     div, img, prelude::*, px, rgb, ClickEvent, Context, Div, Image, ImageFormat, MouseButton,
     MouseDownEvent, PathPromptOptions,
 };
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 const BAR: f32 = 30.;
@@ -32,26 +32,17 @@ pub(super) struct SidePreview {
     source: bool,
 }
 
-enum Content {
-    Markdown(String),
-    Image(Arc<Image>),
-}
-
-fn load(path: &Path) -> Result<Content, String> {
-    if !path.is_file() {
-        return Err("找不到文件".into());
+/// The renderer's format for a sniffed image kind.
+fn image_format(kind: ImageKind) -> ImageFormat {
+    match kind {
+        ImageKind::Png => ImageFormat::Png,
+        ImageKind::Jpeg => ImageFormat::Jpeg,
+        ImageKind::Gif => ImageFormat::Gif,
+        ImageKind::Webp => ImageFormat::Webp,
+        ImageKind::Bmp => ImageFormat::Bmp,
+        ImageKind::Tiff => ImageFormat::Tiff,
+        ImageKind::Ico => ImageFormat::Ico,
     }
-    if FileFormats::is_markdown(path) {
-        return read_utf8_file(path, Some(4 * 1024 * 1024))
-            .map(Content::Markdown)
-            .map_err(|e| e.to_string());
-    }
-    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
-    let format = image::guess_format(&bytes)
-        .ok()
-        .and_then(|f| ImageFormat::from_mime_type(f.to_mime_type()))
-        .ok_or("暂不支持此图片格式")?;
-    Ok(Content::Image(Arc::new(Image::from_bytes(format, bytes))))
 }
 
 impl RioWorkspace {
@@ -99,7 +90,7 @@ impl RioWorkspace {
         if let Some(path) = self.terminals.get(&id).and_then(|t| {
             path_at(
                 row,
-                (x / TERM_CHAR_WIDTH_PX) as usize,
+                (x / self.glyphs.terminal_advance) as usize,
                 &t.current_directory(),
             )
         }) {
@@ -158,7 +149,9 @@ impl RioWorkspace {
         self.sync_preview_for_active_doc();
         self.sync_terminal_sizes();
         cx.notify();
-        let work = cx.background_executor().spawn(async move { load(&path) });
+        let work = cx
+            .background_executor()
+            .spawn(async move { load_side_preview(&path) });
         cx.spawn(async move |this, cx| {
             let content = work.await;
             let Ok(Some((handle, rect, path, source))) = this.update(cx, |ws, cx| {
@@ -167,8 +160,11 @@ impl RioWorkspace {
                 }
                 cx.notify();
                 match content {
-                    Ok(Content::Image(image)) => ws.side_preview.image = Some(image),
-                    Ok(Content::Markdown(source)) => {
+                    Ok(SidePreviewContent::Image { kind, bytes }) => {
+                        ws.side_preview.image =
+                            Some(Arc::new(Image::from_bytes(image_format(kind), bytes)))
+                    }
+                    Ok(SidePreviewContent::Markdown(source)) => {
                         return Some((
                             ws.window_handle?,
                             ws.side_rect(),
@@ -293,7 +289,7 @@ impl RioWorkspace {
             .items_center()
             .h(px(BAR))
             .flex_shrink_0()
-            .px(px(6.))
+            .px(px(space::SM))
             .bg(rgb(colors::BAR))
             .child(
                 div()

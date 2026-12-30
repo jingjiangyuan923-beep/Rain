@@ -2,7 +2,7 @@
 //! floating popup menu container.
 
 use crate::core::path_util::ShellKind;
-use crate::core::theme::colors;
+use crate::core::theme::{colors, radius, space};
 use crate::platform::{open_with_default_app, reveal_in_file_manager};
 use crate::terminal::env::{ShellChoice, ShellLaunchSpec};
 use crate::ui::state::{FocusRegion, ModalKind, PopupMenu, TOP_BAR_H};
@@ -80,8 +80,8 @@ impl RioWorkspace {
             .left(px(left))
             .top(px(top))
             .w(px(menu_w))
-            .py(px(4.0))
-            .rounded(px(7.0))
+            .py(px(space::XS))
+            .rounded(px(radius::LG))
             .bg(rgb(colors::BAR))
             .border_1()
             .border_color(rgb(colors::BORDER))
@@ -391,20 +391,19 @@ impl RioWorkspace {
         tid: u64,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
+        let copy_label = if self.has_terminal_selection(tid) {
+            "复制选中内容"
+        } else {
+            "复制可见输出"
+        };
         let mut rows = vec![
             popup_item(
-                "复制可见输出",
+                copy_label,
                 "Ctrl+Shift+C",
                 false,
                 cx.listener(move |this, _, _, cx| {
                     this.close_popups();
-                    if let Some(t) = this.terminals.get(&tid) {
-                        let text = t.copy_visible_text();
-                        if !text.is_empty() {
-                            cx.write_to_clipboard(ClipboardItem::new_string(text));
-                            this.show_toast("已复制终端可见输出");
-                        }
-                    }
+                    this.copy_terminal_output(tid, cx);
                     cx.notify();
                 }),
             ),

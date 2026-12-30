@@ -22,8 +22,11 @@ if command -v cargo-xwin >/dev/null 2>&1; then
 
   echo "==> 6. Rio Windows 11 x64 cross-clippy (cargo-xwin, -D warnings)"
   cargo xwin clippy --manifest-path windows/Cargo.toml --bin Rio --target x86_64-pc-windows-msvc -- -D warnings
+elif [[ "${RIO_SKIP_XWIN:-}" == 1 ]]; then
+  echo "NOTE: RIO_SKIP_XWIN=1; Windows targets are checked by a native Windows job instead."
 else
-  echo "WARN: cargo-xwin not installed; skipped Windows cross-clippy checks."
+  echo "ERROR: 未安装 cargo-xwin，无法检查 Windows 目标。请运行 cargo install cargo-xwin；确需跳过时设置 RIO_SKIP_XWIN=1。" >&2
+  exit 1
 fi
 
 echo "==> All Rio checks passed."

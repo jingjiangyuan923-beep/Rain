@@ -30,6 +30,7 @@ use crate::core::scroll::WheelDelta;
 use crate::core::search::IndexedFile;
 use crate::core::stocks::StockSymbol;
 use crate::core::tree::DirectoryTreeModel;
+use crate::core::wake::WakeSignal;
 use crate::editor::document::DocumentStore;
 use crate::editor::view::FindBarState;
 #[cfg(windows)]
@@ -40,13 +41,13 @@ use crate::services::git_service::GitService;
 use crate::services::search_service::SearchService;
 use crate::services::stock_service::StockService;
 use crate::services::syntax_service::SyntaxService;
-use crate::services::BgMessage;
+use crate::services::{BgMessage, BgSender};
 use crate::terminal::env::ShellChoice;
 use crate::terminal::session::{TerminalSession, TerminalSnapshot};
 use crate::ui::state::{
     DragKind, FocusRegion, ImagePreviewCache, ModalKind, PendingWebViewCreate, PopupMenu,
 };
-use crossbeam_channel::{unbounded, Receiver, Sender};
+use crossbeam_channel::{unbounded, Receiver};
 use gpui::{point, prelude::*, px, Context, FocusHandle, Focusable, Window};
 use raw_window_handle::RawWindowHandle;
 use std::collections::HashMap;
@@ -55,22 +56,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 
-/// Fixed chrome sizes (logical px) shared by layout, preview positioning and drag handling.
+/// Fixed chrome sizes (logical px); defined once in `core::editor_geometry::chrome`.
 pub(in crate::ui) mod geometry {
-    /// Editor tab strip height.
-    pub const TAB_STRIP_H: f32 = 34.0;
-    /// Breadcrumb row height below the tab strip.
-    pub const BREADCRUMB_H: f32 = 28.0;
-    /// Preview mode bar height (source / preview toggles).
-    pub const PREVIEW_BAR_H: f32 = 36.0;
-    /// In-file find bar height.
-    pub const FIND_BAR_H: f32 = 36.0;
-    /// Bottom status bar height.
-    pub const STATUS_BAR_H: f32 = 27.0;
-    /// Thickness of the draggable splitters between panes.
-    pub const SPLITTER_W: f32 = 5.0;
-    /// Horizontal space reserved for the editor column when sizing the sidebar.
-    pub const MIN_EDITOR_W: f32 = 530.0;
+    pub use crate::core::editor_geometry::chrome::{
+        BREADCRUMB_H, FIND_BAR_H, MIN_EDITOR_W, PREVIEW_BAR_H, SPLITTER_W, STATUS_BAR_H,
+        TAB_STRIP_H,
+    };
 }
 
 /// Default (and initial) logical window size.
@@ -106,11 +97,19 @@ pub struct RioWorkspace {
     pub(super) stock_svc: StockService,
     pub(super) syntax_svc: SyntaxService,
     pub(super) pending_imports: PendingImports,
+    #[cfg(windows)]
+    pub(super) shell_drag_active: bool,
 
     // Sidebar State
     pub(super) files_layout: SidebarLayout,
     pub(super) search_layout: SidebarLayout,
     pub(super) explorer_scroll: usize,
+    /// Deadline of a debounced find-bar search (large documents only).
+    pub(super) find_refresh_due: Option<std::time::Instant>,
+    /// Restarted on terminal input so a blinking cursor is solid while typing.
+    pub(super) cursor_blink_epoch: std::time::Instant,
+    /// Fractional wheel remainder shared by every scrollable surface (see `core::scroll`).
+    pub(super) wheel: crate::core::scroll::WheelAccumulator,
     pub(super) showing_search: bool,
 
     // Documents & Editor State
@@ -118,6 +117,9 @@ pub struct RioWorkspace {
     pub(super) editor_scroll_lines: HashMap<u64, usize>,
     pub(super) editor_scroll_x: HashMap<u64, f32>,
     pub(super) editor_selecting_doc: Option<u64>,
+    /// Last pointer position of an editor drag-select; drives edge autoscroll from the pump.
+    pub(super) editor_drag_pointer: Option<(f32, f32)>,
+    pub(super) last_drag_scroll_at: Instant,
     pub(super) find_bar: FindBarState,
     pub(super) find_bar_just_searched: bool,
     pub(super) find_bar_select_all: bool,
@@ -141,12 +143,24 @@ pub struct RioWorkspace {
     pub(super) default_shell: ShellChoice,
     pub(super) console_layout: ConsoleLayout,
     pub(super) terminals: HashMap<u64, TerminalSession>,
-    pub(super) term_snapshots: HashMap<u64, TerminalSnapshot>,
+    pub(super) term_snapshots: HashMap<u64, Arc<TerminalSnapshot>>,
+    /// Cached grid view per terminal (see `ui::terminal_grid_view`).
+    pub(super) term_views:
+        HashMap<u64, gpui::Entity<crate::ui::terminal_grid_view::TerminalGridView>>,
     pub(super) next_term_id: u64,
     pub(super) next_term_number: usize,
     pub(super) marked_copied_path: Option<PathBuf>,
     pub(super) last_term_resize_at: Instant,
     pub(super) term_resize_deferred: bool,
+    /// Measured glyph advances; every column computation reads these.
+    pub(super) glyphs: crate::core::editor_geometry::GlyphMetrics,
+    pub(super) glyphs_measured: bool,
+    /// Drag selection inside a terminal pane, in viewport cells.
+    pub(super) term_selection: Option<(u64, crate::terminal::selection::TermSelection)>,
+    /// Terminal whose selection is being dragged.
+    pub(super) term_selecting: Option<u64>,
+    /// Button held inside a mouse-reporting TUI, for its drag and release reports.
+    pub(super) term_mouse_button: Option<(u64, crate::terminal::mouse::MouseButtonCode)>,
 
     // Transient UI State (Drag, IME, Popups, Modals, Toast)
     pub(super) dragging: Option<DragState>,
@@ -157,7 +171,11 @@ pub struct RioWorkspace {
     pub(super) pre_modal_focus: Option<FocusRegion>,
     pub(super) toast: Option<(String, Instant)>,
 
-    pub(super) bg_tx: Sender<BgMessage>,
+    pub(super) bg_tx: BgSender,
+    /// Wakes the pump from PTY readers and background services (see `core::wake`).
+    pub(super) wake: WakeSignal,
+    /// Last drawn phase of a blinking terminal cursor.
+    pub(super) blink_phase: bool,
     pub(super) bg_rx: Receiver<BgMessage>,
 }
 
@@ -172,7 +190,9 @@ impl RioWorkspace {
         let focus_handle = cx.focus_handle();
         window.focus(&focus_handle, cx);
 
-        let (bg_tx, bg_rx) = unbounded::<BgMessage>();
+        let wake = WakeSignal::default();
+        let (raw_bg_tx, bg_rx) = unbounded::<BgMessage>();
+        let bg_tx = BgSender::new(raw_bg_tx, wake.clone());
         let syntax_svc = SyntaxService::spawn(bg_tx.clone());
 
         // Native window-close hook (`×`, Alt+F4, taskbar close): flushes dirty documents
@@ -213,16 +233,23 @@ impl RioWorkspace {
             stock_svc: StockService::new(stock_symbols),
             syntax_svc,
             pending_imports: PendingImports::default(),
+            #[cfg(windows)]
+            shell_drag_active: false,
 
             files_layout: SidebarLayout::new(155.0, 228.0),
             search_layout: SidebarLayout::new(260.0, 350.0),
             explorer_scroll: 0,
+            find_refresh_due: None,
+            cursor_blink_epoch: std::time::Instant::now(),
+            wheel: Default::default(),
             showing_search: false,
 
             store: DocumentStore::new(),
             editor_scroll_lines: HashMap::new(),
             editor_scroll_x: HashMap::new(),
             editor_selecting_doc: None,
+            editor_drag_pointer: None,
+            last_drag_scroll_at: Instant::now(),
             find_bar: FindBarState::default(),
             find_bar_just_searched: false,
             find_bar_select_all: false,
@@ -242,11 +269,17 @@ impl RioWorkspace {
             console_layout: ConsoleLayout::default(),
             terminals: HashMap::new(),
             term_snapshots: HashMap::new(),
+            term_views: HashMap::new(),
             next_term_id: 1,
             next_term_number: 1,
             marked_copied_path: None,
             last_term_resize_at: Instant::now(),
             term_resize_deferred: false,
+            glyphs: Default::default(),
+            glyphs_measured: false,
+            term_selection: None,
+            term_selecting: None,
+            term_mouse_button: None,
 
             dragging: None,
             ime_marked: None,
@@ -257,6 +290,10 @@ impl RioWorkspace {
             toast: None,
 
             bg_tx,
+
+            wake,
+
+            blink_phase: true,
             bg_rx,
         };
 

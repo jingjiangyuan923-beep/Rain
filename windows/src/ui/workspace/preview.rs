@@ -5,7 +5,7 @@
 //! a generation counter (`webview_gen`) discards creations that became stale meanwhile.
 
 use super::geometry::{
-    BREADCRUMB_H, FIND_BAR_H, MIN_EDITOR_W, PREVIEW_BAR_H, SPLITTER_W, STATUS_BAR_H, TAB_STRIP_H,
+    BREADCRUMB_H, FIND_BAR_H, PREVIEW_BAR_H, SPLITTER_W, STATUS_BAR_H, TAB_STRIP_H,
 };
 use super::RioWorkspace;
 use crate::core::formats::PreviewKind;
@@ -90,9 +90,7 @@ impl RioWorkspace {
     /// flex layout composed in `render`.
     fn compute_preview_rect(&self) -> (f64, f64, f64, f64) {
         let (win_w, win_h) = self.window_size;
-        let side_w = self
-            .active_sidebar_layout()
-            .width((win_w - MIN_EDITOR_W).max(0.0));
+        let side_w = self.sidebar_width();
         let top_chrome = TOP_BAR_H + TAB_STRIP_H + BREADCRUMB_H + PREVIEW_BAR_H;
         let avail_right_h = (win_h - TOP_BAR_H - STATUS_BAR_H).max(0.0);
         let term_h = self.terminal_layout.height(avail_right_h);

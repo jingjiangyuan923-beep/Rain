@@ -1,10 +1,11 @@
 //! Windows 11 TSF / macOS IME composition and candidate window positioning (`EntityInputHandler`).
 
+use crate::core::editor_geometry;
 use crate::editor::view::LINE_HEIGHT_PX;
-use crate::terminal::view::{TERM_CHAR_WIDTH_PX, TERM_LINE_HEIGHT_PX, TERM_PAD_X, TERM_PAD_Y};
+use crate::terminal::view::{TERM_LINE_HEIGHT_PX, TERM_PAD_X, TERM_PAD_Y};
 use crate::ui::state::{FocusRegion, ModalKind, TOP_BAR_H};
 use crate::ui::workspace::geometry::{
-    BREADCRUMB_H, FIND_BAR_H, MIN_EDITOR_W, SPLITTER_W, STATUS_BAR_H, TAB_STRIP_H,
+    BREADCRUMB_H, FIND_BAR_H, SPLITTER_W, STATUS_BAR_H, TAB_STRIP_H,
 };
 use crate::ui::workspace::RioWorkspace;
 use gpui::{
@@ -53,6 +54,7 @@ impl RioWorkspace {
                 }
             }
             FocusRegion::Terminal => {
+                self.cursor_blink_epoch = std::time::Instant::now();
                 if let Some(&id) = self.console_layout.current() {
                     if let Some(term) = self.terminals.get_mut(&id) {
                         term.scroll_to_bottom();
@@ -73,7 +75,7 @@ impl RioWorkspace {
                         self.find_bar_select_all = false;
                     }
                     self.find_bar.query.push_str(text);
-                    self.refresh_find_matches();
+                    self.request_find_refresh();
                 }
             }
             FocusRegion::ProjectSearch => {
@@ -91,29 +93,29 @@ impl RioWorkspace {
     /// Screen-space cursor anchor for Win11 TSF / macOS Chinese IME candidate window positioning.
     pub(in crate::ui) fn ime_anchor_xy(&self) -> (f32, f32) {
         let (win_w, win_h) = self.window_size;
-        let side_w = self
-            .active_sidebar_layout()
-            .width((win_w - MIN_EDITOR_W).max(0.0));
+        let side_w = self.sidebar_width();
         let side_rule = if side_w > 0.0 { SPLITTER_W } else { 0.0 };
         if self.modal.is_some() {
             return ((win_w - 380.0) * 0.5 + 20.0, win_h * 0.5);
         }
         match self.focus_region {
             FocusRegion::Editor => {
-                let (line_1, col_1) = self
-                    .store
-                    .active()
-                    .and_then(|d| d.text_buffer())
-                    .map(|b| b.cursor_line_col())
-                    .unwrap_or((1, 1));
-                let scroll = self
-                    .store
-                    .active_id
+                let active = self.store.active_id;
+                let buf = self.store.active().and_then(|d| d.text_buffer());
+                let (line_1, visual_col) = buf
+                    .map(|b| (b.cursor_line_col().0, b.cursor_visual_col()))
+                    .unwrap_or((1, 0));
+                let total_lines = buf.map(|b| b.len_lines()).unwrap_or(1);
+                let scroll = active
                     .and_then(|id| self.editor_scroll_lines.get(&id).copied())
                     .unwrap_or(0);
+                let scroll_x = active
+                    .and_then(|id| self.editor_scroll_x.get(&id).copied())
+                    .unwrap_or(0.0);
                 let vis_row = line_1.saturating_sub(1).saturating_sub(scroll) as f32;
-                let x = (side_w + side_rule + 68.0 + col_1.saturating_sub(1) as f32 * 9.2)
-                    .min(win_w - 40.0);
+                let origin = editor_geometry::code_origin_x(side_w, self.doc_gutter_w(total_lines));
+                let caret = editor_geometry::visual_col_x(visual_col, self.glyphs.code_advance);
+                let x = (origin + caret - scroll_x).max(origin).min(win_w - 40.0);
                 let y = (TOP_BAR_H + TAB_STRIP_H + BREADCRUMB_H + vis_row * LINE_HEIGHT_PX)
                     .min(win_h - 60.0);
                 (x, y)
@@ -131,8 +133,8 @@ impl RioWorkspace {
                     .and_then(|id| self.term_snapshots.get(id))
                     .map(|s| (s.cursor_col as f32, s.cursor_row as f32))
                     .unwrap_or((0.0, 0.0));
-                let x =
-                    (bounds.x + pane.x + TERM_PAD_X + col * TERM_CHAR_WIDTH_PX).min(win_w - 40.0);
+                let x = (bounds.x + pane.x + TERM_PAD_X + col * self.glyphs.terminal_advance)
+                    .min(win_w - 40.0);
                 let y =
                     (bounds.y + pane.y + TERM_PAD_Y + row * TERM_LINE_HEIGHT_PX).min(win_h - 36.0);
                 (x, y)

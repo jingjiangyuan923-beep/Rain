@@ -2,8 +2,8 @@
 //! Go to Line, About, Stocks, New/Rename entry, and destructive action confirmations.
 
 use crate::core::path_util::format_breadcrumb;
-use crate::core::scroll::scroll_row_delta;
-use crate::core::theme::{colors, file_style, font_size};
+use crate::core::scroll::{scroll_row_delta, ScrollSurface};
+use crate::core::theme::{colors, file_style, font_size, radius, space};
 use crate::editor::document::DocumentBody;
 use crate::ui::icons::{icon, rio_badge_image, Icon};
 use crate::ui::state::ModalKind;
@@ -27,10 +27,10 @@ impl RioWorkspace {
         let mut card = div()
             .flex()
             .flex_col()
-            .gap(px(12.0))
+            .gap(px(space::XL))
             .w(px(card_w))
-            .p(px(20.0))
-            .rounded(px(10.0))
+            .p(px(space::HUGE))
+            .rounded(px(radius::XL))
             .bg(rgb(colors::BAR))
             .border_1()
             .border_color(rgb(colors::BORDER))
@@ -90,8 +90,12 @@ impl RioWorkspace {
                             .flex()
                             .flex_row()
                             .items_center()
-                            .gap(px(12.0))
-                            .child(img(rio_badge_image()).size(px(38.0)).rounded(px(9.0)))
+                            .gap(px(space::XL))
+                            .child(
+                                img(rio_badge_image())
+                                    .size(px(38.0))
+                                    .rounded(px(radius::XL)),
+                            )
                             .child(
                                 div()
                                     .text_size(px(22.0))
@@ -299,7 +303,7 @@ impl RioWorkspace {
                 .flex()
                 .flex_row()
                 .justify_end()
-                .gap(px(8.0))
+                .gap(px(space::MD))
                 .child(mini_action_btn(
                     "modal-cancel",
                     "取消 (Esc)",
@@ -311,9 +315,9 @@ impl RioWorkspace {
                 .child(
                     div()
                         .id("modal-ok")
-                        .px(px(12.0))
-                        .py(px(5.0))
-                        .rounded(px(5.0))
+                        .px(px(space::XL))
+                        .py(px(space::SM))
+                        .rounded(px(radius::MD))
                         .bg(rgb(colors::SELECTED))
                         .text_size(px(12.5))
                         .text_color(rgb(colors::FG))
@@ -371,14 +375,15 @@ impl RioWorkspace {
         let mut list = div()
             .flex()
             .flex_col()
-            .gap(px(2.0))
+            .gap(px(space::XXS))
             .max_h(px(300.0))
             .overflow_hidden()
             .on_scroll(cx.listener(move |this, ev: &ScrollEvent, _, cx| {
                 if match_count == 0 {
                     return;
                 }
-                let delta = scroll_row_delta(gpui_wheel_delta(ev.delta), QUICK_OPEN_ROW_H);
+                let rows = scroll_row_delta(gpui_wheel_delta(ev.delta), QUICK_OPEN_ROW_H);
+                let delta = this.wheel.rows(ScrollSurface::QuickOpen, rows);
                 if delta == 0 {
                     return;
                 }
@@ -392,8 +397,8 @@ impl RioWorkspace {
         if self.project_root.is_none() {
             list = list.child(
                 div()
-                    .px(px(8.0))
-                    .py(px(10.0))
+                    .px(px(space::MD))
+                    .py(px(space::LG))
                     .text_size(px(12.5))
                     .text_color(rgb(colors::DIM))
                     .child("请先打开项目文件夹 (Ctrl+O)"),
@@ -401,8 +406,8 @@ impl RioWorkspace {
         } else if matches.is_empty() {
             list = list.child(
                 div()
-                    .px(px(8.0))
-                    .py(px(10.0))
+                    .px(px(space::MD))
+                    .py(px(space::LG))
                     .text_size(px(12.5))
                     .text_color(rgb(colors::DIM))
                     .child(if self.project_files.is_empty() {
@@ -437,10 +442,10 @@ impl RioWorkspace {
                         .flex_row()
                         .items_center()
                         .justify_between()
-                        .gap(px(10.0))
+                        .gap(px(space::LG))
                         .h(px(QUICK_OPEN_ROW_H))
-                        .px(px(9.0))
-                        .rounded(px(6.0))
+                        .px(px(space::LG))
+                        .rounded(px(radius::LG))
                         .cursor_pointer()
                         .bg(if is_sel {
                             rgb(colors::SELECTED)
@@ -464,7 +469,7 @@ impl RioWorkspace {
                                 .flex()
                                 .flex_row()
                                 .items_center()
-                                .gap(px(8.0))
+                                .gap(px(space::MD))
                                 .overflow_hidden()
                                 .child(icon(Icon::from_file_kind(style.icon), 14.0, style.rgb))
                                 .child(

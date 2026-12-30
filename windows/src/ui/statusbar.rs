@@ -3,7 +3,7 @@
 
 #![cfg(feature = "ui")]
 
-use crate::core::theme::{colors, font_size};
+use crate::core::theme::{colors, font_size, space};
 use crate::ui::icons::{icon, Icon};
 use crate::ui::state::ModalKind;
 use crate::ui::workspace::RioWorkspace;
@@ -38,7 +38,7 @@ impl RioWorkspace {
                 .flex()
                 .flex_row()
                 .items_center()
-                .gap(px(12.0))
+                .gap(px(space::XL))
                 .text_size(px(font_size::STATUS))
                 .text_color(rgb(colors::MUTED));
 
@@ -54,7 +54,7 @@ impl RioWorkspace {
                             .flex()
                             .flex_row()
                             .items_center()
-                            .gap(px(5.0))
+                            .gap(px(space::SM))
                             .child(icon(Icon::GitBranch, 12.0, colors::ACCENT))
                             .child(SharedString::from(branch_label)),
                     );
@@ -66,7 +66,7 @@ impl RioWorkspace {
                             .flex()
                             .flex_row()
                             .items_center()
-                            .gap(px(5.0))
+                            .gap(px(space::SM))
                             .child(icon(Icon::Folder, 12.0, colors::MUTED))
                             .child(SharedString::from(name.to_string())),
                     );
@@ -79,7 +79,7 @@ impl RioWorkspace {
                         .flex()
                         .flex_row()
                         .items_center()
-                        .gap(px(5.0))
+                        .gap(px(space::SM))
                         .child(icon(Icon::Terminal, 12.0, colors::DIM))
                         .child(format!("{term_count} 个终端")),
                 );
@@ -106,7 +106,7 @@ impl RioWorkspace {
             .flex()
             .flex_row()
             .items_center()
-            .gap(px(12.0))
+            .gap(px(space::XL))
             .cursor_pointer()
             .on_mouse_down(
                 MouseButton::Left,
@@ -127,7 +127,12 @@ impl RioWorkspace {
         for sym in &self.stock_svc.symbols {
             if let Some(q) = self.stock_svc.quotes.get(&sym.code) {
                 let sign = if q.change >= 0.0 { "+" } else { "" };
-                let mut spark = div().flex().flex_row().items_end().gap(px(1.0)).h(px(11.0));
+                let mut spark = div()
+                    .flex()
+                    .flex_row()
+                    .items_end()
+                    .gap(px(space::HAIR))
+                    .h(px(11.0));
                 if let (Some(&min_v), Some(&max_v)) = (
                     q.trend.iter().min_by(|a, b| a.total_cmp(b)),
                     q.trend.iter().max_by(|a, b| a.total_cmp(b)),
@@ -143,7 +148,7 @@ impl RioWorkspace {
                         .flex()
                         .flex_row()
                         .items_center()
-                        .gap(px(5.0))
+                        .gap(px(space::SM))
                         .child(spark)
                         .child(
                             div()
@@ -169,7 +174,7 @@ impl RioWorkspace {
             .justify_between()
             .h(px(26.0))
             .w_full()
-            .px(px(12.0))
+            .px(px(space::XL))
             .bg(rgb(colors::BAR))
             .border_t_1()
             .border_color(rgb(colors::BORDER))
@@ -179,7 +184,7 @@ impl RioWorkspace {
                     .flex()
                     .flex_row()
                     .items_center()
-                    .gap(px(16.0))
+                    .gap(px(space::XXXL))
                     .child(stock_strip)
                     .child(
                         div()

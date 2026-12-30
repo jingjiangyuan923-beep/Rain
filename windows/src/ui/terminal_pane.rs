@@ -3,23 +3,26 @@
 #![cfg(feature = "ui")]
 
 use crate::core::console_layout::{Axis, Rect};
+use crate::core::editor_geometry;
 use crate::core::layout::TerminalMode;
 use crate::core::path_util::shell_drop_text;
-use crate::core::scroll::scroll_terminal_lines;
-use crate::core::theme::{colors, font_size};
+use crate::core::scroll::{scroll_terminal_lines, ScrollSurface};
+use crate::core::theme::{colors, font_size, radius, space};
 use crate::terminal::env::{ShellChoice, ShellLaunchSpec};
+use crate::terminal::mouse::{encode_mouse, MouseButtonCode, MouseMods, MouseReport};
+use crate::terminal::selection::{GridPoint, TermSelection};
 use crate::terminal::session::TerminalSession;
-use crate::terminal::view::{
-    render_terminal_grid, TERM_CHAR_WIDTH_PX, TERM_LINE_HEIGHT_PX, TERM_PAD_X, TERM_PAD_Y,
-};
+use crate::terminal::view::TERM_LINE_HEIGHT_PX;
 use crate::ui::icons::{icon, Icon};
 use crate::ui::state::{DragKind, FocusRegion, ModalKind, PopupMenu, TOP_BAR_H};
+use crate::ui::terminal_grid_view::{GridProps, TerminalGridView};
 use crate::ui::widgets::icon_action_btn;
 use crate::ui::workspace::geometry::{SPLITTER_W, STATUS_BAR_H};
 use crate::ui::workspace::{gpui_wheel_delta, RioWorkspace};
+use gpui::StyleRefinement;
 use gpui::{
-    div, prelude::*, px, rgb, Context, Div, ExternalPaths, MouseButton, MouseDownEvent,
-    ScrollEvent, SharedString, Stateful,
+    div, prelude::*, px, rgb, ClipboardItem, Context, Div, ExternalPaths, Modifiers, MouseButton,
+    MouseDownEvent, ScrollEvent, SharedString, Stateful,
 };
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -27,6 +30,37 @@ use std::time::{Duration, Instant};
 const HEADER_H: f32 = 31.;
 
 impl RioWorkspace {
+    /// Blink phase for the focused terminal cursor; steady cursors are always on.
+    pub(super) fn terminal_cursor_on(
+        &self,
+        snap: &crate::terminal::session::TerminalSnapshot,
+    ) -> bool {
+        !snap.cursor_blinking
+            || crate::core::theme::cursor_blink_on(self.cursor_blink_epoch.elapsed())
+    }
+
+    fn blinking_cursor_shown(&self) -> bool {
+        self.focus_region == FocusRegion::Terminal
+            && self
+                .console_layout
+                .current()
+                .and_then(|id| self.term_snapshots.get(id))
+                .is_some_and(|s| s.cursor_visible && s.cursor_blinking)
+    }
+
+    /// How long the pump may sleep before a blinking cursor must be redrawn.
+    pub(super) fn cursor_blink_wait(&self) -> Option<Duration> {
+        self.blinking_cursor_shown()
+            .then(|| crate::core::theme::time_to_next_blink_flip(self.cursor_blink_epoch.elapsed()))
+    }
+
+    /// Returns `true` when the blink phase flipped since the last frame.
+    pub(super) fn poll_cursor_blink(&mut self) -> bool {
+        let on = !self.blinking_cursor_shown()
+            || crate::core::theme::cursor_blink_on(self.cursor_blink_epoch.elapsed());
+        std::mem::replace(&mut self.blink_phase, on) != on
+    }
+
     pub(super) fn terminal_bounds(&self) -> Rect {
         let side = self.sidebar_width();
         let left = if side > 0. { side + SPLITTER_W } else { 0. };
@@ -67,6 +101,20 @@ impl RioWorkspace {
         {
             self.terminal_scroll.scroll_to_item(i);
         }
+    }
+
+    /// Closes the panel once its last session is gone.
+    pub(super) fn hide_terminal_if_empty(&mut self) {
+        if self.console_layout.current().is_some()
+            || self.terminal_layout.mode == TerminalMode::Hidden
+        {
+            return;
+        }
+        self.terminal_layout.mode = TerminalMode::Hidden;
+        if self.focus_region == FocusRegion::Terminal {
+            self.focus_region = FocusRegion::Editor;
+        }
+        self.sync_preview_for_active_doc();
     }
 
     pub(super) fn toggle_maximized(&mut self) {
@@ -130,27 +178,240 @@ impl RioWorkspace {
 
     fn start_session(&mut self, cwd: PathBuf, spec: ShellLaunchSpec, split: Option<Axis>) {
         let id = self.next_term_id;
-        match TerminalSession::spawn(id, self.next_term_number, cwd, Some(spec), 100, 18) {
+        // Place the pane first so the shell starts at its real size instead of being resized
+        // (and redrawing its prompt) right after launch.
+        let previous_mode = self.terminal_layout.mode;
+        if previous_mode == TerminalMode::Hidden {
+            self.terminal_layout.mode = TerminalMode::Split;
+        }
+        if let Some(axis) = split {
+            self.console_layout.split(id, axis);
+        } else {
+            self.console_layout.append(id);
+        }
+        let advance = self.glyphs.terminal_advance;
+        let (cols, rows) = self
+            .console_layout
+            .geometry(self.pane_bounds())
+            .pane(id)
+            .filter(|r| r.w > 0. && r.h > 0.)
+            .map_or((100, 18), |r| {
+                editor_geometry::terminal_grid_size(r.w, r.h, advance)
+            });
+        match TerminalSession::spawn(
+            id,
+            self.next_term_number,
+            cwd,
+            Some(spec),
+            cols,
+            rows,
+            self.wake.clone(),
+        ) {
             Ok(mut session) => {
                 self.next_term_id += 1;
                 self.next_term_number += 1;
-                self.term_snapshots.insert(id, session.snapshot());
+                self.term_snapshots
+                    .insert(id, std::sync::Arc::new(session.snapshot()));
                 self.terminals.insert(id, session);
-                if let Some(axis) = split {
-                    self.console_layout.split(id, axis);
-                } else {
-                    self.console_layout.append(id);
+                if split.is_none() {
                     self.reveal_terminal_tab();
-                }
-                if self.terminal_layout.mode == TerminalMode::Hidden {
-                    self.terminal_layout.mode = TerminalMode::Split;
                 }
                 self.focus_region = FocusRegion::Terminal;
                 self.sync_preview_for_active_doc();
                 self.sync_terminal_sizes();
             }
-            Err(err) => self.show_toast(format!("启动终端失败：{err}")),
+            Err(err) => {
+                self.console_layout.remove(id);
+                self.terminal_layout.mode = previous_mode;
+                self.show_toast(format!("启动终端失败：{err}"));
+            }
         }
+    }
+
+    /// Cell under window point `(x, y)` in terminal `id`, clamped to its grid.
+    pub(in crate::ui) fn terminal_cell_under(&self, id: u64, x: f32, y: f32) -> Option<GridPoint> {
+        let snap = self.term_snapshots.get(&id)?;
+        let pane = self.console_layout.geometry(self.pane_bounds()).pane(id)?;
+        let bounds = self.terminal_bounds();
+        let (col, row) = editor_geometry::terminal_cell_at(
+            x - bounds.x - pane.x,
+            y - bounds.y - pane.y,
+            self.glyphs.terminal_advance,
+        );
+        Some(GridPoint {
+            row: row.min(snap.rows.saturating_sub(1)),
+            col: col.min(snap.cols.saturating_sub(1)),
+        })
+    }
+
+    /// Sends `report` when the app in terminal `id` tracks the mouse; returns whether it does.
+    fn report_terminal_mouse(
+        &mut self,
+        id: u64,
+        report: MouseReport,
+        cell: GridPoint,
+        modifiers: &Modifiers,
+    ) -> bool {
+        let Some((tracking, drag, sgr)) = self
+            .term_snapshots
+            .get(&id)
+            .map(|s| (s.mouse_mode, s.mouse_drag, s.mouse_sgr))
+        else {
+            return false;
+        };
+        if !tracking {
+            return false;
+        }
+        if matches!(report, MouseReport::Drag(_)) && !drag {
+            return true;
+        }
+        let mods = MouseMods {
+            shift: modifiers.shift,
+            alt: modifiers.alt,
+            ctrl: modifiers.control,
+        };
+        if let Some(bytes) = encode_mouse(report, cell.col, cell.row, mods, sgr) {
+            if let Some(term) = self.terminals.get_mut(&id) {
+                term.write_input(&bytes);
+            }
+        }
+        true
+    }
+
+    /// Left press in a terminal pane: forwarded to mouse-tracking apps, otherwise starts a
+    /// selection. Shift bypasses tracking so text can still be selected inside TUI apps.
+    fn terminal_mouse_down(&mut self, id: u64, ev: &MouseDownEvent) {
+        let (x, y) = (f32::from(ev.position.x), f32::from(ev.position.y));
+        let Some(cell) = self.terminal_cell_under(id, x, y) else {
+            return;
+        };
+        let press = MouseReport::Press(MouseButtonCode::Left);
+        if !ev.modifiers.shift && self.report_terminal_mouse(id, press, cell, &ev.modifiers) {
+            self.term_mouse_button = Some((id, MouseButtonCode::Left));
+            self.term_selection = None;
+            return;
+        }
+        self.term_selection = Some((id, TermSelection::at(cell)));
+        self.term_selecting = Some(id);
+    }
+
+    /// Pointer motion while a terminal selection or TUI button press is active.
+    /// Returns `true` when the view changed.
+    pub(in crate::ui) fn terminal_mouse_move(
+        &mut self,
+        x: f32,
+        y: f32,
+        left_held: bool,
+        modifiers: &Modifiers,
+    ) -> bool {
+        if !left_held {
+            // A release outside the window never reaches `on_mouse_up`.
+            return self.terminal_mouse_up(x, y, modifiers);
+        }
+        if let Some((id, button)) = self.term_mouse_button {
+            if let Some(cell) = self.terminal_cell_under(id, x, y) {
+                self.report_terminal_mouse(id, MouseReport::Drag(button), cell, modifiers);
+            }
+            return false;
+        }
+        let Some(id) = self.term_selecting else {
+            return false;
+        };
+        let Some(cell) = self.terminal_cell_under(id, x, y) else {
+            return false;
+        };
+        match &mut self.term_selection {
+            Some((sid, sel)) if *sid == id && sel.head != cell => {
+                sel.head = cell;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Ends a terminal selection drag or TUI press. Returns `true` when the view changed.
+    pub(in crate::ui) fn terminal_mouse_up(
+        &mut self,
+        x: f32,
+        y: f32,
+        modifiers: &Modifiers,
+    ) -> bool {
+        if let Some((id, button)) = self.term_mouse_button.take() {
+            if let Some(cell) = self.terminal_cell_under(id, x, y) {
+                self.report_terminal_mouse(id, MouseReport::Release(button), cell, modifiers);
+            }
+        }
+        if self.term_selecting.take().is_some()
+            && self.term_selection.is_some_and(|(_, s)| s.is_empty())
+        {
+            self.term_selection = None;
+            return true;
+        }
+        false
+    }
+
+    /// Copies the selection of terminal `tid`, or its visible output when nothing is selected.
+    pub(in crate::ui) fn copy_terminal_output(&mut self, tid: u64, cx: &mut Context<Self>) {
+        let selected = self
+            .term_selection
+            .filter(|(id, sel)| *id == tid && !sel.is_empty())
+            .and_then(|(_, sel)| self.term_snapshots.get(&tid).map(|s| sel.text(&s.lines)))
+            .filter(|text| !text.is_empty());
+        let (text, toast) = match selected {
+            Some(text) => (text, "已复制选中内容"),
+            None => (
+                self.terminals
+                    .get(&tid)
+                    .map(|t| t.copy_visible_text())
+                    .unwrap_or_default(),
+                "已复制终端可见输出",
+            ),
+        };
+        if !text.is_empty() {
+            cx.write_to_clipboard(ClipboardItem::new_string(text));
+            self.marked_copied_path = None;
+            self.show_toast(toast);
+        }
+    }
+
+    /// Creates, drops and refreshes the cached grid view of every terminal. Only views whose
+    /// props changed are notified; unchanged grids are reused from the previous frame.
+    pub(in crate::ui) fn sync_term_views(&mut self, cx: &mut Context<Self>) {
+        self.term_views
+            .retain(|id, _| self.terminals.contains_key(id));
+        let current = self.console_layout.current().copied();
+        let terminal_focused = self.focus_region == FocusRegion::Terminal;
+        let advance = self.glyphs.terminal_advance;
+        let ids: Vec<u64> = self.terminals.keys().copied().collect();
+        for id in ids {
+            let snapshot = self.term_snapshots.get(&id).cloned();
+            let props = GridProps {
+                cursor_on: snapshot.as_ref().is_none_or(|s| self.terminal_cursor_on(s)),
+                focused: terminal_focused && current == Some(id),
+                advance,
+                selection: self
+                    .term_selection
+                    .filter(|(sid, _)| *sid == id)
+                    .map(|(_, sel)| sel),
+                snapshot,
+            };
+            let view = self
+                .term_views
+                .entry(id)
+                .or_insert_with(|| cx.new(|_| TerminalGridView::default()))
+                .clone();
+            view.update(cx, |grid, cx| {
+                if grid.set_props(props) {
+                    cx.notify();
+                }
+            });
+        }
+    }
+
+    /// Whether terminal `tid` has a non-empty selection.
+    pub(in crate::ui) fn has_terminal_selection(&self, tid: u64) -> bool {
+        self.term_selection
+            .is_some_and(|(id, sel)| id == tid && !sel.is_empty())
     }
 
     pub(super) fn close_terminal(&mut self, id: u64, force: bool) {
@@ -186,6 +447,7 @@ impl RioWorkspace {
             self.term_snapshots.remove(&id);
             self.console_layout.remove(id);
         }
+        self.hide_terminal_if_empty();
         self.reveal_terminal_tab();
         self.sync_terminal_sizes();
     }
@@ -220,16 +482,13 @@ impl RioWorkspace {
         if bounds.h <= 0. {
             return;
         }
+        let advance = self.glyphs.terminal_advance;
         for (id, r) in self.console_layout.geometry(bounds).panes {
-            let cols = ((r.w - 2. * TERM_PAD_X) / TERM_CHAR_WIDTH_PX)
-                .floor()
-                .max(10.) as u16;
-            let rows = ((r.h - 2. * TERM_PAD_Y) / TERM_LINE_HEIGHT_PX)
-                .floor()
-                .max(4.) as u16;
+            let (cols, rows) = editor_geometry::terminal_grid_size(r.w, r.h, advance);
             if let Some(term) = self.terminals.get_mut(&id) {
                 if term.last_size() != (cols, rows) {
                     term.resize(cols, rows);
+                    self.term_selection = None;
                 }
             }
         }
@@ -254,12 +513,12 @@ impl RioWorkspace {
             .flex()
             .flex_row()
             .items_center()
-            .gap(px(5.0))
+            .gap(px(space::SM))
             .h(px(24.0))
             .flex_shrink_0()
             .max_w(px(180.0))
-            .px(px(8.0))
-            .rounded(px(5.0))
+            .px(px(space::MD))
+            .rounded(px(radius::MD))
             .cursor_pointer()
             .bg(if is_current {
                 rgb(colors::RAISED)
@@ -354,7 +613,7 @@ impl RioWorkspace {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .rounded(px(4.0))
+                    .rounded(px(radius::SM))
                     .hover(|s| s.bg(rgb(colors::SELECTED)))
                     .on_mouse_down(
                         MouseButton::Left,
@@ -370,14 +629,12 @@ impl RioWorkspace {
             )
     }
 
-    fn render_terminal_pane(
-        &self,
-        term_id: u64,
-        is_focused: bool,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        let pane_body = match self.term_snapshots.get(&term_id) {
-            Some(snap) => render_terminal_grid(snap, is_focused),
+    fn render_terminal_pane(&self, term_id: u64, cx: &mut Context<Self>) -> Stateful<Div> {
+        let pane_body = match self.term_views.get(&term_id) {
+            Some(view) => div()
+                .flex_1()
+                .size_full()
+                .child(view.clone().cached(StyleRefinement::default().size_full())),
             None => div()
                 .flex()
                 .flex_1()
@@ -408,11 +665,12 @@ impl RioWorkspace {
             .overflow_hidden()
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(move |this, _, window, cx| {
+                cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
                     this.close_popups();
                     this.reclaim_focus(window, cx);
                     this.console_layout.select(term_id);
                     this.focus_region = FocusRegion::Terminal;
+                    this.terminal_mouse_down(term_id, ev);
                     cx.notify();
                 }),
             )
@@ -435,26 +693,33 @@ impl RioWorkspace {
                 }),
             )
             .on_scroll(cx.listener(move |this, ev: &ScrollEvent, _, cx| {
-                let lines = scroll_terminal_lines(gpui_wheel_delta(ev.delta), TERM_LINE_HEIGHT_PX);
+                let rows = scroll_terminal_lines(gpui_wheel_delta(ev.delta), TERM_LINE_HEIGHT_PX);
+                let lines = this.wheel.rows(ScrollSurface::Terminal(term_id), rows) as i32;
                 if lines == 0 {
                     return;
                 }
-                let mouse_tracking = this
-                    .term_snapshots
-                    .get(&term_id)
-                    .map(|s| s.mouse_mode)
-                    .unwrap_or(false);
-                if let Some(term) = this.terminals.get_mut(&term_id) {
-                    if mouse_tracking {
-                        let steps = lines.unsigned_abs().clamp(1, 5);
-                        for _ in 0..steps {
-                            term.send_mouse_wheel(lines > 0, 1, 1);
-                        }
-                    } else {
-                        term.scroll_lines(lines);
-                        let snap = term.snapshot();
-                        this.term_snapshots.insert(term_id, snap);
+                let cell = this
+                    .terminal_cell_under(
+                        term_id,
+                        f32::from(ev.position.x),
+                        f32::from(ev.position.y),
+                    )
+                    .unwrap_or(GridPoint { row: 0, col: 0 });
+                let report = if lines > 0 {
+                    MouseReport::WheelUp
+                } else {
+                    MouseReport::WheelDown
+                };
+                if this.report_terminal_mouse(term_id, report, cell, &ev.modifiers) {
+                    for _ in 1..lines.unsigned_abs().clamp(1, 5) {
+                        this.report_terminal_mouse(term_id, report, cell, &ev.modifiers);
                     }
+                } else if let Some(term) = this.terminals.get_mut(&term_id) {
+                    term.scroll_lines(lines);
+                    let snap = term.snapshot();
+                    this.term_snapshots
+                        .insert(term_id, std::sync::Arc::new(snap));
+                    this.term_selection = None;
                 }
                 cx.notify();
             }))
@@ -470,17 +735,16 @@ impl RioWorkspace {
     pub(super) fn render_terminal_header(&self, cx: &mut Context<Self>) -> Div {
         let expanded = self.terminal_layout.mode == TerminalMode::Expanded;
         let split = self.console_layout.is_split();
-        let zoom = self.console_layout.zoomed();
         let mut strip = div()
             .id("terminal-strip")
             .flex()
             .flex_row()
             .items_center()
-            .gap(px(4.))
+            .gap(px(space::XS))
             .flex_1()
             .min_w(px(0.))
             .h_full()
-            .px(px(6.))
+            .px(px(space::SM))
             .overflow_x_scroll()
             .track_scroll(&self.terminal_scroll);
         if !expanded {
@@ -502,8 +766,8 @@ impl RioWorkspace {
             .flex()
             .flex_row()
             .items_center()
-            .gap(px(3.))
-            .pr(px(6.))
+            .gap(px(space::XS))
+            .pr(px(space::SM))
             .flex_shrink_0()
             .child(icon_action_btn(
                 "term-new",
@@ -548,28 +812,6 @@ impl RioWorkspace {
                 }),
             ));
         }
-        controls = controls.child(icon_action_btn(
-            "term-zoom",
-            if zoom || (!split && expanded) {
-                Icon::WinRestore
-            } else {
-                Icon::WinMaximize
-            },
-            13.,
-            colors::MUTED,
-            zoom,
-            if split {
-                "放大或还原分屏 (Ctrl+Shift+Enter)"
-            } else {
-                "最大化或还原终端 (Ctrl+Shift+Enter)"
-            },
-            cx.listener(|this, _, window, cx| {
-                this.close_popups();
-                this.reclaim_focus(window, cx);
-                this.zoom_terminal();
-                cx.notify();
-            }),
-        ));
         if split {
             controls = controls.child(icon_action_btn(
                 "term-expand",
@@ -590,20 +832,6 @@ impl RioWorkspace {
                 }),
             ));
         }
-        controls = controls.child(icon_action_btn(
-            "term-hide",
-            Icon::Close,
-            12.,
-            colors::MUTED,
-            false,
-            "隐藏终端面板 (Ctrl+J)",
-            cx.listener(|this, _, window, cx| {
-                this.close_popups();
-                this.reclaim_focus(window, cx);
-                this.toggle_terminal_panel();
-                cx.notify();
-            }),
-        ));
         div()
             .flex()
             .flex_row()
@@ -664,11 +892,7 @@ impl RioWorkspace {
                 .w(px(r.w))
                 .h(px(r.h))
                 .overflow_hidden()
-                .child(self.render_terminal_pane(
-                    id,
-                    current && self.focus_region == FocusRegion::Terminal,
-                    cx,
-                ))
+                .child(self.render_terminal_pane(id, cx))
                 .when(multiple && current, |p| {
                     p.child(
                         div()

@@ -1,6 +1,8 @@
 //! Pure, UI-free cross-platform domain logic and state machines for Rio.
 
 pub mod console_layout;
+pub mod editor_geometry;
+pub mod edits;
 pub mod files;
 pub mod fingerprint;
 pub mod formats;
@@ -17,3 +19,4 @@ pub mod tab_state;
 pub mod text_file;
 pub mod theme;
 pub mod tree;
+pub mod wake;
