@@ -1,0 +1,38 @@
+name: Publish Rain 1.3.2
+
+on:
+  push:
+    branches: [rain-downloads]
+    paths: ['1.3.2/**']
+
+permissions: {}
+concurrency: rain-release-v1.3.2
+
+jobs:
+  release:
+    if: github.repository == 'jingjiangyuan923/Rain' && github.event.before == 'ce02b54607d5fdd28e4aa7a0941d49eec84dc8c6'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Verify archive and source tag
+        working-directory: 1.3.2
+        run: |
+          set -euo pipefail
+          echo 'c57a4ca076e0c814f60f38bb1332ccfe8c7324ba70600c4227e32ec047f903ae  Rain.zip' | sha256sum -c -
+          test "$(sha256sum Rain.zip)" = "$(cat SHA256SUMS.txt)"
+          unzip -tq Rain.zip
+          test "$(git ls-remote https://github.com/jingjiangyuan923/Rain.git 'refs/tags/v1.3.2^{}' | cut -f1)" = '01a4229a94efdee1e4698c094ccdfef3c41d331d'
+      - name: Publish the verified archive and checksum
+        working-directory: 1.3.2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create v1.3.2 --repo "$GITHUB_REPOSITORY" --verify-tag --latest \
+            --title 'Rain 1.3.2 · macOS 分屏终端与项目编辑器' \
+            --notes-file README.md Rain.zip SHA256SUMS.txt

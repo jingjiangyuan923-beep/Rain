@@ -23,3 +23,5 @@ c57a4ca076e0c814f60f38bb1332ccfe8c7324ba70600c4227e32ec047f903ae  Rain.zip
 已检查压缩包完整性、应用签名、处理器架构和内置资源。未做交互验收或切换耗时测量。
 
 [使用指南](https://github.com/jingjiangyuan923/Rain/blob/v1.3.2/docs/Rain.md) · [安装说明](https://github.com/jingjiangyuan923/Rain/blob/v1.3.2/docs/Architecture.md#安装说明) · [回退到 Rain 1.3.1](https://github.com/jingjiangyuan923/Rain/releases/download/v1.3.1/Rain.zip)
+
+[源代码](https://github.com/jingjiangyuan923/Rain/tree/v1.3.2) · 80 项 Swift 测试和 71 项 Rust 测试通过。
