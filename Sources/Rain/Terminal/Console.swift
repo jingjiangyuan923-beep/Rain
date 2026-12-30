@@ -44,6 +44,7 @@ final class Console: Pane, NSTextFieldDelegate {
     private var consoleLayout = ConsoleLayout<TerminalTab>()
     private let reaper = ProcessReaper()
     var update: () -> Void = {}
+    var updateDetail: () -> Void = {}
     var folder: URL?
 
     var tabs: [TerminalTab] { consoleLayout.items }
@@ -58,6 +59,7 @@ final class Console: Pane, NSTextFieldDelegate {
 
     private var sequence = 0
     private var titleTimer: Timer?
+    private var refreshingPrograms = false
     private var editing: (item: TerminalTab, field: NSTextField, original: String)?
 
     init() {
@@ -91,17 +93,22 @@ final class Console: Pane, NSTextFieldDelegate {
     }
 
     private func refreshPrograms() {
-        guard !isHidden else { return }
-        var changed = false
-        for item in tabs {
-            if let program = item.canvas.active?.foregroundProgram(), program != item.program {
+        guard !refreshingPrograms, !isHidden, window?.occlusionState.contains(.visible) == true else { return }
+        refreshingPrograms = true
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer { refreshingPrograms = false }
+            var changed = false
+            for item in tabs {
+                guard let pane = item.canvas.active, let program = await pane.foregroundProgram(),
+                      item.canvas.active === pane, program != item.program else { continue }
                 item.program = program
                 changed = true
             }
-        }
-        if changed {
-            refreshTabs()
-            update()
+            if changed {
+                refreshTabs()
+                updateDetail()
+            }
         }
     }
 
@@ -222,8 +229,12 @@ final class Console: Pane, NSTextFieldDelegate {
         return tab
     }
 
+    private var displayedZoom: ConsoleZoom?
+
     private func updatePaneControls() {
         let state = zoomState
+        guard state != displayedZoom else { return }
+        displayedZoom = state
         if expanded && zoom.isHidden == state.targetsPane { superview?.needsLayout = true }
         zoom.isHidden = !state.targetsPane
         zoom.image = symbol(expanded ? "chevron.down" : "chevron.up")
@@ -236,27 +247,51 @@ final class Console: Pane, NSTextFieldDelegate {
     }
 
     func start() {
+        let previous = selectedTab
         let item = makeTab()
         consoleLayout.append(item)
-        applySelection(focus: true)
+        previous?.canvas.isHidden = true
+        refreshCollection(focus: true)
     }
 
     private func select(_ item: TerminalTab) {
         if editing != nil { window?.makeFirstResponder(nil) }
-        consoleLayout.select(item)
-        applySelection(focus: true)
+        guard let previous = selectedTab else { return }
+        if consoleLayout.select(item) {
+            previous.canvas.isHidden = true
+            showSelectedCanvas()
+            updatePaneControls()
+            if !strip.selectTab(from: ObjectIdentifier(previous), to: ObjectIdentifier(item)) {
+                refreshTabs()
+            }
+            updateDetail()
+        }
+        if selectedTab === item { focusCurrentPane() }
     }
 
-    private func applySelection(focus: Bool) {
-        for item in tabs {
-            item.canvas.isHidden = item !== selectedTab
+    private func showSelectedCanvas() {
+        guard let canvas = selectedTab?.canvas, canvas.isHidden else { return }
+        // SwiftTerm draws synchronously on unhide. Resize the hidden tab first so
+        // returning to it after maximizing never draws the old terminal grid.
+        if !isHidden {
+            layoutBody()
+            if canvas.needsLayout { canvas.layoutSubtreeIfNeeded() }
         }
+        canvas.isHidden = false
+    }
+
+    private func focusCurrentPane() {
+        guard !isHidden, let active = current, let window, window.firstResponder !== active else { return }
+        window.makeFirstResponder(active)
+    }
+
+    private func refreshCollection(focus: Bool) {
+        showSelectedCanvas()
         empty.isHidden = current != nil
         updatePaneControls()
         refreshTabs()
         needsLayout = true
-        layoutSubtreeIfNeeded()
-        if focus, !isHidden, let active = current { window?.makeFirstResponder(active) }
+        if focus { focusCurrentPane() }
         update()
     }
 
@@ -351,7 +386,7 @@ final class Console: Pane, NSTextFieldDelegate {
     private func remove(_ item: TerminalTab, focus: Bool) {
         guard consoleLayout.remove(item) else { return }
         item.canvas.removeFromSuperview()
-        applySelection(focus: focus)
+        refreshCollection(focus: focus)
     }
 
     func closeCurrentPane() {
@@ -380,6 +415,6 @@ final class Console: Pane, NSTextFieldDelegate {
         for tab in tabs { tab.canvas.removeFromSuperview() }
         consoleLayout.reset()
         sequence = 0
-        applySelection(focus: false)
+        refreshCollection(focus: false)
     }
 }

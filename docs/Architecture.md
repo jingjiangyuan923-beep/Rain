@@ -116,7 +116,7 @@ flowchart TD
 
 - **链接**：终端链接只在没有选区、没有拖动、未按住选择修饰键的单击时触发；未通过安全检查或不存在的目标会被忽略。
 - **进程清理**：[ProcessTree](../Sources/AppCore/Terminal/ProcessTree.swift) 校验进程启动时间以防 PID 复用，依次发送 `SIGTERM`、`SIGHUP`，超时后发送 `SIGKILL`。
-- **Shell**：[LoginShell](../Sources/AppCore/Terminal/LoginShell.swift) 统一从系统账户数据库与环境变量解析可执行的登录 Shell（回退 `/bin/zsh`）。Rain 的 [Console](../Sources/Rain/Terminal/Console.swift) 管理终端标签和会话。每个终端标签持有一个 Canvas，由布局树管理各自的 [TerminalPane](../Sources/AppCore/Terminal/TerminalPane.swift)。最大化或还原只调整可用空间，标签、分屏树和进程保持不变。
+- **Shell**：[LoginShell](../Sources/AppCore/Terminal/LoginShell.swift) 统一从系统账户数据库与环境变量解析可执行的登录 Shell（回退 `/bin/zsh`）。Rain 的 [Console](../Sources/Rain/Terminal/Console.swift) 管理终端标签和会话。每个终端标签持有一个 Canvas，由布局树管理各自的 [TerminalPane](../Sources/AppCore/Terminal/TerminalPane.swift)。最大化或还原只调整可用空间，标签、分屏树和进程保持不变。后台标签在重新显示前按当前面板尺寸布局。切换标签只更新前后两个标签的选中状态，前台进程名称在后台查询。
 - **路径打开**　[LocalPath](../Sources/AppCore/Terminal/LocalPath.swift) 解析当前分屏的本地路径。[RainWindow](../Sources/Rain/Application/RainWindow.swift) 把文件交给工作区的 [DocumentStore](../Sources/Rain/Application/DocumentStore.swift)，把目录交给 [App](../Sources/Rain/Application/App.swift) 复用或新建项目窗口。
 - **焦点**：[TerminalHostWindow](../Sources/AppCore/Terminal/TerminalHostWindow.swift) 在分发鼠标左键事件前把键盘焦点交给目标终端。窗口重新激活时，只在没有弹出表单、没有其他控件接收输入、目标终端仍可见时恢复焦点。
 - **滚动**：用触控板或滚轮回看历史输出时，滚动距离为 SwiftTerm 默认值的 2 倍；使用备用屏幕或接管鼠标的程序保持原速。

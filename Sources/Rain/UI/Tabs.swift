@@ -8,7 +8,7 @@ struct TabState: Equatable {
 
     let id: ObjectIdentifier
     let title: String
-    let active: Bool
+    var active: Bool
     var dirty = false
     var titleColor: NSColor? = nil
     var toolTip: String? = nil
@@ -136,6 +136,19 @@ final class Strip: NSScrollView {
     func tab(at index: Int) -> Tab? {
         guard row.subviews.indices.contains(index) else { return nil }
         return row.subviews[index] as? Tab
+    }
+
+    /// Selection alone leaves widths, titles and the scroll view's document unchanged.
+    func selectTab(from previous: ObjectIdentifier, to next: ObjectIdentifier) -> Bool {
+        guard let old = states.firstIndex(where: { $0.id == previous && $0.active }),
+              let new = states.firstIndex(where: { $0.id == next }),
+              let oldTab = tab(at: old), let newTab = tab(at: new) else { return false }
+        states[old].active = false
+        states[new].active = true
+        oldTab.update(states[old])
+        newTab.update(states[new])
+        if !row.visibleRect.contains(newTab.frame) { row.scrollToVisible(newTab.frame) }
+        return true
     }
 
     /// Only a change in the tab collection or its titles requires measuring the row again.

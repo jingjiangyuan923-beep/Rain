@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  Native project editors and split terminals for macOS and Windows 11<br>
+  Edit code, run commands and preview documents in one native window.<br>
   <strong>Rain on macOS · Rio on Windows 11</strong>
 </p>
 
@@ -16,14 +16,16 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/jingjiangyuan923/Rain/releases/download/v1.3.1/Rain.zip"><img src="assets/dl-rain.svg" width="192" height="56" alt="Download Rain 1.3.1 · macOS · 4.36 MB"></a>
+  <a href="https://raw.githubusercontent.com/jingjiangyuan923/Rain/rain-downloads/1.3.2/Rain.zip"><img src="assets/dl-rain-1.3.2.svg" width="192" height="56" alt="Download Rain 1.3.2 · macOS · 4.39 MB"></a>
   <a href="https://raw.githubusercontent.com/jingjiangyuan923/Rain/rio-downloads/0.2.0-rc.1/Rio-Windows-x64.zip"><img src="assets/dl-rio-x64.svg" width="204" height="56" alt="Download Rio 0.2.0-rc.1 · Windows 11 x64 · 6.45 MB"></a>
   <a href="https://raw.githubusercontent.com/jingjiangyuan923/Rain/rio-downloads/0.2.0-rc.1/Rio-Windows-arm64.zip"><img src="assets/dl-rio-arm64.svg" width="214" height="56" alt="Download Rio 0.2.0-rc.1 · Windows 11 ARM64 · 6.14 MB"></a>
 </p>
 
 <p align="center">
-  <sub><a href="https://github.com/jingjiangyuan923/Rain/tree/rio-downloads/0.2.0-rc.1">Rio 0.2.0-rc.1 · Windows preview notes &amp; SHA-256</a> · <a href="https://github.com/jingjiangyuan923/Rain/releases/tag/v1.3.1">Stable downloads · Rain 1.3.1 and Rio 0.1.0</a></sub>
+  <sub><a href="https://github.com/jingjiangyuan923/Rain/tree/rain-downloads/1.3.2">Rain 1.3.2 · macOS</a> · <a href="https://github.com/jingjiangyuan923/Rain/tree/rio-downloads/0.2.0-rc.1">Rio 0.2.0-rc.1 · Windows preview</a> · <a href="https://github.com/jingjiangyuan923/Rain/releases/tag/v1.3.1">Previous releases</a></sub>
 </p>
+
+**macOS 14+** · Rain 1.3.2 (build 34) requires Apple silicon. Extract `Rain.zip` and move `Rain.app` to Applications. The build is ad hoc signed and has not been notarized. [Release notes and SHA-256](https://github.com/jingjiangyuan923/Rain/tree/rain-downloads/1.3.2)
 
 **Windows 11** · Choose x64 for Intel or AMD PCs and ARM64 for Windows on Arm. Extract the entire ZIP and run `Rio.exe`. This preview was cross-built on macOS and has not been tested on Windows hardware.
 
@@ -35,12 +37,12 @@
 
 **Rain** and **Rio** keep the project editor and split terminals in one window. Maximizing the terminal moves its tabs and controls into the title bar. Your panes and running tasks stay in place when you restore the editor.
 
-- **macOS · Rain from source** — Right-click Rain in the Dock and select “新建终端窗口” to start with a maximized terminal. Click a local file path in terminal output to open or focus its tab in the editor. Rain uses Swift and AppKit.
+- **macOS · Rain 1.3.2** — Right-click Rain in the Dock and choose “新建终端窗口” to start in a maximized terminal. Select a local path in the output to open a file in the editor or a directory in a project window. This build reduces redraws when switching terminal tabs and moves foreground process lookups off the main thread. Rain uses Swift and AppKit.
 - **Windows 11 · Rio preview** — Click a Markdown or image path in the terminal to open a read-only preview beside it. Rio uses Rust, GPUI and ConPTY.
 
 | App | Platform | Focus | Key Capabilities | Direct Download | Guide |
 |---|---|---|---|---|---|
-| **Rain** | macOS 14+ (Apple silicon) | Project editor + terminal | File tree with Git status, offline highlighting for 11 languages, project search & replace, Markdown / DOCX / PPTX editing, HTML / PDF / media previews, tabbed split terminal | [Rain.zip](https://github.com/jingjiangyuan923/Rain/releases/download/v1.3.1/Rain.zip) | [Rain Guide (中文)](Rain.md) |
+| **Rain** | macOS 14+ (Apple silicon) | Project editor + terminal | File tree with Git status, offline highlighting for 11 languages, project search & replace, Markdown / DOCX / PPTX editing, HTML / PDF / media previews, tabbed split terminal | [Rain.zip](https://raw.githubusercontent.com/jingjiangyuan923/Rain/rain-downloads/1.3.2/Rain.zip) | [Rain Guide (中文)](Rain.md) |
 | **Rio** | Windows 11 (x64 / ARM64) | Project editor + hybrid terminal | Project search, offline highlighting, document editing, BusyBox and Windows shells. The preview adds nested splits, pane zoom, file drops and read-only side previews. | [x64](https://raw.githubusercontent.com/jingjiangyuan923/Rain/rio-downloads/0.2.0-rc.1/Rio-Windows-x64.zip) · [ARM64](https://raw.githubusercontent.com/jingjiangyuan923/Rain/rio-downloads/0.2.0-rc.1/Rio-Windows-arm64.zip) | [Rio Guide (中文)](Rain-Windows.md) |
 
 ## Build from Source

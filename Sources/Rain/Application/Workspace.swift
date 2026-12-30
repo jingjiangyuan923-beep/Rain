@@ -152,6 +152,7 @@ final class Workspace: Pane {
         welcome.terminal.run = { [weak self] in self?.newShell() }
         console.zoom.run = { [weak self] in self?.maximize() }
         console.update = { [weak self] in self?.updateStatus() }
+        console.updateDetail = { [weak self] in self?.updateDetail() }
         console.requestHeight = { [weak self] height in
             guard let self else { return }
             terminalLayout.ensureHeight(height, in: bounds.height - WorkspaceMetrics.chromeHeight)

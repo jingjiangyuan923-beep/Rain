@@ -32,7 +32,8 @@ final class DocumentStore {
     var hasDirtyDocuments: Bool { documents.contains { $0.dirty } }
 
     func mayCloseAll() -> Bool { documents.allSatisfy { $0.mayClose() } }
-    func flushAllAutosaves() { documents.forEach { $0.flushAutosave() } }
+    // Switching windows does not need to wait for disk writes. Close and rename still flush.
+    func autosaveAll() { documents.forEach { $0.autosave() } }
     func checkAllDisk() { documents.forEach { $0.checkDisk() } }
 
     func flushMatching(prefix: [String]) -> Bool {

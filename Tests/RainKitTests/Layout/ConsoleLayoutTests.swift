@@ -24,6 +24,14 @@ import Testing
         }
     }
 
+    @Test func toolbarCanReuseControlsOnlyForEquivalentZoomStates() {
+        let expanded = ConsoleZoom(paneCount: 2, expanded: true, paneZoomed: false)
+        #expect(expanded == ConsoleZoom(paneCount: 3, expanded: true, paneZoomed: false))
+        #expect(expanded != ConsoleZoom(paneCount: 2, expanded: false, paneZoomed: false))
+        #expect(expanded != ConsoleZoom(paneCount: 1, expanded: true, paneZoomed: false))
+        #expect(expanded != ConsoleZoom(paneCount: 2, expanded: true, paneZoomed: true))
+    }
+
     @Test func selectingTabsKeepsTheirOrderAndIgnoresStaleSelections() {
         var layout = ConsoleLayout<Int>()
         for id in 1...3 { layout.append(id) }
@@ -32,6 +40,16 @@ import Testing
         layout.select(99)
         #expect(layout.items == [1, 2, 3])
         #expect(layout.current == 1)
+    }
+
+    @Test func onlyChangingTheActiveTabRequiresAVisibilityTransition() {
+        var layout = ConsoleLayout<Int>()
+        layout.append(1)
+        layout.append(2)
+        let transitions = [2, 99, 1, 1].map { layout.select($0) }
+        #expect(transitions == [false, false, true, false])
+        #expect(layout.current == 1)
+        #expect(layout.items == [1, 2])
     }
 
     @Test func closingBackgroundTabsPreservesFocusAndClosingCurrentSelectsNeighbor() {

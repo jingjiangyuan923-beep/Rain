@@ -10,9 +10,12 @@ package struct ConsoleLayout<Item: Equatable> {
         current = item
     }
 
-    package mutating func select(_ item: Item) {
-        guard items.contains(item) else { return }
+    /// A click on the current tab can restore keyboard focus without changing any views.
+    @discardableResult
+    package mutating func select(_ item: Item) -> Bool {
+        guard current != item, items.contains(item) else { return false }
         current = item
+        return true
     }
 
     @discardableResult
@@ -32,11 +35,13 @@ package struct ConsoleLayout<Item: Equatable> {
 }
 
 /// Only a split tab can zoom a pane independently of the terminal panel.
-package struct ConsoleZoom: Sendable {
+package struct ConsoleZoom: Equatable, Sendable {
+    package let expanded: Bool
     package let targetsPane: Bool
     package let isZoomed: Bool
 
     package init(paneCount: Int, expanded: Bool, paneZoomed: Bool) {
+        self.expanded = expanded
         targetsPane = paneCount > 1
         isZoomed = targetsPane ? paneZoomed : expanded
     }

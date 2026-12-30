@@ -166,11 +166,12 @@ package final class Canvas: NSView {
         geometry = tree.geometry(in: bounds)
         let single = showingSinglePane
         for (id, pane) in terminals {
-            pane.isHidden = single && id != activeID
-            if let rect = geometry.panes[id], !pane.isHidden {
+            let hidden = single && id != activeID
+            if !hidden, let rect = geometry.panes[id] {
                 let padded = (single ? bounds : rect).insetBy(dx: 12, dy: 10)
                 if pane.frame != padded { pane.frame = padded }
             }
+            if pane.isHidden != hidden { pane.isHidden = hidden }
         }
         for id in Array(handles.keys) where geometry.dividers[id] == nil {
             handles.removeValue(forKey: id)?.removeFromSuperview()

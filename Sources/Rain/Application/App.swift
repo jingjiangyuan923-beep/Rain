@@ -86,7 +86,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func windowDidResignKey(_ notification: Notification) {
-        (notification.object as? RainWindow)?.space.store.flushAllAutosaves()
+        (notification.object as? RainWindow)?.space.store.autosaveAll()
     }
 
     func windowDidBecomeKey(_ notification: Notification) {

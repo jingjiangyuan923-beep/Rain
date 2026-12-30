@@ -32,6 +32,18 @@ package struct ProcessNode: Sendable {
         if alive { kill(pid, sig) }
     }
 
+    /// A pipeline lookup may traverse an entire process tree. Keep it off the UI thread.
+    @concurrent
+    static func foregroundProgram(group: pid_t, shell: pid_t) async -> String? {
+        if let leader = ProcessNode(group), !leader.zombie, let name = ProcessNode.processName(for: group) {
+            return name
+        }
+        // In pipelines where the group leader already exited (or became a zombie), pick a live member of the same group.
+        guard let root = ProcessNode(shell),
+              let active = root.descendants.first(where: { !$0.zombie && getpgid($0.pid) == group }) else { return nil }
+        return ProcessNode.processName(for: active.pid)
+    }
+
     package static func processName(for pid: pid_t) -> String? {
         var bytes = [CChar](repeating: 0, count: 256)
         let count = bytes.withUnsafeMutableBytes { proc_name(pid, $0.baseAddress, UInt32($0.count)) }

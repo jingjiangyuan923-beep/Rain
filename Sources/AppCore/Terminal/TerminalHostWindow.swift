@@ -226,15 +226,8 @@ open class ShellView: LocalProcessTerminalView {
         ProcessNode(process.shellPid)?.descendants.isEmpty == false
     }
 
-    /// Read only the foreground process name, never command arguments or input.
-    package func foregroundProgram() -> String? {
+    package func foregroundProgram() async -> String? {
         guard let group = foregroundProcessGroup, group > 1 else { return nil }
-        if let leader = ProcessNode(group), !leader.zombie, let name = ProcessNode.processName(for: group) {
-            return name
-        }
-        // In pipelines where the group leader already exited (or became a zombie), pick a live member of the same group.
-        guard let root = ProcessNode(process.shellPid),
-              let active = root.descendants.first(where: { !$0.zombie && getpgid($0.pid) == group }) else { return nil }
-        return ProcessNode.processName(for: active.pid)
+        return await ProcessNode.foregroundProgram(group: group, shell: process.shellPid)
     }
 }
