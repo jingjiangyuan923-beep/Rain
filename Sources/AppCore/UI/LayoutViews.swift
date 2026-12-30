@@ -99,18 +99,6 @@ package final class ResizeDivider: Pane {
 }
 
 package extension NSButton {
-    static func iconButton(
-        symbol: String,
-        toolTip: String,
-        target: AnyObject?,
-        action: Selector,
-        tint: NSColor? = nil
-    ) -> NSButton {
-        let button = NSButton()
-        button.configureIconButton(symbol: symbol, toolTip: toolTip, target: target, action: action, tint: tint)
-        return button
-    }
-
     func configureIconButton(
         symbol: String,
         toolTip: String,

@@ -5,12 +5,12 @@ import AppKit
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var windows: [TerminalWindow] = []
     private var menuBar: MenuBar?
-    private var panel: FontPanel?
-    private var style = TextStyle() {
-        didSet {
-            style.save()
-            panel?.reflect(style)
-            windows.forEach { $0.canvas.apply(style) }
+    private let fonts = TerminalFonts()
+
+    override init() {
+        super.init()
+        fonts.onChange = { [weak self] style in
+            self?.windows.forEach { $0.canvas.apply(style) }
         }
     }
 
@@ -44,7 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
     func applicationDidResignActive(_ notification: Notification) {
-        panel?.close()
+        fonts.close()
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -59,12 +59,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func newWindow() {
-        let window = TerminalWindow(style: style)
+        let window = TerminalWindow(style: fonts.style)
         window.onClose = { [weak self] closed in
             self?.windows.removeAll { $0 === closed }
-            if self?.windows.isEmpty == true { self?.panel?.close() }
+            if self?.windows.isEmpty == true { self?.fonts.close() }
         }
-        window.onSettings = { [weak self] in self?.toggleFonts() }
+        window.onSettings = { [weak self] in self?.fonts.toggleFonts() }
         WindowCascade.position(window, relativeTo: NSApp.mainWindow, autosaveName: "Line.main")
         windows.append(window)
         window.makeKeyAndOrderFront(nil)
@@ -72,37 +72,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.canvas.openInitialPane()
     }
 
-    private func toggleFonts() {
-        if panel?.isVisible == true {
-            panel?.close()
-        } else {
-            showFonts()
-        }
-    }
-
-    @objc func showFonts() {
-        if panel == nil {
-            let p = FontPanel(style: style)
-            p.onChange = { [weak self] newStyle in self?.style = newStyle }
-            panel = p
-        }
-        if let panel, !panel.isVisible, let window = NSApp.mainWindow {
-            let frame = window.frame
-            let point = NSPoint(x: frame.maxX - panel.frame.width - 14, y: frame.maxY - 46)
-            panel.setFrameTopLeftPoint(point)
-            panel.setFrame(panel.constrainFrameRect(panel.frame, to: window.screen), display: false)
-        }
-        panel?.makeKeyAndOrderFront(nil)
-    }
-
-    @objc func larger() { style.size += 1 }
-    @objc func smaller() { style.size -= 1 }
-    @objc func actualSize() { style.size = TextStyle.defaultSize }
+    @objc func larger() { fonts.larger() }
 
     func installMenus() {
         let bar = MenuBar(accent: .mintAccent)
         bar.application("Line") { app in
-            app.bind("字体设置…", #selector(self.showFonts), ",", target: self)
+            app.bind("字体设置…", #selector(TerminalFonts.showFonts), ",", target: self.fonts)
         }
 
         let file = bar.menu("终端")
@@ -128,9 +103,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         edit.addClipboardCommands(includeCut: false)
 
         let view = bar.menu("显示")
-        view.bind("增大字号", #selector(larger), "=", target: self)
-        view.bind("减小字号", #selector(smaller), "-", target: self)
-        view.bind("默认字号", #selector(actualSize), "0", target: self)
+        view.bind("增大字号", #selector(TerminalFonts.larger), "=", target: fonts)
+        view.bind("减小字号", #selector(TerminalFonts.smaller), "-", target: fonts)
+        view.bind("默认字号", #selector(TerminalFonts.actualSize), "0", target: fonts)
         bar.addStockSettings(to: view)
         view.bind("切换全屏", #selector(NSWindow.toggleFullScreen(_:)), "f", [.control, .command])
 

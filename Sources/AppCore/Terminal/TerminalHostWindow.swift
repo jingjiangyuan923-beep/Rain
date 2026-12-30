@@ -98,7 +98,7 @@ open class ShellView: LocalProcessTerminalView {
     package private(set) var allowsLinkActivation = false
 
     package static func terminalOptions(
-        cursorStyle: CursorStyle = .blinkBlock,
+        cursorStyle: CursorStyle,
         scrollback: Int
     ) -> TerminalOptions {
         TerminalOptions(
@@ -182,11 +182,6 @@ open class ShellView: LocalProcessTerminalView {
             linkClickOrigin = nil
         }
         super.mouseUp(with: event)
-    }
-
-    open override func requestOpenLink(source: TerminalView, request: TerminalLinkRequest) {
-        guard allowsLinkActivation, request.isAllowedByDefaultPolicy() else { return }
-        request.openDefault()
     }
 
     public override func processTerminated(_ source: LocalProcess, exitCode: Int32?) {

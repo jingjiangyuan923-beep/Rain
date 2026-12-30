@@ -91,8 +91,9 @@ package_app() {
     install -m 644 THIRD_PARTY_NOTICES.md "$resources/THIRD_PARTY_NOTICES.md"
     install -m 644 .build/checkouts/SwiftTerm/LICENSE "$resources/SwiftTerm-LICENSE.txt"
     make_icon "$name" "$resources/$name.icns"
-    ditto "$bin/$bundle" "$resources/$bundle"
+    ditto "$bin/RainIDE_AppCore.bundle" "$resources/RainIDE_AppCore.bundle"
     if [[ "$name" == Rain ]]; then
+        ditto "$bin/$bundle" "$resources/$bundle"
         ./scripts/syntax-resources.sh "$resources/NativeSyntax"
     fi
     plutil -lint "$app/Contents/Info.plist"

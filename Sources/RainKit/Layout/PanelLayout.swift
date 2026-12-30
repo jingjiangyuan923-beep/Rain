@@ -17,6 +17,19 @@ package struct SidebarLayout: Equatable, Sendable {
         collapsed ? 0 : min(preferredWidth, max(0, available))
     }
 
+    // Leave the terminal's first column (12pt inset) free for selection.
+    package func dividerFrame(in content: CGRect) -> CGRect {
+        let x = width(in: content.width - WorkspaceMetrics.minimumMainWidth)
+        return CGRect(x: content.minX + max(0, x - 3), y: content.minY,
+                      width: collapsed ? 12 : 6, height: content.height)
+    }
+
+    // The empty editor can offer a wider grip clear of the system window resize border.
+    package func revealFrame(in editor: CGRect) -> CGRect {
+        guard collapsed, editor.height >= 48 else { return .zero }
+        return CGRect(x: editor.minX, y: editor.minY, width: 24, height: editor.height - 4)
+    }
+
     // Keep the pre-drag width when snapping closed, even after intermediate moves.
     package func dragged(to x: CGFloat, in available: CGFloat) -> Self {
         var result = self
@@ -50,6 +63,13 @@ package struct TerminalLayout: Equatable, Sendable {
             let height = max(Self.minimumHeight, (available * ratio).rounded())
             return min(max(0, available - Self.topSnap), height)
         }
+    }
+
+    // A split can grow the panel, but should never take over the editor or shrink a larger panel.
+    package mutating func ensureHeight(_ requested: CGFloat, in available: CGFloat) {
+        guard mode == .split, requested > height(in: available),
+              requested <= available - Self.topSnap, available > 0 else { return }
+        ratio = requested.rounded(.up) / available
     }
 
     // Always start from the mouse-down layout so restoring after a snap

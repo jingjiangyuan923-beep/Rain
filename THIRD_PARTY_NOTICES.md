@@ -40,7 +40,7 @@ Rain 应用包还包含各语法仓库中的高亮查询文件（`queries/highli
 |---|---|---|---|---|
 | [ProseMirror](https://prosemirror.net/)（`prosemirror-commands`、`-history`、`-inputrules`、`-keymap`、`-markdown`、`-model`、`-schema-list`、`-state`、`-transform`、`-view`） | 见锁文件 | MIT | Rain Markdown 编辑 | [Sources/Rain/Assets/Markdown/LICENSE](Sources/Rain/Assets/Markdown/LICENSE) |
 | `orderedmap`、`rope-sequence`、`w3c-keyname`（ProseMirror 的依赖） | 2.1.1、1.3.4、2.2.8 | MIT | Rain Markdown 编辑 | 同上 |
-| [markdown-it](https://github.com/markdown-it/markdown-it) 及其依赖 `linkify-it`、`mdurl`、`uc.micro`、`punycode.js` | 15.1.1 等 | MIT | Rain Markdown 编辑；Line Markdown 预览 | 同上；Line 为 [Sources/Line/Assets/Markdown/LICENSE](Sources/Line/Assets/Markdown/LICENSE) |
+| [markdown-it](https://github.com/markdown-it/markdown-it) 及其依赖 `linkify-it`、`mdurl`、`uc.micro`、`punycode.js` | 15.1.1 等 | MIT | Rain Markdown 编辑；Rain 与 Line 终端 Markdown 预览 | 同上；终端预览为 [Sources/AppCore/Assets/Markdown/LICENSE](Sources/AppCore/Assets/Markdown/LICENSE) |
 | [entities](https://github.com/fb55/entities)（markdown-it 的依赖） | 8.1.0 | BSD-2-Clause | 同上 | 同上 |
 | [fflate](https://github.com/101arrowz/fflate) | 0.8.4 | MIT | Rain DOCX / PPTX 编辑 | [Sources/Rain/Assets/Office/LICENSE](Sources/Rain/Assets/Office/LICENSE) |
 

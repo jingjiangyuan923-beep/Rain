@@ -1,14 +1,14 @@
-import AppCore
 import AppKit
 import SwiftTerm
 
-final class TerminalPane: ShellView {
-    let paneID: Int
+@MainActor
+open class TerminalPane: ShellView {
+    package let paneID: Int
     private let relay = PaneDelegate()
     private var allowsLocalPathClick = false
     private var handledLink = false
 
-    init(id: Int, appearance: TextStyle) {
+    package init(id: Int, appearance: TextStyle) {
         paneID = id
         let options = ShellView.terminalOptions(cursorStyle: .steadyBar, scrollback: 10_000)
         super.init(frame: NSRect(x: 0, y: 0, width: 740, height: 420),
@@ -26,28 +26,28 @@ final class TerminalPane: ShellView {
         setAccessibilityLabel("终端 \(id)")
     }
 
-    required init?(coder: NSCoder) { fatalError() }
+    public required init?(coder: NSCoder) { fatalError() }
 
-    override func resolveLocalLink(_ link: String, shellDirectory: URL?) -> TerminalLocalLinkResolution {
+    public override func resolveLocalLink(_ link: String, shellDirectory: URL?) -> TerminalLocalLinkResolution {
         guard let url = LocalPath.resolve(link, directory: workingDirectory) else { return .blocked }
         return .file(url)
     }
 
-    fileprivate func follow(_ request: TerminalLinkRequest) {
+    public override func requestOpenLink(source: TerminalView, request: TerminalLinkRequest) {
         guard allowsLinkActivation else { return }
         handledLink = true
+        let local = LocalPath.resolve(request.link, directory: workingDirectory)
         if !request.isExplicit,
            !request.link.contains("://") || request.link.hasPrefix("file:"),
-           LocalPath.resolve(request.link, directory: workingDirectory) == nil,
+           local == nil,
            let origin = linkClickOrigin, let url = path(at: origin) {
-            (window as? TerminalWindow)?.openLocal(url)
+            (window as? any TerminalLinkHost)?.openLocal(url)
             return
         }
-        if let url = LocalPath.resolve(request.link, directory: workingDirectory),
-           LocalPath.canPreview(url), request.isAllowedByDefaultPolicy(),
-           let host = window as? TerminalWindow {
-            host.openPreview(url)
-        } else if request.isAllowedByDefaultPolicy() {
+        guard request.isAllowedByDefaultPolicy() else { return }
+        if let local, LocalPath.canPreview(local), let host = window as? any TerminalLinkHost {
+            host.openPreview(local)
+        } else {
             request.openDefault()
         }
     }
@@ -79,13 +79,13 @@ final class TerminalPane: ShellView {
         return LocalPath.find(in: line, offset: offset, directory: workingDirectory)
     }
 
-    override func mouseDown(with event: NSEvent) {
+    public override func mouseDown(with event: NSEvent) {
         allowsLocalPathClick = event.modifierFlags.contains(.command)
             || terminalInputStateSnapshot()?.mouseMode == .off
         super.mouseDown(with: event)
     }
 
-    override func mouseUp(with event: NSEvent) {
+    public override func mouseUp(with event: NSEvent) {
         let allowBarePath = allowsLocalPathClick
         let origin = linkClickOrigin
         defer { allowsLocalPathClick = false }
@@ -97,10 +97,10 @@ final class TerminalPane: ShellView {
               Self.shouldActivateLink(origin: origin, release: p, clickCount: event.clickCount,
                                       modifiers: event.modifierFlags, hasSelection: selectionActive),
               let url = path(at: p) else { return }
-        (window as? TerminalWindow)?.openLocal(url)
+        (window as? any TerminalLinkHost)?.openLocal(url)
     }
 
-    override func menu(for event: NSEvent) -> NSMenu? {
+    public override func menu(for event: NSEvent) -> NSMenu? {
         guard let url = path(at: event.locationInWindow) ?? getSelection().flatMap({
             LocalPath.resolve($0, directory: workingDirectory)
         }) else { return super.menu(for: event) }
@@ -115,15 +115,17 @@ final class TerminalPane: ShellView {
             item.representedObject = url
             item.toolTip = url.path
         }
+        menu.addItem(.separator())
+        menu.addClipboardCommands(includeCut: false, target: self)
         return menu
     }
 
     @objc private func browseImage(_ sender: NSMenuItem) {
-        if let url = sender.representedObject as? URL { (window as? TerminalWindow)?.openBrowser(url) }
+        if let url = sender.representedObject as? URL { (window as? any TerminalLinkHost)?.openBrowser(url) }
     }
 
     @objc private func openPath(_ sender: NSMenuItem) {
-        if let url = sender.representedObject as? URL { (window as? TerminalWindow)?.openLocal(url) }
+        if let url = sender.representedObject as? URL { (window as? any TerminalLinkHost)?.openLocal(url) }
     }
 
     @objc private func copyPath(_ sender: NSMenuItem) {
@@ -132,20 +134,6 @@ final class TerminalPane: ShellView {
 
     @objc private func revealPath(_ sender: NSMenuItem) {
         if let url = sender.representedObject as? URL { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-    }
-
-    func launch(directory: String) {
-        let env = ProcessInfo.processInfo.environment
-        let shell = LoginShell.resolve(environment: env)
-        var variables = [
-            "HOME": NSHomeDirectory(), "USER": NSUserName(), "LOGNAME": NSUserName(),
-            "SHELL": shell, "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
-            "LANG": env["LANG"] ?? "en_US.UTF-8"
-        ]
-        for key in ["TMPDIR", "SSH_AUTH_SOCK", "LC_CTYPE", "LANGUAGE", "XDG_CONFIG_HOME", "ZDOTDIR"] {
-            variables[key] = env[key]
-        }
-        startLoginShell(shell, directory: directory, environment: variables)
     }
 
     func apply(_ style: TextStyle) {
@@ -157,9 +145,9 @@ final class TerminalPane: ShellView {
 
 // The view normally answers OSC 52 requests using the system pasteboard.
 // Relay PTY input and resize, keeping clipboard access exclusive to user actions.
-@MainActor private final class PaneDelegate: TerminalViewDelegate {
+@MainActor private final class PaneDelegate: @MainActor TerminalViewDelegate {
     func requestOpenLink(source: TerminalView, request: TerminalLinkRequest) {
-        (source as? TerminalPane)?.follow(request)
+        (source as? TerminalPane)?.requestOpenLink(source: source, request: request)
     }
 
     func send(source: TerminalView, data: ArraySlice<UInt8>) {

@@ -2,7 +2,7 @@ import AppCore
 import AppKit
 import RainKit
 
-final class RainWindow: TerminalHostWindow {
+final class RainWindow: TerminalHostWindow, TerminalLinkHost {
     let space: Workspace
 
     init(preferences: UserDefaults) {
@@ -67,6 +67,12 @@ final class RainWindow: TerminalHostWindow {
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let modifiers = event.modifierFlags.intersection([.command, .control, .shift, .option])
+        if space.console.hasFocus, let sidebar = space.console.sidebar, modifiers == .command,
+           event.charactersIgnoringModifiers?.lowercased() == "r" {
+            sidebar.reload()
+            return true
+        }
         if let preview = space.active?.preview,
            let responder = firstResponder as? NSView,
            responder.isDescendant(of: preview),
@@ -98,6 +104,12 @@ final class RainWindow: TerminalHostWindow {
     // The responder chain delivers menu commands to the window that owns the focus.
     override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
         switch item.action {
+        case #selector(reloadPreview), #selector(closePreview):
+            return !space.console.isHidden && space.console.sidebar != nil
+        case #selector(zoomPane):
+            return !space.console.isHidden
+        case #selector(focusLeft), #selector(focusRight), #selector(focusUp), #selector(focusDown):
+            return space.console.hasFocus
         case #selector(fileSearch(_:)):
             return space.active.map { $0.preview?.kind.isTextBacked != false } ?? false
         case #selector(projectSearch(_:)):
@@ -130,35 +142,60 @@ final class RainWindow: TerminalHostWindow {
         }
     }
 
-    @objc func preview() { space.active?.preview?.toggle() }
+    override func terminalForClick(at point: NSPoint) -> ShellView? {
+        guard !space.console.isHidden else { return nil }
+        return space.console.pane(at: point)
+    }
+
+    @objc func choosePreview() {
+        chooseSidePreview(directory: space.console.current?.workingDirectory ?? space.folder?.path)
+    }
+
+    func openPreview(_ url: URL) {
+        guard LocalPath.canPreview(url) else { return }
+        space.revealConsole()
+        space.console.openPreview(url)
+        makeFirstResponder(space.console.current)
+    }
+
+    @objc func closePreview() { space.console.closePreview() }
+    @objc func reloadPreview() { space.console.sidebar?.reload() }
+    @objc func preview() {
+        if space.console.hasFocus, let sidebar = space.console.sidebar { sidebar.toggleMode() }
+        else if !space.expanded { space.active?.preview?.toggle() }
+    }
+
+    @objc func splitRight() {
+        space.revealConsole()
+        space.console.splitPane(.columns)
+    }
+
+    @objc func splitBelow() {
+        space.revealConsole()
+        space.console.splitPane(.rows)
+    }
+
+    @objc func zoomPane() { space.console.togglePaneZoom() }
+    @objc func focusLeft() { space.console.focusPane(.left) }
+    @objc func focusRight() { space.console.focusPane(.right) }
+    @objc func focusUp() { space.console.focusPane(.up) }
+    @objc func focusDown() { space.console.focusPane(.down) }
+
     @objc func save() { space.active?.save() }
     @objc func closeTab() { space.closeTab() }
     @objc func newShell() { space.newShell() }
-    @objc func toggleSplit() {
-        if space.console.isHidden { space.toggleTerminal() }
-        space.console.toggleSplit()
-    }
     @objc func sidebar() { space.toggleSidebar() }
     @objc func toggle() { space.toggleTerminal() }
     @objc func maximize() { space.maximize() }
 
     @objc func renameShell() {
-        guard let shell = space.console.current else { return }
+        guard let shell = space.console.selectedTab else { return }
         if space.console.isHidden { space.toggleTerminal() }
         space.console.beginRename(shell)
     }
 
     @objc func focus() {
-        if space.console.isHidden { space.toggleTerminal() }
-        else if let current = space.console.current { makeFirstResponder(current) }
-        else { space.newShell() }
-    }
-
-    @objc func number(_ sender: NSMenuItem) {
-        let panel = space.console
-        if panel.shells.indices.contains(sender.tag) {
-            if panel.isHidden { space.toggleTerminal() }
-            panel.select(panel.shells[sender.tag])
-        }
+        space.revealConsole()
+        makeFirstResponder(space.console.current)
     }
 }

@@ -2,54 +2,73 @@ import RainKit
 import Testing
 
 @Suite struct ConsoleLayoutTests {
-    @Test func splittingFocusingAndCollapsingTerminals() {
+    @Test func singlePaneZoomTracksTheEntireTerminal() {
+        for count in 0...1 {
+            let docked = ConsoleZoom(paneCount: count, expanded: false, paneZoomed: false)
+            #expect(!docked.targetsPane)
+            #expect(!docked.isZoomed)
+            let expanded = ConsoleZoom(paneCount: count, expanded: true, paneZoomed: false)
+            #expect(!expanded.targetsPane)
+            #expect(expanded.isZoomed)
+        }
+    }
+
+    @Test func splitPaneZoomIsIndependentOfTerminalHeight() {
+        for expanded in [true, false] {
+            let split = ConsoleZoom(paneCount: 2, expanded: expanded, paneZoomed: false)
+            #expect(split.targetsPane)
+            #expect(!split.isZoomed)
+            let zoomed = ConsoleZoom(paneCount: 3, expanded: expanded, paneZoomed: true)
+            #expect(zoomed.targetsPane)
+            #expect(zoomed.isZoomed)
+        }
+    }
+
+    @Test func selectingTabsKeepsTheirOrderAndIgnoresStaleSelections() {
         var layout = ConsoleLayout<Int>()
-        var nextID = 1
-        func make() -> Int { defer { nextID += 1 }; return nextID }
-
-        layout.append(make()) // 1
-        #expect(layout.items == [1])
-        #expect(layout.current == 1)
-        #expect(!layout.isSplit)
-
-        // Splitting with one terminal creates a second one on the right and focuses it.
-        layout.toggleSplit(makeItem: make)
-        #expect(layout.isSplit)
-        #expect(layout.split?.leftItems == [1])
-        #expect(layout.split?.rightItems == [2])
-        #expect(layout.split?.left == 1)
-        #expect(layout.split?.right == 2)
-        #expect(layout.current == 2)
-
-        // Appending adds to the focused (right) side.
-        layout.append(make()) // 3
-        #expect(layout.split?.rightItems == [2, 3])
-        #expect(layout.split?.right == 3)
+        for id in 1...3 { layout.append(id) }
         #expect(layout.current == 3)
-        #expect(layout.location(of: 3)?.side == .right)
-        #expect(layout.location(of: 3)?.index == 1)
-
-        // Clicking the visible left terminal switches focus without altering tab selections.
-        let focusedLeft = layout.focusVisible(1)
-        #expect(focusedLeft)
+        layout.select(1)
+        layout.select(99)
+        #expect(layout.items == [1, 2, 3])
         #expect(layout.current == 1)
-        let focusedHidden = layout.focusVisible(2)
-        #expect(!focusedHidden)
+    }
 
-        // Removing the sole left terminal collapses the split to the surviving right items.
-        let removed1 = layout.remove(1)
-        #expect(removed1)
-        #expect(!layout.isSplit)
-        #expect(layout.items == [2, 3])
-        #expect(layout.current == 3)
-
-        // Removing active tabs selects neighbors until empty.
-        let removed3 = layout.remove(3)
-        #expect(removed3)
+    @Test func closingBackgroundTabsPreservesFocusAndClosingCurrentSelectsNeighbor() {
+        var layout = ConsoleLayout<Int>()
+        for id in 1...4 { layout.append(id) }
+        layout.select(2)
+        layout.remove(1)
         #expect(layout.current == 2)
-        let removed2 = layout.remove(2)
-        #expect(removed2)
-        #expect(layout.current == nil)
+        layout.remove(2)
+        #expect(layout.current == 3)
+        layout.select(4)
+        layout.remove(4)
+        #expect(layout.current == 3)
+        layout.remove(3)
         #expect(layout.items.isEmpty)
+        #expect(layout.current == nil)
+    }
+
+    @Test func resizingMaximizingAndRestoringLeaveTheSameTabSelected() {
+        var tabs = ConsoleLayout<Int>()
+        tabs.append(1)
+        tabs.append(2)
+        tabs.select(1)
+        var panel = TerminalLayout()
+        panel.ensureHeight(256, in: 450)
+        let height = panel.height(in: 450)
+        #expect(height == 256)
+        #expect(panel.mode == .split)
+        panel.mode = .expanded
+        #expect(panel.height(in: 450) == 450)
+        tabs.select(2)
+        panel.mode = .split
+        #expect(panel.height(in: 450) == height)
+        #expect(tabs.current == 2)
+        #expect(tabs.items == [1, 2])
+        tabs.reset()
+        #expect(tabs.items.isEmpty)
+        #expect(tabs.current == nil)
     }
 }

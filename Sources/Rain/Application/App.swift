@@ -112,7 +112,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         file.bind("打开文件夹…", #selector(RainWindow.chooseFolder), "o")
         file.bind("打开文件…", #selector(RainWindow.chooseFile), "o", [.shift, .command])
         file.bind("保存", #selector(RainWindow.save), "s")
-        file.bind("关闭当前标签", #selector(RainWindow.closeTab), "w")
+        file.bind("关闭当前标签或分屏", #selector(RainWindow.closeTab), "w")
+        file.bind("关闭窗口", #selector(NSWindow.performClose(_:)), "w", [.command, .shift])
 
         let edit = bar.menu("编辑")
         edit.bind("撤销", Selector(("undo:")), "z")
@@ -144,15 +145,21 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         let terminal = bar.menu("终端")
         terminal.bind("新建终端", #selector(RainWindow.newShell), "t")
-        terminal.bind("切换左右分屏", #selector(RainWindow.toggleSplit), "d")
         terminal.bind("重命名终端…", #selector(RainWindow.renameShell), "")
         terminal.bind("聚焦终端", #selector(RainWindow.focus), String(UnicodeScalar(96)), .control)
-        for n in 1...9 {
-            let shortcut = terminal.bind("", #selector(RainWindow.number(_:)), String(n))
-            shortcut.tag = n - 1
-            shortcut.isHidden = true
-            shortcut.allowsKeyEquivalentWhenHidden = true
-        }
+        terminal.addItem(.separator())
+        terminal.bind("左右分屏", #selector(RainWindow.splitRight), "d")
+        terminal.bind("上下分屏", #selector(RainWindow.splitBelow), "d", [.command, .shift])
+        terminal.bind("放大或还原终端或当前分屏", #selector(RainWindow.zoomPane), "\r", [.command, .shift])
+        let move: NSEvent.ModifierFlags = [.command, .option]
+        terminal.bind("切换到左侧", #selector(RainWindow.focusLeft), "\u{F702}", move)
+        terminal.bind("切换到右侧", #selector(RainWindow.focusRight), "\u{F703}", move)
+        terminal.bind("切换到上方", #selector(RainWindow.focusUp), "\u{F700}", move)
+        terminal.bind("切换到下方", #selector(RainWindow.focusDown), "\u{F701}", move)
+        terminal.addItem(.separator())
+        terminal.bind("侧边打开 Markdown 或图片…", #selector(RainWindow.choosePreview), "o", [.command, .option])
+        terminal.bind("重新载入侧边预览", #selector(RainWindow.reloadPreview), "")
+        terminal.bind("关闭侧边预览", #selector(RainWindow.closePreview), "b", [.command, .shift])
         bar.install()
         menuBar = bar
     }

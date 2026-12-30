@@ -1,5 +1,4 @@
-import AppCore
-@testable import Line
+@testable import AppCore
 import Testing
 
 @Suite struct TextStyleTests {
@@ -12,5 +11,14 @@ import Testing
         style.size = 22
         style.rgb = 0xAFD9CC
         #expect(style.color.rgb == style.rgb)
+    }
+
+    @Test func fixedStyleUsesTheRequestedSizeAndDefaultColor() {
+        let rain = TextStyle(size: 15)
+        #expect(rain.size == 15)
+        #expect(rain.rgb == TextStyle.defaultRGB)
+        #expect(TextStyle().size == 17)
+        #expect(TextStyle(size: 100).size == 17)
+        #expect(TextStyle(size: 22, rgb: 0xAFD9CC).rgb == 0xAFD9CC)
     }
 }

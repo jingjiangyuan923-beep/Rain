@@ -1,13 +1,12 @@
-import AppCore
 import AppKit
 
-enum LocalPath {
+package enum LocalPath {
     static let markdownExtensions = FileFormats.markdownExtensions
     static let imageExtensions = FileFormats.webImageExtensions
 
     static func isMarkdown(_ url: URL) -> Bool { FileFormats.isMarkdown(url) }
     static func isImage(_ url: URL) -> Bool { FileFormats.isImage(url, webOnly: true) }
-    static func canPreview(_ url: URL) -> Bool { url.isFileURL && (isMarkdown(url) || isImage(url)) }
+    package static func canPreview(_ url: URL) -> Bool { url.isFileURL && (isMarkdown(url) || isImage(url)) }
 
     static func resolve(
         _ input: String,

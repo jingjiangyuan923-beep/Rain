@@ -56,7 +56,7 @@ Rio 的构建与检查见 [Rio 构建与打包](Rain-Windows.md#构建与打包)
 | Swift | 两个应用的主体。AppCore、RainSyntax 与 RainKit 使用 Swift 6 语言模式与严格并发检查；AppKit 管理窗口、菜单和文本控件，Foundation 处理数据与文件，Swift Concurrency、Dispatch 与 OperationQueue 执行后台任务 | [AppCore](../Sources/AppCore)、[RainSyntax](../Sources/RainSyntax)、[RainKit](../Sources/RainKit)、[Rain](../Sources/Rain)、[Line](../Sources/Line) |
 | C | Tree-sitter 及各语言解析器由 SwiftPM 从源码编译，RainSyntax 通过 C 接口调用 | [TreeSyntax.swift](../Sources/RainSyntax/TreeSyntax.swift) |
 | Tree-sitter 查询（`.scm`） | 从语法树提取关键字、字符串、注释等高亮范围，颜色映射由 Swift 完成 | [HighlightQuery.swift](../Sources/RainSyntax/HighlightQuery.swift) |
-| JavaScript、HTML、CSS | 文档编辑和预览。Rain 的编辑组件运行在 WebKit 中；Line 在 JavaScriptCore 中把 Markdown 转为 HTML，再用 WebKit 展示 | [Markdown 编辑器](../MarkdownEditor/editor.js)、[Office 编辑器](../OfficeEditor/main.js)、[Line 渲染脚本](../Sources/Line/Assets/Markdown/render.js) |
+| JavaScript、HTML、CSS | 文档编辑和预览。Rain 的编辑组件运行在 WebKit 中；终端侧栏在 JavaScriptCore 中把 Markdown 转为 HTML，再用 WebKit 展示 | [Markdown 编辑器](../MarkdownEditor/editor.js)、[Office 编辑器](../OfficeEditor/main.js)、[终端预览脚本](../Sources/AppCore/Assets/Markdown/render.js) |
 | zsh、Swift 脚本、Python | 构建、打包、图标、资源整理和文档检查 | [build.sh](../build.sh)、[test.sh](../test.sh)、[scripts](../scripts) |
 
 Rain 可以高亮 Python、Rust、Go 等语言，但构建 Rain 不需要安装这些语言的工具链。支持的扩展名及语法映射见 [Grammar.swift](../Sources/RainSyntax/Grammar.swift)。
@@ -95,9 +95,9 @@ flowchart TD
 | Rain 界面 | [Rain/UI](../Sources/Rain/UI) | Rain 的配色与字号、标签栏、路径栏与保存提示 |
 | Rain 文本编辑 | [Rain/Editor](../Sources/Rain/Editor) | `Document` 协调文本视图、行号槽与预览，并通过委托接入 `RainKit` 的 `DocumentPersistence`；`SyntaxCoordinator` 负责增量着色 |
 | Rain 文件树与搜索界面 | [Rain/Project](../Sources/Rain/Project)、[Rain/Search](../Sources/Rain/Search) | 目录模型负责异步扫描与节点差异，资源管理器拆分为大纲视图（`Explorer.swift`）与菜单及文件操作（`ExplorerActions.swift`）；搜索视图展示 `RainKit` 的并行匹配结果并执行确认替换 |
-| Rain 终端控制台 | [Rain/Terminal](../Sources/Rain/Terminal) | 复用 `RainKit` 的值类型 `ConsoleLayout` 管理标签与左右分屏状态，控制台视图负责界面与重命名 |
-| Line 窗口和分屏 | [Line/Terminal](../Sources/Line/Terminal)、[TerminalWindow.swift](../Sources/Line/TerminalWindow.swift) | 布局树计算分屏尺寸和方向邻居，画布负责视图、焦点与拖动 |
-| 文档预览 | [AppCore/Preview](../Sources/AppCore/Preview)、[Rain/Preview](../Sources/Rain/Preview)、[Line/Preview](../Sources/Line/Preview) | 共享 `PreviewWebView`、受限的本地资源处理器与 HTML/CSP 构建；Rain 按格式分派渲染器，Line 侧栏负责只读预览与源码切换 |
+| Rain 终端控制台 | [Rain/Terminal](../Sources/Rain/Terminal) | 复用 `RainKit` 的值类型 `ConsoleLayout` 管理标签和选择状态，每个标签由独立的画布管理分屏 |
+| 终端分屏 | [Canvas](../Sources/AppCore/Terminal/Canvas.swift)、[TerminalWindow.swift](../Sources/Line/TerminalWindow.swift) | 布局树计算分屏尺寸和方向邻居，画布负责视图、焦点与拖动 |
+| 文档预览 | [AppCore/Preview](../Sources/AppCore/Preview)、[Rain/Preview](../Sources/Rain/Preview) | 共享 `PreviewWebView`、受限的本地资源处理器与 HTML/CSP 构建；Rain 按格式分派渲染器，两款应用的终端侧栏负责只读预览与源码切换 |
 
 ## 关键操作如何执行
 
@@ -120,7 +120,7 @@ flowchart TD
 
 - **链接**：终端链接只在没有选区、没有拖动、未按住选择修饰键的单击时触发；未通过安全检查或不存在的目标会被忽略。
 - **进程清理**：[ProcessTree](../Sources/AppCore/Terminal/ProcessTree.swift) 校验进程启动时间以防 PID 复用，依次发送 `SIGTERM`、`SIGHUP`，超时后发送 `SIGKILL`。
-- **Shell**：[LoginShell](../Sources/AppCore/Terminal/LoginShell.swift) 统一从系统账户数据库与环境变量解析可执行的登录 Shell（回退 `/bin/zsh`）。Rain 的 [Console](../Sources/Rain/Terminal/Console.swift) 由 `ConsoleLayout` 管理标签和左右分屏；Line 的 [TerminalPane](../Sources/Line/Terminal/TerminalPane.swift) 由布局树管理任意方向分屏，每个分屏有独立的工作目录和前台进程。
+- **Shell**：[LoginShell](../Sources/AppCore/Terminal/LoginShell.swift) 统一从系统账户数据库与环境变量解析可执行的登录 Shell（回退 `/bin/zsh`）。Rain 的 [Console](../Sources/Rain/Terminal/Console.swift) 管理标签和终端侧边预览。每个标签与独立 Line 窗口都持有一个共享实现的 Canvas，由布局树管理各自的 [TerminalPane](../Sources/AppCore/Terminal/TerminalPane.swift)。最大化或还原只调整可用空间，标签、分屏树、预览和进程保持不变。
 - **焦点**：[TerminalHostWindow](../Sources/AppCore/Terminal/TerminalHostWindow.swift) 在分发鼠标左键事件前把键盘焦点交给目标终端。窗口重新激活时，只在没有弹出表单、没有其他控件接收输入、目标终端仍可见时恢复焦点。
 - **滚动**：用触控板或滚轮回看历史输出时，滚动距离为 SwiftTerm 默认值的 2 倍；使用备用屏幕或接管鼠标的程序保持原速。
 - **路径拖放**：[FileDrop](../Sources/AppCore/Terminal/FileDrop.swift) 统一校验并转义路径，通过 SwiftTerm 的 `pasteText` 插入光标处。Rain 的目录树复制路径时，剪贴板附带路径标记，粘贴到终端时按同样规则转义。
@@ -136,7 +136,7 @@ Rain 和 Line 通过 SwiftPM 的 `Bundle.module` 读取随应用分发的资源�
 | Rain Office | [OfficePreview](../Sources/Rain/Preview/OfficePreview.swift) 协调 Quick Look 静态预览与 DOCX/PPTX 正文编辑，后者用 fflate 读写压缩包，并负责备份、冲突检查和保存。资源位于 [Assets/Office](../Sources/Rain/Assets/Office) |
 | Rain HTML | 按 256 KiB 分块向 WebKit 发送内容。只有用户选择交互预览时才为当前页面启用内嵌脚本，此模式不注册本地资源读取器或原生脚本桥，并用内容安全策略限制外部资源。用法见 [Rain 文档预览](Rain.md#文档预览) |
 | Rain 视频、PDF 与图片 | 视频交给 AVPlayer；PDF 使用 PDFKit；图片在后台解码，长边最多 4,096 像素 |
-| Line Markdown | [MarkdownRenderer](../Sources/Line/Preview/MarkdownRenderer.swift) 在 JavaScriptCore 中调用本地 markdown-it，[PreviewSidebar](../Sources/Line/Preview/PreviewSidebar.swift) 展示只读预览、源码或图片。资源位于 [Assets/Markdown](../Sources/Line/Assets/Markdown) |
+| 终端 Markdown 预览 | [MarkdownRenderer](../Sources/AppCore/Preview/MarkdownRenderer.swift) 在 JavaScriptCore 中调用本地 markdown-it，[PreviewSidebar](../Sources/AppCore/Preview/PreviewSidebar.swift) 展示只读预览、源码或图片。资源位于 [Assets/Markdown](../Sources/AppCore/Assets/Markdown) |
 
 ## 资源维护
 
@@ -178,7 +178,7 @@ swift scripts/CompactIcon.swift Resources/Rain/Rain.icns
 ### build.sh 做了什么
 
 1. 以 `swift build -c release --arch arm64 --product <Rain|Line>` 编译所选应用。同一时间只允许一个打包进程（`dist/.pack.lock`）。
-2. 在 `dist/Release/` 下的临时暂存目录中组装 `.app`：只对应用包内的可执行副本移除符号，SwiftPM 构建目录保留调试符号；加入 Info.plist、图标、资源包以及 `LICENSE.txt`、`THIRD_PARTY_NOTICES.md` 和 `SwiftTerm-LICENSE.txt`，Rain 另加入语法高亮查询与许可。
+2. 在 `dist/Release/` 下的临时暂存目录中组装 `.app`：只对应用包内的可执行副本移除符号，SwiftPM 构建目录保留调试符号；加入 Info.plist、图标、共享终端资源包 `RainIDE_AppCore.bundle` 以及 `LICENSE.txt`、`THIRD_PARTY_NOTICES.md` 和 `SwiftTerm-LICENSE.txt`，Rain 另加入编辑器资源包 `RainIDE_Rain.bundle`、语法高亮查询与许可。
 3. 校验 Info.plist，进行本机临时签名并验证签名，生成独立的 `.zip`。当前构建未做 Apple 公证。
 4. [publish.sh](../scripts/publish.sh) 用同一磁盘内的重命名把新产物换入 `dist/Release/`。任一步骤失败时恢复原有产物（以及 `--bump` 时的 Info.plist），只替换所选应用的产物。
 

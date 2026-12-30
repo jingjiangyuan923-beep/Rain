@@ -1,5 +1,6 @@
 import AppCore
 import AppKit
+import RainKit
 
 /// A title change can affect the tab width. The remaining presentation changes keep the button in place.
 struct TabState: Equatable {
@@ -8,17 +9,14 @@ struct TabState: Equatable {
     let id: ObjectIdentifier
     let title: String
     let active: Bool
-    var selected: Bool? = nil
     var dirty = false
     var titleColor: NSColor? = nil
     var toolTip: String? = nil
 
-    var highlighted: Bool { selected ?? active }
-
     func closeMark(hovered: Bool) -> CloseMark {
         if hovered { return .cross }
         if dirty { return .dot }
-        return highlighted ? .cross : .hidden
+        return active ? .cross : .hidden
     }
 
     func matchesButton(_ other: TabState) -> Bool {
@@ -42,7 +40,6 @@ private final class TerminalName: EditingField {
 
 final class Tab: Pane {
     static let height: CGFloat = 36
-    static let terminalHeight: CGFloat = 30
     private static let cross = symbol("xmark", 10)
     private static let dot = symbol("circle.fill", 7)
 
@@ -54,7 +51,7 @@ final class Tab: Pane {
     private var hovered = false
 
     init(_ title: String, icon: (String, NSColor), terminal: Bool = false) {
-        let height = terminal ? Self.terminalHeight : Self.height
+        let height = terminal ? TerminalBarLayout.tabHeight : Self.height
         tint = icon.1
         choose = TabButton(icon.0, title, 13, icon.1)
         close = Action("xmark", "关闭 \(title)", 10)
@@ -94,7 +91,7 @@ final class Tab: Pane {
 
     func update(_ state: TabState) {
         self.state = state
-        layer?.backgroundColor = state.highlighted ? NSColor.raised.cgColor : nil
+        layer?.backgroundColor = state.active ? NSColor.raised.cgColor : nil
         choose.toolTip = state.toolTip ?? state.title
         choose.contentTintColor = state.active ? tint : .dim
         let color = state.titleColor ?? (state.active ? .fg : .muted)
@@ -150,7 +147,7 @@ final class Strip: NSScrollView {
             for index in next.indices where next[index] != states[index] {
                 guard let tab = tab(at: index) else { continue }
                 tab.update(next[index])
-                if next[index].highlighted && !states[index].highlighted {
+                if next[index].active && !states[index].active {
                     row.scrollToVisible(tab.frame)
                 }
             }
@@ -167,7 +164,7 @@ final class Strip: NSScrollView {
             row.add(tab)
             tab.frame.origin.x = x
             x += tab.frame.width
-            if state.highlighted { selected = tab.frame }
+            if state.active { selected = tab.frame }
         }
         row.frame.size = NSSize(width: x, height: row.subviews.first?.frame.height ?? 0)
         let maxScroll = max(0, x - contentView.bounds.width)

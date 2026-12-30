@@ -138,7 +138,6 @@ final class PageScroll: NSScrollView {
     private(set) var zoom: CGFloat = 1
 
     var count: Int { canvas.pages.count }
-    var selectedText: String? { canvas.selection?.string }
     var selectionView: NSView { canvas }
 
     init(_ pages: [CGPDFPage], textDocument: PDFDocument? = nil) {

@@ -1,11 +1,10 @@
-import AppCore
 import Foundation
 import JavaScriptCore
 
 enum MarkdownRenderer {
     private static let parserScript = try? Bundle.module.script("markdown-it.min", in: "Markdown")
     private static let renderScript = try? Bundle.module.script("render", in: "Markdown")
-    static let queue = DispatchQueue(label: "Line.markdown", qos: .userInitiated)
+    static let queue = DispatchQueue(label: "AppCore.markdown", qos: .userInitiated)
 
     // Evaluate only the bundled parser. Pass document contents as data, never script.
     static func load(_ url: URL) throws -> (source: String, body: String) {

@@ -2,15 +2,11 @@ import AppCore
 import AppKit
 import SwiftTerm
 
-final class Shell: ShellView {
+final class Shell: TerminalPane {
     static let draggedTypes: [NSPasteboard.PasteboardType] =
         [.fileURL] + NSFilePromiseReceiver.readableDraggedTypes.map { NSPasteboard.PasteboardType($0) }
 
-    var number = 0
-    var program = LoginShell.displayName(for: LoginShell.fallback)
-    private var customName: String?
     private var validatedDrop: (sequence: Int, text: String?)?
-    var name: String { customName ?? "\(program) \(number)" }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
@@ -51,15 +47,6 @@ final class Shell: ShellView {
         return text
     }
 
-    private func setDropHighlight(_ active: Bool) {
-        if active {
-            layer?.borderColor = NSColor.accent.cgColor
-            layer?.borderWidth = 2
-        } else {
-            layer?.borderWidth = 0
-        }
-    }
-
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
         draggingUpdated(sender)
     }
@@ -68,25 +55,22 @@ final class Shell: ShellView {
         let accepted = process.running
             && sender.draggingSourceOperationMask.contains(.copy)
             && resolvedDropText(sender) != nil
-        setDropHighlight(accepted)
+        if accepted { layer?.borderColor = NSColor.accent.cgColor }
+        layer?.borderWidth = accepted ? 2 : 0
         return accepted ? .copy : []
     }
 
     override func draggingExited(_ sender: NSDraggingInfo?) {
         validatedDrop = nil
-        setDropHighlight(false)
+        layer?.borderWidth = 0
     }
 
     override func draggingEnded(_ sender: NSDraggingInfo) {
-        validatedDrop = nil
-        setDropHighlight(false)
+        draggingExited(sender)
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        defer {
-            validatedDrop = nil
-            setDropHighlight(false)
-        }
+        defer { draggingExited(sender) }
         guard let text = Self.droppedText(
             source: sender.draggingSource,
             pasteboard: sender.draggingPasteboard,
@@ -94,11 +78,6 @@ final class Shell: ShellView {
             running: process.running
         ) else { return false }
         return pasteDroppedText(text)
-    }
-
-    func rename(to value: String) {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        customName = trimmed.isEmpty ? nil : trimmed
     }
 
     override func processFailedToStart(_ source: LocalProcess, error: LocalProcessError) {

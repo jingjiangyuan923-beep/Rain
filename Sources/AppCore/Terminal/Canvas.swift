@@ -1,15 +1,12 @@
-import AppCore
 import AppKit
 
 private final class SplitHandle: NSView {
-    let id: Int
     let axis: Axis
     private var hovered = false { didSet { needsDisplay = true } }
     private var offset = CGPoint.zero
     var move: ((CGPoint?) -> Void)?
 
-    init(id: Int, axis: Axis) {
-        self.id = id
+    init(axis: Axis) {
         self.axis = axis
         super.init(frame: .zero)
         addTrackingArea(NSTrackingArea(rect: .zero,
@@ -45,32 +42,46 @@ private final class SplitHandle: NSView {
     }
 }
 
-final class Canvas: NSView {
-    override var isFlipped: Bool { true }
+@MainActor
+package final class Canvas: NSView {
+    package override var isFlipped: Bool { true }
     private var tree = PaneLayout.pane(1)
     private var nextID = 2
     private var handles: [Int: SplitHandle] = [:]
     private var geometry = PaneLayout.Geometry(bounds: .zero)
-    private let reaper = ProcessReaper()
+    private let reaper: ProcessReaper
     private var dropFrame: NSRect? {
         didSet { if oldValue != dropFrame { needsDisplay = true } }
     }
-    private(set) var terminals: [Int: TerminalPane] = [:]
+    package private(set) var terminals: [Int: TerminalPane] = [:]
     private(set) var activeID = 1
-    private(set) var zoomed = false
+    package private(set) var zoomed = false
+    private var showingSinglePane: Bool { zoomed || !tree.canDisplayAll(in: bounds.size) }
     private var style: TextStyle
-    var startShell: (TerminalPane, String) -> Void = { $0.launch(directory: $1) }
-    var didCloseLast: (() -> Void)?
-    var didChangeLayout: (() -> Void)?
+    private let makePane: (Int, TextStyle) -> TerminalPane
+    private let startShell: (TerminalPane, String) -> Void
+    package var didCloseLast: ((Bool) -> Void)?
+    package var didChangeLayout: (() -> Void)?
 
-    var active: TerminalPane? { terminals[activeID] }
-    var hasJobs: Bool { terminals.values.contains { $0.hasForegroundJob } }
-    var minimum: NSSize {
+    package var active: TerminalPane? { terminals[activeID] }
+    package var hasJobs: Bool { terminals.values.contains { $0.hasForegroundJob } }
+    package var paneMinimum: NSSize { tree.minimumSize }
+
+    package var minimum: NSSize {
         let size = tree.minimumSize
         return NSSize(width: max(420, size.width), height: max(240, size.height))
     }
 
-    init(frame: NSRect, style: TextStyle) {
+    package init(
+        frame: NSRect,
+        style: TextStyle,
+        reaper: ProcessReaper = ProcessReaper(),
+        makePane: @escaping (Int, TextStyle) -> TerminalPane = { TerminalPane(id: $0, appearance: $1) },
+        startShell: @escaping (TerminalPane, String) -> Void
+    ) {
+        self.reaper = reaper
+        self.makePane = makePane
+        self.startShell = startShell
         self.style = style
         super.init(frame: frame)
         wantsLayer = true
@@ -78,14 +89,14 @@ final class Canvas: NSView {
         registerForDraggedTypes([.fileURL])
     }
 
-    required init?(coder: NSCoder) { fatalError() }
+    package required init?(coder: NSCoder) { fatalError() }
 
-    func openInitialPane() {
-        addTerminal(id: activeID, directory: NSHomeDirectory())
+    package func openInitialPane(directory: String = NSHomeDirectory()) {
+        addTerminal(id: activeID, directory: directory)
     }
 
     private func addTerminal(id: Int, directory: String) {
-        let terminal = TerminalPane(id: id, appearance: style)
+        let terminal = makePane(id, style)
         terminals[id] = terminal
         terminal.onFocus = { [weak self] in self?.focused(id) }
         terminal.onExit = { [weak self] in self?.remove(id: id) }
@@ -96,11 +107,12 @@ final class Canvas: NSView {
         window?.makeFirstResponder(terminal)
     }
 
-    func split(_ axis: Axis) {
+    package func split(_ axis: Axis, prepare: (NSSize) -> Void = { _ in }) {
         guard let current = active else { return }
         let id = nextID
         let candidate = tree.inserting(id, after: activeID, axis: axis)
-        guard bounds.width >= candidate.minimumSize.width, bounds.height >= candidate.minimumSize.height else {
+        if !candidate.fits(in: bounds.size) { prepare(candidate.minimumSize) }
+        guard candidate.canDisplayAll(in: bounds.size) else {
             NSSound.beep()
             return
         }
@@ -110,12 +122,13 @@ final class Canvas: NSView {
         addTerminal(id: id, directory: current.workingDirectory)
     }
 
-    func remove(id: Int) {
+    package func remove(id: Int) {
         guard let pane = terminals.removeValue(forKey: id) else { return }
+        let hadFocus = window?.firstResponder === pane
         let ids = tree.ids
         reaper.stop([pane], quitting: false)
         pane.removeFromSuperview()
-        guard let next = tree.removing(id) else { didCloseLast?(); return }
+        guard let next = tree.removing(id) else { didCloseLast?(hadFocus); return }
         tree = next
         if activeID == id {
             let index = ids.firstIndex(of: id) ?? 0
@@ -124,10 +137,10 @@ final class Canvas: NSView {
         }
         if terminals.count == 1 { zoomed = false }
         updateLayout()
-        window?.makeFirstResponder(active)
+        if hadFocus { window?.makeFirstResponder(active) }
     }
 
-    func shutdown(quitting: Bool = false) {
+    package func shutdown(quitting: Bool = false) {
         let all = Array(terminals.values)
         reaper.stop(all, quitting: quitting)
         terminals.removeAll()
@@ -139,20 +152,20 @@ final class Canvas: NSView {
         needsDisplay = true
     }
 
-    func focus(_ direction: Direction) {
+    package func focus(_ direction: Direction) {
         guard let id = geometry.neighbor(of: activeID, toward: direction) else { return }
-        if zoomed { activeID = id; updateLayout() }
+        if showingSinglePane { activeID = id; updateLayout() }
         window?.makeFirstResponder(terminals[id])
     }
 
-    func toggleZoom() {
+    package func toggleZoom() {
         guard terminals.count > 1 else { return }
         zoomed.toggle()
         updateLayout()
         window?.makeFirstResponder(active)
     }
 
-    func apply(_ newStyle: TextStyle) {
+    package func apply(_ newStyle: TextStyle) {
         style = newStyle
         for pane in terminals.values { pane.apply(style) }
     }
@@ -163,13 +176,14 @@ final class Canvas: NSView {
         didChangeLayout?()
     }
 
-    override func layout() {
+    package override func layout() {
         super.layout()
         geometry = tree.geometry(in: bounds)
+        let single = showingSinglePane
         for (id, pane) in terminals {
-            pane.isHidden = zoomed && id != activeID
+            pane.isHidden = single && id != activeID
             if let rect = geometry.panes[id], !pane.isHidden {
-                let padded = (zoomed ? bounds : rect).insetBy(dx: 12, dy: 10)
+                let padded = (single ? bounds : rect).insetBy(dx: 12, dy: 10)
                 if pane.frame != padded { pane.frame = padded }
             }
         }
@@ -179,13 +193,13 @@ final class Canvas: NSView {
         for (id, divider) in geometry.dividers {
             let handle = handles[id] ?? makeHandle(id: id, axis: divider.axis)
             handle.frame = divider.frame
-            handle.isHidden = zoomed
+            handle.isHidden = single
         }
         needsDisplay = true
     }
 
     private func makeHandle(id: Int, axis: Axis) -> SplitHandle {
-        let handle = SplitHandle(id: id, axis: axis)
+        let handle = SplitHandle(axis: axis)
         handle.move = { [weak self] point in
             guard let self, let divider = self.geometry.dividers[id] else { return }
             self.tree = self.tree.moving(id, to: point.map(divider.ratio) ?? 0.5)
@@ -196,7 +210,7 @@ final class Canvas: NSView {
         return handle
     }
 
-    override func draw(_ dirtyRect: NSRect) {
+    package override func draw(_ dirtyRect: NSRect) {
         NSColor.canvas.setFill()
         bounds.fill()
         if let dropFrame {
@@ -206,15 +220,15 @@ final class Canvas: NSView {
             outline.lineWidth = 2
             outline.stroke()
         }
-        guard terminals.count > 1, !zoomed, let frame = geometry.panes[activeID] else { return }
+        guard terminals.count > 1, !showingSinglePane, let frame = geometry.panes[activeID] else { return }
         NSColor.mintAccent.withAlphaComponent(0.8).setFill()
         NSBezierPath(roundedRect: NSRect(x: frame.minX + 1, y: frame.minY + 11,
                                         width: 3, height: 21), xRadius: 1.5, yRadius: 1.5).fill()
     }
 
-    func pane(atWindowPoint point: NSPoint) -> TerminalPane? {
+    package func pane(atWindowPoint point: NSPoint) -> TerminalPane? {
         let location = convert(point, from: nil)
-        guard let id = geometry.pane(at: location, zoomedPane: zoomed ? activeID : nil) else { return nil }
+        guard let id = geometry.pane(at: location, zoomedPane: showingSinglePane ? activeID : nil) else { return nil }
         return terminals[id]
     }
 
@@ -224,20 +238,20 @@ final class Canvas: NSView {
         return pane(atWindowPoint: sender.draggingLocation)
     }
 
-    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+    package override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
         draggingUpdated(sender)
     }
 
-    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+    package override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
         dropFrame = dropTarget(sender)?.frame
         return dropFrame == nil ? [] : .copy
     }
 
-    override func draggingExited(_ sender: NSDraggingInfo?) {
+    package override func draggingExited(_ sender: NSDraggingInfo?) {
         dropFrame = nil
     }
 
-    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+    package override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         defer { dropFrame = nil }
         guard let target = dropTarget(sender),
               let text = FileDrop.shellText(from: sender.draggingPasteboard) else { return false }

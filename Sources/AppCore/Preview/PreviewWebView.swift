@@ -8,7 +8,10 @@ package final class PreviewWebView: WKWebView {
         self.editable = editable
         configuration.websiteDataStore = .nonPersistent()
         configuration.defaultWebpagePreferences.allowsContentJavaScript = false
-        if #available(macOS 15, *) { configuration.writingToolsBehavior = .none }
+        // WebKit hides the setter at compile time when the deployment target is macOS 14.
+        if #available(macOS 15, *), configuration.responds(to: NSSelectorFromString("setWritingToolsBehavior:")) {
+            configuration.setValue(NSWritingToolsBehavior.none.rawValue, forKey: "writingToolsBehavior")
+        }
         super.init(frame: .zero, configuration: configuration)
     }
 

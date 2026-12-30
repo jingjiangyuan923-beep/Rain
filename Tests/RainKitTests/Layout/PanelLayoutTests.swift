@@ -23,6 +23,27 @@ import Testing
         }
     }
 
+    @Test func collapsedSidebarCanBeGrabbedInsideTheWindowEdge() {
+        let content = CGRect(x: 0, y: 32, width: 1470, height: 853)
+        for minimum: CGFloat in [155, 260] {
+            let hidden = SidebarLayout(minimumWidth: minimum, preferredWidth: 320, collapsed: true)
+            let handle = hidden.dividerFrame(in: content)
+            #expect(handle.contains(CGPoint(x: 11, y: 245)))
+            #expect(handle.contains(CGPoint(x: 11, y: 810)))
+            #expect(!handle.contains(CGPoint(x: 13, y: 810)))
+            #expect(!handle.contains(CGPoint(x: 11, y: 15)))
+            let editor = CGRect(x: 0, y: 32, width: 1470, height: 478)
+            let reveal = hidden.revealFrame(in: editor)
+            #expect(reveal.contains(CGPoint(x: 20, y: 245)))
+            #expect(!reveal.contains(CGPoint(x: 20, y: 510)))
+            #expect(!reveal.contains(CGPoint(x: 20, y: 810)))
+            let open = hidden.dragged(to: 17, in: 940)
+            #expect(open.revealFrame(in: editor).isEmpty)
+            #expect(open.width(in: 940) == minimum)
+            #expect(open.dividerFrame(in: content).midX == minimum)
+        }
+    }
+
     @Test func terminalDragExpandsAndRestoresSplitRatio() {
         for span: CGFloat in [450, 800, 1600] {
             let start = TerminalLayout().dragged(by: 40, in: span)
@@ -69,5 +90,24 @@ import Testing
             hidden.mode = .split
             #expect(hidden.height(in: span) == original)
         }
+    }
+
+    @Test func makingRoomForPanesOnlyGrowsThePanelWhenNecessary() {
+        var panel = TerminalLayout()
+        let original = panel
+        panel.ensureHeight(160, in: 800)
+        #expect(panel == original)
+        panel.ensureHeight(256, in: 450)
+        #expect(panel.height(in: 450) == 256)
+        let resized = panel
+        panel.ensureHeight(520, in: 450)
+        #expect(panel == resized)
+        panel.mode = .hidden
+        panel.ensureHeight(350, in: 450)
+        #expect(panel.mode == .hidden)
+        panel.mode = .expanded
+        panel.ensureHeight(350, in: 450)
+        panel.mode = .split
+        #expect(panel == resized)
     }
 }

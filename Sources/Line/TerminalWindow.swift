@@ -1,7 +1,6 @@
 import AppCore
 import AppKit
 import SwiftTerm
-import UniformTypeIdentifiers
 
 final class StockOverlay: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -38,7 +37,8 @@ private final class TerminalContent: NSView {
             return
         }
         let available = bounds.width - 7
-        let width = min(max(320, sidebarWidth ?? round(available * 0.42)), max(0, available - canvas.minimum.width))
+        let width = TerminalPreviewLayout.width(available: available, preferred: sidebarWidth,
+                                                canvasMinimum: canvas.minimum.width)
         canvas.frame = NSRect(x: 0, y: 0, width: available - width, height: bounds.height)
         divider.isHidden = false
         divider.frame = NSRect(x: canvas.frame.maxX, y: 0, width: 7, height: bounds.height)
@@ -46,31 +46,32 @@ private final class TerminalContent: NSView {
     }
 }
 
-final class TerminalWindow: TerminalHostWindow, NSWindowDelegate {
+final class TerminalWindow: TerminalHostWindow, TerminalLinkHost, NSWindowDelegate {
     let canvas: Canvas
     private let root = TerminalContent()
     private(set) var preview: PreviewSidebar?
     var onClose: ((TerminalWindow) -> Void)?
     var onSettings: (() -> Void)?
-    var openBrowser: (URL) -> Void = { url in
-        let workspace = NSWorkspace.shared
-        if url.isFileURL {
-            guard LocalPath.isImage(url),
-                  let probe = URL(string: "https://example.com"),
-                  let browser = workspace.urlForApplication(toOpen: probe) else { return }
-            workspace.open([url], withApplicationAt: browser, configuration: .init()) { _, error in
-                if let error { NSApp.presentError(error) }
-            }
-        } else if ["https", "http"].contains(url.scheme?.lowercased()), url.host != nil {
-            workspace.open(url)
-        }
-    }
     private let restore = NSButton()
     private let settings = NSButton()
 
+    private static func launch(_ pane: TerminalPane, directory: String) {
+        let env = ProcessInfo.processInfo.environment
+        let shell = LoginShell.resolve(environment: env)
+        var variables = [
+            "HOME": NSHomeDirectory(), "USER": NSUserName(), "LOGNAME": NSUserName(),
+            "SHELL": shell, "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+            "LANG": env["LANG"] ?? "en_US.UTF-8"
+        ]
+        for key in ["TMPDIR", "SSH_AUTH_SOCK", "LC_CTYPE", "LANGUAGE", "XDG_CONFIG_HOME", "ZDOTDIR"] {
+            variables[key] = env[key]
+        }
+        pane.startLoginShell(shell, directory: directory, environment: variables)
+    }
+
     init(style: TextStyle) {
         let rect = NSRect(x: 0, y: 0, width: 1000, height: 620)
-        canvas = Canvas(frame: rect, style: style)
+        canvas = Canvas(frame: rect, style: style, startShell: Self.launch)
         super.init(contentRect: rect, styleMask: [.titled, .closable, .resizable, .miniaturizable],
                    backing: .buffered, defer: false)
         title = "Line"
@@ -89,7 +90,7 @@ final class TerminalWindow: TerminalHostWindow, NSWindowDelegate {
         delegate = self
         center()
         setUpTitlebar()
-        canvas.didCloseLast = { [weak self] in self?.close() }
+        canvas.didCloseLast = { [weak self] _ in self?.close() }
         canvas.didChangeLayout = { [weak self] in
             guard let self else { return }
             self.restore.isHidden = !self.canvas.zoomed
@@ -109,28 +110,7 @@ final class TerminalWindow: TerminalHostWindow, NSWindowDelegate {
         root.layoutSubtreeIfNeeded()
     }
 
-    @objc func choosePreview() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = (LocalPath.markdownExtensions + LocalPath.imageExtensions)
-            .compactMap { UTType(filenameExtension: $0) }
-        panel.directoryURL = canvas.active.map { URL(fileURLWithPath: $0.workingDirectory, isDirectory: true) }
-        panel.prompt = "在侧边打开"
-        panel.beginSheetModal(for: self) { [weak self] result in
-            if result == .OK, let url = panel.url { self?.openPreview(url) }
-        }
-    }
-
-    func openLocal(_ url: URL) {
-        guard url.isFileURL else { return }
-        if LocalPath.canPreview(url) {
-            openPreview(url)
-        } else {
-            let request = TerminalLinkRequest(link: url.absoluteString, params: [:], isExplicit: true)
-            if request.isAllowedByDefaultPolicy() {
-                request.openDefault()
-            }
-        }
-    }
+    @objc func choosePreview() { chooseSidePreview(directory: canvas.active?.workingDirectory) }
 
     func openPreview(_ url: URL) {
         guard LocalPath.canPreview(url) else { return }

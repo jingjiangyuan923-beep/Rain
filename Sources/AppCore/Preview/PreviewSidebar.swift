@@ -1,9 +1,9 @@
-import AppCore
 import AppKit
 import WebKit
 
-final class PreviewSidebar: NSView, WKNavigationDelegate {
-    override var isFlipped: Bool { true }
+@MainActor
+package final class PreviewSidebar: NSView, WKNavigationDelegate {
+    package override var isFlipped: Bool { true }
     private static let policy = "default-src 'none'; style-src 'unsafe-inline'; img-src line-file:; base-uri 'none'; form-action 'none'"
     private static let stylesheet = """
         <style>
@@ -42,7 +42,7 @@ final class PreviewSidebar: NSView, WKNavigationDelegate {
     private var generation = 0
     var showingSource: Bool { mode.selectedSegment == 1 }
 
-    init(url: URL) {
+    package init(url: URL) {
         self.url = url
         let config = WKWebViewConfiguration()
         config.setURLSchemeHandler(images, forURLScheme: "line-file")
@@ -74,9 +74,9 @@ final class PreviewSidebar: NSView, WKNavigationDelegate {
         load(url)
     }
 
-    required init?(coder: NSCoder) { fatalError() }
+    package required init?(coder: NSCoder) { fatalError() }
 
-    override func layout() {
+    package override func layout() {
         super.layout()
         let w = bounds.width
         backButton.frame = NSRect(x: 6, y: 7, width: 27, height: 27)
@@ -91,7 +91,7 @@ final class PreviewSidebar: NSView, WKNavigationDelegate {
         web.frame = NSRect(x: 0, y: 66, width: w, height: max(0, bounds.height - 66))
     }
 
-    func load(_ file: URL, preserveMode: Bool = false, remember: Bool = true) {
+    package func load(_ file: URL, preserveMode: Bool = false, remember: Bool = true) {
         generation += 1
         let ticket = generation
         if remember, url != file {
@@ -138,18 +138,18 @@ final class PreviewSidebar: NSView, WKNavigationDelegate {
         }
     }
 
-    @objc func reload() { load(url, preserveMode: true) }
+    @objc package func reload() { load(url, preserveMode: true) }
     @objc func goBack() {
         if let previous = history.popLast() { load(previous, remember: false) }
     }
     @objc private func openImageInBrowser() {
-        (window as? TerminalWindow)?.openBrowser(url)
+        (window as? any TerminalLinkHost)?.openBrowser(url)
     }
     @objc private func copyPath() { LocalPath.copy(url) }
     @objc private func reveal() { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-    @objc private func closeSidebar() { (window as? TerminalWindow)?.closePreview() }
+    @objc private func closeSidebar() { (window as? any TerminalLinkHost)?.closePreview() }
 
-    func toggleMode() {
+    package func toggleMode() {
         guard !mode.isHidden else { return }
         mode.selectedSegment = showingSource ? 0 : 1
         render()
@@ -171,8 +171,8 @@ final class PreviewSidebar: NSView, WKNavigationDelegate {
         )
     }
 
-    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
-                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+    package func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                 decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
         guard action.navigationType == .linkActivated else {
             decisionHandler(action.navigationType == .other ? .allow : .cancel)
             return
@@ -183,7 +183,7 @@ final class PreviewSidebar: NSView, WKNavigationDelegate {
     }
 
     func follow(_ target: URL, copyOnly: Bool = false) {
-        guard let host = window as? TerminalWindow else { return }
+        guard let host = window as? any TerminalLinkHost else { return }
         if target.scheme == "line-file", target.host == "local", !target.path.isEmpty {
             let folder = url.deletingLastPathComponent().path
             let homePrefix = folder + "/~/"

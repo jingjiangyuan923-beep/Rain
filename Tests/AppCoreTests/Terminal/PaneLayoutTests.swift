@@ -1,6 +1,5 @@
-import AppCore
+@testable import AppCore
 import AppKit
-@testable import Line
 import Testing
 
 @Suite struct PaneLayoutTests {
@@ -34,17 +33,6 @@ import Testing
         #expect(grid.pane(at: CGPoint(x: 100, y: -10), zoomedPane: nil) == nil)
     }
 
-    @MainActor
-    @Test func stockOverlayPassesClicksThroughItsSubviews() {
-        let root = NSView(frame: Self.bounds)
-        let content = NSView(frame: Self.bounds)
-        let overlay = StockOverlay(frame: NSRect(x: 745, y: 0, width: 252, height: 20))
-        overlay.addSubview(NSView(frame: overlay.bounds))
-        root.addSubview(content)
-        root.addSubview(overlay)
-        #expect(root.hitTest(NSPoint(x: 900, y: 14)) === content)
-    }
-
     @Test func draggingNestedSplitClampsMinimumSizes() throws {
         let grid = Self.sample.geometry(in: Self.bounds)
         let inner = try #require(grid.dividers[3])
@@ -65,5 +53,44 @@ import Testing
         let last = try #require(right.removing(2))
         #expect(last.geometry(in: Self.bounds).panes[3] == Self.bounds)
         #expect(last.removing(3) == nil)
+    }
+
+    @Test func minimumSizeAccountsForNestedSplits() {
+        let required = Self.sample.minimumSize
+        #expect(Self.sample.fits(in: required))
+        #expect(!Self.sample.fits(in: CGSize(width: required.width, height: required.height - 1)))
+        #expect(!Self.sample.fits(in: CGSize(width: required.width - 1, height: required.height)))
+        #expect(Self.sample.geometry(in: Self.bounds).panes.count == 3)
+    }
+
+    @Test func previewLeavesRoomForExistingSplitsWheneverPossible() {
+        #expect(TerminalPreviewLayout.width(available: 1000, preferred: nil, canvasMinimum: 420) == 420)
+        #expect(TerminalPreviewLayout.width(available: 1000, preferred: 100, canvasMinimum: 420) == 320)
+        #expect(TerminalPreviewLayout.width(available: 1000, preferred: 600, canvasMinimum: 620) == 380)
+        #expect(TerminalPreviewLayout.width(available: 790, preferred: 600, canvasMinimum: 620) == 320)
+    }
+
+    @Test func dockedPreviewLeavesUsableSpaceForTerminalAndPreviewControls() {
+        let compact = TerminalPreviewLayout.width(available: 523, preferred: nil, canvasMinimum: 184)
+        #expect(compact >= 240)
+        #expect(523 - compact >= 260)
+        let split = TerminalPreviewLayout.width(available: 645, preferred: 460, canvasMinimum: 377)
+        #expect(split == 268)
+    }
+
+    @Test func restoringADockedPanelKeepsNestedPanesAndDividerRatios() throws {
+        let tree = Self.sample.moving(2, to: 0.6).moving(3, to: 0.4)
+        let docked = CGRect(x: 0, y: 0, width: 530, height: 170)
+        let original = tree.geometry(in: docked)
+        #expect(tree.canDisplayAll(in: docked.size))
+        #expect(!tree.canDisplayAll(in: CGSize(width: 530, height: 70)))
+        #expect(original.panes.count == 3)
+        let upper = try #require(original.panes[2])
+        let lower = try #require(original.panes[3])
+        #expect(upper.height < lower.height)
+        #expect(upper.height >= 64)
+        #expect(original.neighbor(of: 3, toward: .up) == 2)
+        #expect(tree.geometry(in: Self.bounds).panes[2]?.height == 240)
+        #expect(tree.geometry(in: docked).panes == original.panes)
     }
 }

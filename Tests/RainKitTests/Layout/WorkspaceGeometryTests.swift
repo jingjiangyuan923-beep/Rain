@@ -21,6 +21,46 @@ import Testing
         #expect(narrow.folder == CGRect(x: 240, y: 4, width: 320, height: 24))
     }
 
+    @Test func maximizedTerminalFitsTabsAndActionsInOneTitleBar() {
+        for count in [5, 6] {
+            let toolbar = ToolbarLayout(width: 1470, folderTitleWidth: 110)
+            let bar = TerminalBarLayout(width: 1470, tabsWidth: 116, buttonCount: count,
+                                        toolbar: toolbar, windowButtonsEnd: 86)
+            #expect(TerminalBarLayout.bodyInset(expanded: true) == 0)
+            #expect(bar.tabs.minX >= 96)
+            #expect(bar.tabs.width == 116)
+            #expect(bar.tabs.midY == WorkspaceMetrics.topBarHeight / 2)
+            #expect(bar.tabs.maxX < toolbar.folder.minX)
+            #expect(bar.showsFolder)
+            #expect(bar.buttons.count == count)
+            #expect(bar.buttons.allSatisfy {
+                $0.minX > toolbar.folder.maxX && $0.maxX < toolbar.sidebarToggle.minX &&
+                $0.midY == bar.tabs.midY
+            })
+        }
+    }
+
+    @Test func crowdedTitleBarKeepsWindowControlsAndDragSpaceClear() {
+        let toolbar = ToolbarLayout(width: 790, folderTitleWidth: 600)
+        let bar = TerminalBarLayout(width: 790, tabsWidth: 1800, buttonCount: 6,
+                                    toolbar: toolbar, windowButtonsEnd: 82)
+        #expect(!bar.showsFolder)
+        #expect(bar.tabs.minX >= 92)
+        #expect(bar.tabs.width >= 230)
+        #expect(bar.tabs.maxX + 48 <= bar.buttons[0].minX)
+        #expect(bar.buttons[5].maxX < toolbar.sidebarToggle.minX)
+        #expect(bar.buttons[5].maxY <= WorkspaceMetrics.topBarHeight)
+    }
+
+    @Test func dockedTerminalReservesItsOwnRowAndLeavesRoomForHeightDrag() {
+        let bar = TerminalBarLayout(width: 530, tabsWidth: 116, buttonCount: 6)
+        #expect(TerminalBarLayout.bodyInset(expanded: false) == 31)
+        #expect(bar.tabs == CGRect(x: 0, y: 0, width: 116, height: 30))
+        #expect(bar.dragArea.minX == bar.tabs.maxX)
+        #expect(bar.dragArea.maxX < bar.buttons[0].minX)
+        #expect(bar.buttons[5] == CGRect(x: 498, y: 3, width: 24, height: 24))
+    }
+
     @Test func statusBarAllocatesSummaryStocksAndDetailAcrossWindowWidths() {
         #expect(StatusBarLayout.stocksBudget(width: 1200) == 560)
         #expect(StatusBarLayout.stocksBudget(width: 600) == -40)

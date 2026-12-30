@@ -3,54 +3,91 @@ import AppKit
 import RainKit
 import SwiftTerm
 
+@MainActor
+final class TerminalTab: NSObject {
+    let canvas: Canvas
+    let number: Int
+    var program: String
+    private var customName: String?
+    var name: String { customName ?? "\(program) \(number)" }
+    var hasRunningTasks: Bool {
+        canvas.terminals.values.contains { $0.hasChildProcesses || $0.hasForegroundJob }
+    }
+
+    init(canvas: Canvas, number: Int, program: String) {
+        self.canvas = canvas
+        self.number = number
+        self.program = program
+    }
+
+    func rename(to value: String) {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        customName = trimmed.isEmpty ? nil : trimmed
+    }
+}
+
 final class Console: Pane, NSTextFieldDelegate {
     let strip = Strip()
-    let rightStrip = Strip()
-    let header = Pane(.bar)
-    let leftHandle = ResizeDivider(orientation: .vertical)
-    let rightHandle = ResizeDivider(orientation: .vertical)
+    private let header = Pane(.bar)
+    let heightHandle = ResizeDivider(orientation: .vertical)
     let empty = Action("plus", "新建终端")
     let create = Action("plus", "新建终端  ⌘T", 14)
     let split = Action("rectangle.split.2x1", "左右分屏  ⌘D", 14)
-    let divider = ResizeDivider(orientation: .horizontal)
-    private let dividerLine = Pane(.border)
-    private let focusLine = Pane(.accent)
+    let below = Action("rectangle.split.1x2", "上下分屏  ⇧⌘D", 14)
+    let paneZoom = Action("arrow.up.left.and.arrow.down.right", "放大或恢复分屏  ⇧⌘↩")
+    private let previewDivider = ResizeDivider(orientation: .horizontal, drawLine: true)
+    private var previewWidth: CGFloat?
+    private(set) var sidebar: PreviewSidebar?
+    var requestHeight: (CGFloat) -> Void = { _ in }
     let zoom = Action("chevron.up", "最大化 / 还原终端  ⇧⌘J")
     let hide = Action("xmark", "隐藏终端  ⌘J", 11)
-    let line = Pane(.border)
+    private let line = Pane(.border)
+    private var actions: [Action] { [create, split, below, paneZoom, zoom, hide] }
 
-    private var consoleLayout = ConsoleLayout<Shell>()
+    private var consoleLayout = ConsoleLayout<TerminalTab>()
     private let reaper = ProcessReaper()
-    private var splitRatio: CGFloat = 0.5
+    private let style = TextStyle(size: Int(FontSize.terminal))
     var update: () -> Void = {}
     var folder: URL?
 
-    var shells: [Shell] { consoleLayout.items }
-    var current: Shell? { consoleLayout.current }
-    var hasRunningTasks: Bool { shells.contains { $0.hasChildProcesses } }
+    var tabs: [TerminalTab] { consoleLayout.items }
+    var selectedTab: TerminalTab? { consoleLayout.current }
+    var current: TerminalPane? { selectedTab?.canvas.active }
+    var sessionCount: Int { tabs.reduce(0) { $0 + $1.canvas.terminals.count } }
+    var hasRunningTasks: Bool { tabs.contains { $0.hasRunningTasks } }
+    var sidebarFocused: Bool {
+        guard !isHidden, let sidebar, let view = window?.firstResponder as? NSView else { return false }
+        return view.isDescendant(of: sidebar)
+    }
+    var hasFocus: Bool {
+        guard !isHidden, let view = window?.firstResponder as? NSView else { return false }
+        return view.isDescendant(of: self)
+    }
 
     private var sequence = 0
     private var titleTimer: Timer?
-    private var editing: (shell: Shell, field: NSTextField, original: String)?
+    private var editing: (item: TerminalTab, field: NSTextField, original: String)?
 
     init() {
         super.init(.console)
-        add(header, strip, rightStrip, leftHandle, rightHandle, create, split, zoom, hide, line, empty, dividerLine, divider, focusLine)
-        rightStrip.isHidden = true
-        divider.isHidden = true
-        dividerLine.isHidden = true
-        focusLine.isHidden = true
-        divider.dragX = { [weak self] x in
-            guard let self, bounds.width > 0 else { return }
-            splitRatio = splitPosition(x) / bounds.width
+        add(header, line, empty, previewDivider)
+        header.add(heightHandle, strip)
+        actions.forEach { header.addSubview($0) }
+        split.run = { [weak self] in self?.splitPane(.columns) }
+        below.run = { [weak self] in self?.splitPane(.rows) }
+        paneZoom.run = { [weak self] in self?.togglePaneZoom() }
+        previewDivider.isHidden = true
+        previewDivider.dragX = { [weak self] x in
+            guard let self else { return }
+            previewWidth = bounds.width - x - 4
             needsLayout = true
         }
-        split.run = { [weak self] in self?.toggleSplit() }
         empty.title = "  新建终端"
         empty.font = .systemFont(ofSize: FontSize.ui)
         empty.imagePosition = .imageLeading
         create.run = { [weak self] in self?.start() }
         empty.run = create.run
+        updatePaneControls()
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -60,79 +97,132 @@ final class Console: Pane, NSTextFieldDelegate {
     private func monitorPrograms() {
         guard titleTimer == nil else { return }
         let timer = Timer(timeInterval: 0.8, repeats: true) { [weak self] _ in
-            guard let self, !self.isHidden else { return }
-            var changed = false
-            for shell in self.shells {
-                if let program = shell.foregroundProgram(), program != shell.program {
-                    shell.program = program
-                    changed = true
-                }
-            }
-            if changed {
-                self.refreshTabs()
-                self.update()
-            }
+            MainActor.assumeIsolated { self?.refreshPrograms() }
         }
         timer.tolerance = 0.15
         RunLoop.main.add(timer, forMode: .default)
         titleTimer = timer
     }
 
-    private func splitPosition(_ x: CGFloat) -> CGFloat {
-        let leftMin = min(220, bounds.width / 2)
-        let rightMin = min(250, bounds.width / 2)
-        return min(max(leftMin, x), bounds.width - rightMin).rounded()
+    private func refreshPrograms() {
+        guard !isHidden else { return }
+        var changed = false
+        for item in tabs {
+            if let program = item.canvas.active?.foregroundProgram(), program != item.program {
+                item.program = program
+                changed = true
+            }
+        }
+        if changed {
+            refreshTabs()
+            update()
+        }
+    }
+
+    private var expanded: Bool { header.isHidden }
+    private var bodyInset: CGFloat { TerminalBarLayout.bodyInset(expanded: expanded) }
+
+    func setExpanded(_ value: Bool, titleBar: Pane) {
+        guard expanded != value else { return }
+        header.isHidden = value
+        // Only the controls change parents. Keep the live canvases and preview in place.
+        let destination = expanded ? titleBar : header
+        destination.addSubview(strip)
+        actions.forEach { destination.addSubview($0) }
+        line.isHidden = expanded
+        updatePaneControls()
+        needsLayout = true
+    }
+
+    @discardableResult
+    func layoutControls(width: CGFloat, toolbar: ToolbarLayout? = nil, windowButtonsEnd: CGFloat = 0) -> TerminalBarLayout {
+        let buttons = actions.filter { !$0.isHidden }
+        let layout = TerminalBarLayout(width: width, tabsWidth: strip.tabsWidth, buttonCount: buttons.count,
+                                       toolbar: toolbar, windowButtonsEnd: windowButtonsEnd)
+        for (button, frame) in zip(buttons, layout.buttons) { button.place(frame) }
+        let resized = strip.frame.width != layout.tabs.width
+        strip.place(layout.tabs)
+        if resized, let selectedTab, let index = tabs.firstIndex(of: selectedTab), let tab = strip.tab(at: index) {
+            tab.scrollToVisible(tab.bounds)
+        }
+        if !expanded { heightHandle.place(layout.dragArea) }
+        return layout
     }
 
     override func layout() {
         super.layout()
-        let w = bounds.width
-        let bar = Tab.terminalHeight
-        let buttonY = (bar - 24) / 2
-        header.place(0, 0, w, bar)
-        create.place(w - 122, buttonY, 24, 24)
-        split.place(w - 92, buttonY, 24, 24)
-        zoom.place(w - 62, buttonY, 24, 24)
-        hide.place(w - 32, buttonY, 24, 24)
-        line.place(0, bar, w, 1)
-        empty.place((w - 140) / 2, bounds.height / 2, 140, 32)
         guard !isHidden else { return }
-        let y = bar + 11
-        let height = bounds.height - bar - 17
-        func placeStrip(_ tabs: Strip, _ handle: ResizeDivider, x: CGFloat, width: CGFloat) {
-            tabs.place(x, 0, width, bar)
-            let used = min(width, tabs.tabsWidth)
-            handle.place(x + used, 0, width - used, bar)
+        if !expanded {
+            header.place(0, 0, bounds.width, TerminalBarLayout.tabHeight)
+            layoutControls(width: bounds.width)
+            line.place(0, TerminalBarLayout.tabHeight, bounds.width, WorkspaceMetrics.rule)
         }
-        rightHandle.isHidden = !consoleLayout.isSplit
-        guard let state = consoleLayout.split else {
-            placeStrip(strip, leftHandle, x: 0, width: w - 130)
-            current?.place(14, y, w - 20, height)
-            return
-        }
-        let x = splitPosition(w * splitRatio)
-        placeStrip(strip, leftHandle, x: 0, width: x)
-        placeStrip(rightStrip, rightHandle, x: x + 1, width: max(0, w - x - 131))
-        state.left.place(14, y, x - 20, height)
-        state.right.place(x + 14, y, w - x - 20, height)
-        let top = bar + 1
-        dividerLine.place(x, 0, 1, bounds.height)
-        divider.place(x - 3, top, 7, bounds.height - top)
-        let leftActive = current === state.left
-        focusLine.place(leftActive ? 0 : x + 1, bar, leftActive ? x : w - x - 1, 1)
+        layoutBody(minimumWidth: selectedTab?.canvas.paneMinimum.width ?? 0)
     }
 
-    func toggleSplit() {
-        consoleLayout.toggleSplit { makeAndLaunchShell() }
-        applySelection(focus: true)
+    private func layoutBody(minimumWidth: CGFloat) {
+        let top = bodyInset
+        let height = max(0, bounds.height - top)
+        var width = bounds.width
+        if let sidebar {
+            let available = max(0, width - 7)
+            let side = TerminalPreviewLayout.width(available: available, preferred: previewWidth,
+                                                   canvasMinimum: minimumWidth)
+            width = available - side
+            previewDivider.place(width, top, 7, height)
+            sidebar.place(width + 7, top, side, height)
+        }
+        selectedTab?.canvas.place(0, top, width, height)
+        empty.place((width - 140) / 2, top + (height - 32) / 2, 140, 32)
     }
 
-    // Clicking either visible shell changes focus without moving the panes.
-    private func focused(_ shell: Shell) {
-        guard consoleLayout.focusVisible(shell) else { return }
-        refreshTabs()
+    func openPreview(_ url: URL) {
+        if let sidebar {
+            sidebar.load(url)
+        } else {
+            let view = PreviewSidebar(url: url)
+            sidebar = view
+            add(view)
+            previewDivider.isHidden = false
+        }
+        requestHeight(230)
         needsLayout = true
-        update()
+    }
+
+    func closePreview() {
+        guard let sidebar else { return }
+        let restoreFocus = hasFocus
+        sidebar.removeFromSuperview()
+        self.sidebar = nil
+        previewDivider.isHidden = true
+        needsLayout = true
+        if restoreFocus { window?.makeFirstResponder(current) }
+    }
+
+    func splitPane(_ axis: Axis) {
+        if selectedTab == nil { start() }
+        selectedTab?.canvas.split(axis) { required in
+            requestHeight(required.height + bodyInset)
+            layoutBody(minimumWidth: required.width)
+            needsLayout = true
+        }
+    }
+
+    private var zoomState: ConsoleZoom {
+        let canvas = selectedTab?.canvas
+        return ConsoleZoom(paneCount: canvas?.terminals.count ?? 0, expanded: expanded,
+                           paneZoomed: canvas?.zoomed == true)
+    }
+
+    func togglePaneZoom() {
+        if zoomState.targetsPane { selectedTab?.canvas.toggleZoom() }
+        else { zoom.run() }
+    }
+
+    func focusPane(_ direction: Direction) { selectedTab?.canvas.focus(direction) }
+
+    func pane(at point: NSPoint) -> TerminalPane? {
+        selectedTab?.canvas.pane(atWindowPoint: point)
     }
 
     private static func mergedPath(_ existing: String?) -> String {
@@ -143,71 +233,70 @@ final class Console: Pane, NSTextFieldDelegate {
         return entries.joined(separator: ":")
     }
 
-    private func makeAndLaunchShell() -> Shell {
+    private func makeTab() -> TerminalTab {
         let cwd = (folder ?? FileManager.default.homeDirectoryForCurrentUser).path
         sequence += 1
-        let shell = Shell(
-            frame: NSRect(
-                x: 14, y: Tab.terminalHeight + 11,
-                width: max(500, bounds.width - 20),
-                height: max(100, bounds.height - Tab.terminalHeight - 17)
-            ),
-            font: .monospacedSystemFont(ofSize: FontSize.terminal, weight: .regular),
-            options: ShellView.terminalOptions(scrollback: 5000)
-        )
-        shell.number = sequence
-        shell.registerForDraggedTypes(Shell.draggedTypes)
-        let menu = NSMenu.toolContext()
-        menu.addClipboardCommands(includeCut: false, target: shell)
-        shell.menu = menu
-        shell.nativeBackgroundColor = .console
-        shell.nativeForegroundColor = .fg
-        shell.caretColor = .fg
-        shell.selectedTextBackgroundColor = .textSelection
-        shell.onFocus = { [weak self, weak shell] in
-            if let shell { self?.focused(shell) }
-        }
-        shell.onExit = { [weak self, weak shell] in
-            if let shell { self?.remove(shell) }
-        }
-        monitorPrograms()
-        add(shell)
-
+        let frame = NSRect(x: 0, y: bodyInset, width: max(420, bounds.width),
+                           height: max(120, bounds.height - bodyInset))
         var env = ProcessInfo.processInfo.environment
         env["PATH"] = Self.mergedPath(env["PATH"])
         let loginShell = LoginShell.resolve(environment: env)
         env["SHELL"] = loginShell
-        shell.program = LoginShell.displayName(for: loginShell)
-        shell.startLoginShell(loginShell, directory: cwd, environment: env)
-        return shell
+        let canvas = Canvas(frame: frame, style: style, reaper: reaper,
+                            makePane: { Shell(id: $0, appearance: $1) }) { shell, directory in
+            shell.registerForDraggedTypes(Shell.draggedTypes)
+            let menu = NSMenu.toolContext()
+            menu.addClipboardCommands(includeCut: false, target: shell)
+            shell.menu = menu
+            shell.startLoginShell(loginShell, directory: directory, environment: env)
+        }
+        let tab = TerminalTab(canvas: canvas, number: sequence, program: LoginShell.displayName(for: loginShell))
+        addSubview(canvas, positioned: .below, relativeTo: previewDivider)
+        canvas.openInitialPane(directory: cwd)
+        canvas.didCloseLast = { [weak self, weak tab] hadFocus in
+            if let tab { self?.remove(tab, focus: hadFocus) }
+        }
+        canvas.didChangeLayout = { [weak self] in
+            self?.needsLayout = true
+            self?.updatePaneControls()
+            self?.refreshTabs()
+            self?.update()
+        }
+        monitorPrograms()
+        return tab
+    }
+
+    private func updatePaneControls() {
+        let state = zoomState
+        if expanded && zoom.isHidden == state.targetsPane { superview?.needsLayout = true }
+        zoom.isHidden = !state.targetsPane
+        zoom.image = symbol(expanded ? "chevron.down" : "chevron.up")
+        paneZoom.image = symbol(state.isZoomed ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+        let action = state.isZoomed ? "还原" : "放大"
+        let target = state.targetsPane ? "当前分屏" : "终端"
+        let hint = "\(action)\(target)  ⇧⌘↩"
+        paneZoom.toolTip = hint
+        paneZoom.setAccessibilityLabel(hint)
     }
 
     func start() {
-        let shell = makeAndLaunchShell()
-        consoleLayout.append(shell)
+        let item = makeTab()
+        consoleLayout.append(item)
         applySelection(focus: true)
     }
 
-    func select(_ shell: Shell?, focus: Bool = true) {
+    private func select(_ item: TerminalTab) {
         if editing != nil { window?.makeFirstResponder(nil) }
-        consoleLayout.select(shell)
-        applySelection(focus: focus)
+        consoleLayout.select(item)
+        applySelection(focus: true)
     }
 
     private func applySelection(focus: Bool) {
-        for item in shells {
-            item.isHidden = !consoleLayout.isVisible(item)
+        for item in tabs {
+            item.canvas.isHidden = item !== selectedTab
         }
-        let single = !consoleLayout.isSplit
-        rightStrip.isHidden = single
-        divider.isHidden = single
-        dividerLine.isHidden = single
-        focusLine.isHidden = single
-        split.contentTintColor = single ? .muted : .accent
-        let hint = single ? "左右分屏  ⌘D" : "取消分屏  ⌘D"
-        split.toolTip = hint
-        split.setAccessibilityLabel(hint)
         empty.isHidden = current != nil
+        updatePaneControls()
         refreshTabs()
         needsLayout = true
         layoutSubtreeIfNeeded()
@@ -215,67 +304,56 @@ final class Console: Pane, NSTextFieldDelegate {
         update()
     }
 
-    private func updateStrip(_ target: Strip, items: [Shell], selected: Shell?) {
-        let states = items.map { shell in
-            TabState(
-                id: ObjectIdentifier(shell), title: shell.name,
-                active: shell === current, selected: shell === selected,
-                toolTip: "\(shell.name) · 双击或右键重命名"
-            )
-        }
-        let resized = target.sync(states) { index in
-            let shell = items[index]
-            let tab = Tab(shell.name, icon: ("terminal", .fg), terminal: true)
-            let menu = NSMenu.toolContext()
-            let rename = menu.addItem(withTitle: "重命名终端…", action: #selector(renameFromMenu(_:)), keyEquivalent: "")
-            rename.target = self
-            rename.representedObject = shell
-            tab.menu = menu
-            tab.choose.menu = menu
-            tab.choose.run = { [weak self, weak shell] in self?.select(shell) }
-            tab.choose.doubleClick = { [weak self, weak shell] in
-                if let shell { self?.beginRename(shell) }
-            }
-            tab.close.run = { [weak self, weak shell] in if let shell { self?.close(shell) } }
-            return tab
-        }
-        if resized { needsLayout = true }
-    }
-
     private func refreshTabs() {
         // Rebuilding the strip would discard the field editor during a process change.
         guard editing == nil else { return }
-        if shells.isEmpty {
+        if tabs.isEmpty {
             titleTimer?.invalidate()
             titleTimer = nil
         }
-        if let state = consoleLayout.split {
-            updateStrip(strip, items: state.leftItems, selected: state.left)
-            updateStrip(rightStrip, items: state.rightItems, selected: state.right)
-        } else {
-            updateStrip(strip, items: shells, selected: current)
-            updateStrip(rightStrip, items: [], selected: nil)
+        let states = tabs.map { item in
+            TabState(
+                id: ObjectIdentifier(item), title: item.name,
+                active: item === selectedTab,
+                toolTip: "\(item.name) · \(item.canvas.terminals.count) 个分屏 · 双击或右键重命名"
+            )
         }
-    }
-
-    func tab(for shell: Shell) -> Tab? {
-        guard let loc = consoleLayout.location(of: shell) else { return nil }
-        return (loc.side == .left ? strip : rightStrip).tab(at: loc.index)
+        let resized = strip.sync(states) { index in
+            let item = tabs[index]
+            let tab = Tab(item.name, icon: ("terminal", .fg), terminal: true)
+            let menu = NSMenu.toolContext()
+            let rename = menu.addItem(withTitle: "重命名终端…", action: #selector(renameFromMenu(_:)), keyEquivalent: "")
+            rename.target = self
+            rename.representedObject = item
+            tab.menu = menu
+            tab.choose.menu = menu
+            tab.choose.run = { [weak self, weak item] in if let item { self?.select(item) } }
+            tab.choose.doubleClick = { [weak self, weak item] in
+                if let item { self?.beginRename(item) }
+            }
+            tab.close.run = { [weak self, weak item] in if let item { self?.close(item) } }
+            return tab
+        }
+        if resized {
+            needsLayout = true
+            if expanded { superview?.needsLayout = true }
+        }
     }
 
     @objc private func renameFromMenu(_ sender: NSMenuItem) {
-        if let shell = sender.representedObject as? Shell { beginRename(shell) }
+        if let item = sender.representedObject as? TerminalTab { beginRename(item) }
     }
 
-    func beginRename(_ shell: Shell) {
-        guard let window, shells.contains(shell) else { return }
+    func beginRename(_ item: TerminalTab) {
+        guard let window, tabs.contains(item) else { return }
         if let editing {
-            if editing.shell === shell { editing.field.selectText(nil); return }
+            if editing.item === item { editing.field.selectText(nil); return }
             window.makeFirstResponder(nil)
         }
-        guard let tab = tab(for: shell), let field = tab.terminalName else { return }
+        guard let index = tabs.firstIndex(of: item), let tab = strip.tab(at: index),
+              let field = tab.terminalName else { return }
         tab.scrollToVisible(tab.bounds)
-        editing = (shell, field, field.stringValue)
+        editing = (item, field, field.stringValue)
         field.delegate = self
         field.isEditable = true
         field.selectText(nil)
@@ -302,41 +380,50 @@ final class Console: Pane, NSTextFieldDelegate {
         field.isSelectable = false
         field.stringValue = editing.original
         if value != editing.original {
-            rename(editing.shell, to: value)
+            rename(editing.item, to: value)
         } else {
             refreshTabs()
         }
     }
 
-    func rename(_ shell: Shell, to value: String) {
-        guard shells.contains(shell) else { return }
-        shell.rename(to: value)
+    func rename(_ item: TerminalTab, to value: String) {
+        guard tabs.contains(item) else { return }
+        item.rename(to: value)
         refreshTabs()
     }
 
-    func remove(_ shell: Shell) {
-        let focused = window?.firstResponder === shell
-        guard consoleLayout.remove(shell) else { return }
-        shell.onExit = nil
-        shell.removeFromSuperview()
-        applySelection(focus: focused)
+    private func remove(_ item: TerminalTab, focus: Bool) {
+        guard consoleLayout.remove(item) else { return }
+        item.canvas.removeFromSuperview()
+        applySelection(focus: focus)
     }
 
-    func close(_ shell: Shell) {
-        if shell.hasChildProcesses,
-           !Alerts.confirm("关闭 \(shell.name)？", detail: "终端中正在运行的任务会停止。", action: "停止并关闭") {
+    func closeCurrentPane() {
+        guard let item = selectedTab, let pane = current else { return }
+        guard item.canvas.terminals.count > 1 else { close(item); return }
+        if pane.hasChildProcesses || pane.hasForegroundJob,
+           !Alerts.confirm("关闭当前分屏？", detail: "该分屏中正在运行的任务会停止。", action: "停止并关闭") {
             return
         }
-        reaper.stop([shell], quitting: false)
-        remove(shell)
+        item.canvas.remove(id: pane.paneID)
     }
 
-    func stopAll(quitting: Bool = false) {
-        let all = shells
-        reaper.stop(all, quitting: quitting)
-        all.forEach { $0.removeFromSuperview() }
+    private func close(_ item: TerminalTab) {
+        if item.hasRunningTasks,
+           !Alerts.confirm("关闭 \(item.name)？", detail: "此标签内所有分屏的任务都会停止。", action: "停止并关闭") {
+            return
+        }
+        let focused = window?.firstResponder === item.canvas.active
+        item.canvas.shutdown()
+        remove(item, focus: focused)
+    }
+
+    func stopAll() {
+        // Signal the whole window together so the grace period is paid only once.
+        reaper.stop(tabs.flatMap { $0.canvas.terminals.values }, quitting: true)
+        for tab in tabs { tab.canvas.removeFromSuperview() }
         consoleLayout.reset()
-        splitRatio = 0.5
+        closePreview()
         sequence = 0
         applySelection(focus: false)
     }

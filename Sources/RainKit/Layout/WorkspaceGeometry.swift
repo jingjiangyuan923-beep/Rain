@@ -75,3 +75,38 @@ package struct StatusBarLayout: Equatable, Sendable {
         summary = CGRect(x: Self.textLeading, y: Self.textTop, width: summaryEnd - Self.textLeading, height: Self.textHeight)
     }
 }
+
+/// In the title bar the terminal shares its row with the window controls and project name.
+package struct TerminalBarLayout: Sendable {
+    package static let tabHeight: CGFloat = 30
+    package static func bodyInset(expanded: Bool) -> CGFloat {
+        expanded ? 0 : tabHeight + WorkspaceMetrics.rule
+    }
+
+    package let tabs: CGRect
+    package let buttons: [CGRect]
+    package let dragArea: CGRect
+    package let showsFolder: Bool
+
+    package init(width: CGFloat, tabsWidth: CGFloat, buttonCount: Int,
+                 toolbar: ToolbarLayout? = nil, windowButtonsEnd: CGFloat = 0) {
+        let expanded = toolbar != nil
+        let height = expanded ? WorkspaceMetrics.topBarHeight : Self.tabHeight
+        let leading = expanded ? max(88, windowButtonsEnd + 10) : 0
+        let end = toolbar.map { $0.sidebarToggle.minX - 8 } ?? (width - 8)
+        let first = end - CGFloat(buttonCount) * 30 + 6
+        buttons = (0..<buttonCount).map {
+            CGRect(x: first + CGFloat($0) * 30, y: (height - 24) / 2, width: 24, height: 24)
+        }
+        let limit = first - (expanded ? 48 : 8)
+        let used = min(tabsWidth, max(0, limit - leading))
+        tabs = CGRect(x: leading, y: (height - Self.tabHeight) / 2, width: used, height: Self.tabHeight)
+        let tabEnd = leading + used
+        dragArea = CGRect(x: tabEnd, y: 0, width: max(0, first - 8 - tabEnd), height: height)
+        if let toolbar {
+            showsFolder = tabEnd + 8 <= toolbar.folder.minX && toolbar.folder.maxX + 8 <= first
+        } else {
+            showsFolder = true
+        }
+    }
+}

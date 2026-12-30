@@ -1,5 +1,5 @@
+@testable import AppCore
 import Foundation
-@testable import Line
 import Testing
 
 @Suite struct LocalPathTests {

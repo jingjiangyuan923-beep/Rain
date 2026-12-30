@@ -15,10 +15,13 @@ final class Workspace: Pane {
     let sidebar = Explorer()
     let search = ProjectSearchView()
     let console = Console()
+    var expanded: Bool { terminalLayout.mode == .expanded }
     let sideRule = Pane(.border)
     let bottomRule = Pane(.border)
     let splitRule = Pane(.border)
-    let sideHandle = ResizeDivider(orientation: .horizontal)
+    private let sideHandle = ResizeDivider(orientation: .horizontal)
+    private let welcomeHandle = ResizeDivider(orientation: .horizontal)
+    private let grip = CALayer()
     let horizontal = ResizeDivider(orientation: .vertical)
     let sideButton = Action("sidebar.left", "切换侧边栏  ⌘B", 15)
     let panelButton = Action("rectangle.bottomthird.inset.filled", "切换终端  ⌘J", 15)
@@ -55,7 +58,9 @@ final class Workspace: Pane {
             guard oldValue.mode != terminalLayout.mode else { return }
             console.isHidden = terminalLayout.mode == .hidden
             console.needsLayout = true
-            console.zoom.image = symbol(terminalLayout.mode == .expanded ? "chevron.down" : "chevron.up")
+            updateSidebar()
+            updateDetail()
+            console.setExpanded(expanded, titleBar: top)
         }
     }
     var openPanel: (ProjectDestination) -> Void = { _ in }
@@ -65,7 +70,7 @@ final class Workspace: Pane {
         self.preferences = preferences
         super.init(.bg)
 
-        add(top, sidebar, search, editor, console, bottom, sideRule, bottomRule, splitRule, sideHandle, horizontal)
+        add(top, sidebar, search, editor, console, bottom, sideRule, bottomRule, splitRule, sideHandle, welcomeHandle, horizontal)
         search.workspace = self
         top.add(sideButton, panelButton, folderButton)
         bottom.add(statusIcon, status, detail, stocks)
@@ -147,20 +152,32 @@ final class Workspace: Pane {
         welcome.terminal.run = { [weak self] in self?.newShell() }
         console.zoom.run = { [weak self] in self?.maximize() }
         console.update = { [weak self] in self?.updateStatus() }
+        console.requestHeight = { [weak self] height in
+            guard let self else { return }
+            terminalLayout.ensureHeight(height, in: bounds.height - WorkspaceMetrics.chromeHeight)
+            layoutSubtreeIfNeeded()
+        }
     }
 
     private func wireDividers() {
         var sideStart = sideLayout
-        sideHandle.begin = { [weak self] in
-            guard let self else { return }
-            sideStart = sideLayout
-        }
-        sideHandle.dragX = { [weak self] x in
-            guard let self else { return }
-            sideLayout = sideStart.dragged(to: x, in: bounds.width - WorkspaceMetrics.minimumMainWidth)
+        grip.actions = ["position": NSNull(), "bounds": NSNull()]
+        grip.cornerRadius = 1.5
+        grip.backgroundColor = NSColor.dim.cgColor
+        welcomeHandle.layer?.addSublayer(grip)
+        welcomeHandle.toolTip = "向右拖动展开侧边栏"
+        for handle in [sideHandle, welcomeHandle] {
+            handle.begin = { [weak self] in
+                guard let self else { return }
+                sideStart = sideLayout
+            }
+            handle.dragX = { [weak self] x in
+                guard let self else { return }
+                sideLayout = sideStart.dragged(to: x, in: bounds.width - WorkspaceMetrics.minimumMainWidth)
+            }
         }
         var termStart = terminalLayout
-        for handle in [horizontal, console.leftHandle, console.rightHandle] {
+        for handle in [horizontal, console.heightHandle] {
             handle.begin = { [weak self] in
                 guard let self else { return }
                 termStart = terminalLayout
@@ -173,7 +190,7 @@ final class Workspace: Pane {
                 guard previous != next.mode else { return }
                 if next.mode == .hidden {
                     window?.makeFirstResponder(active?.focusView)
-                } else if previous == .hidden || next.mode == .expanded {
+                } else if !console.hasFocus && (previous == .hidden || next.mode == .expanded) {
                     window?.makeFirstResponder(console.current)
                 }
             }
@@ -187,7 +204,7 @@ final class Workspace: Pane {
         let topBar = WorkspaceMetrics.topBarHeight
         let bottomBar = WorkspaceMetrics.bottomBarHeight
         let rule = WorkspaceMetrics.rule
-        let x = sideLayout.width(in: w - WorkspaceMetrics.minimumMainWidth)
+        let x = expanded ? 0 : sideLayout.width(in: w - WorkspaceMetrics.minimumMainWidth)
         let content = h - WorkspaceMetrics.chromeHeight
         let right = w - x
         let term = terminalLayout.height(in: content)
@@ -196,16 +213,32 @@ final class Workspace: Pane {
         top.place(0, 0, w, topBar)
         let toolbar = ToolbarLayout(width: w, height: topBar, folderTitleWidth: folderButton.intrinsicContentSize.width)
         sideButton.place(toolbar.sidebarToggle)
+        panelButton.isHidden = expanded
         panelButton.place(toolbar.terminalToggle)
         folderButton.place(toolbar.folder)
+        if expanded {
+            let controls = window?.standardWindowButton(.zoomButton)
+            let end = controls.map { $0.convert($0.bounds, to: top).maxX } ?? 0
+            let bar = console.layoutControls(width: w, toolbar: toolbar, windowButtonsEnd: end)
+            folderButton.isHidden = !bar.showsFolder
+        } else {
+            folderButton.isHidden = false
+        }
 
         if !sidebar.isHidden { sidebar.place(0, topBar, x, content) }
         if !search.isHidden { search.place(0, topBar, x, content) }
         sideRule.isHidden = x == 0
         sideRule.place(x - rule, topBar, rule, content)
-        sideHandle.place(max(0, x - 3), topBar, x == 0 ? 9 : 6, content)
+        sideHandle.isHidden = expanded
+        sideHandle.place(sideLayout.dividerFrame(in: CGRect(x: 0, y: topBar, width: w, height: content)))
+        let reveal = sideLayout.revealFrame(in: CGRect(x: 0, y: topBar, width: w, height: edit))
+        welcomeHandle.isHidden = expanded || active != nil || reveal.isEmpty
+        if !welcomeHandle.isHidden {
+            welcomeHandle.place(reveal)
+            grip.frame = CGRect(x: 10, y: floor(reveal.height / 2) - 16, width: 3, height: 32)
+        }
 
-        editor.isHidden = terminalLayout.mode == .expanded
+        editor.isHidden = expanded
         if !editor.isHidden {
             let layoutHeight = max(WorkspaceMetrics.minimumEditorLayoutHeight, edit)
             editor.place(x, topBar, right, edit)
@@ -282,8 +315,9 @@ final class Workspace: Pane {
                detail: "当前窗口的终端和运行中的任务都会停止。其他项目窗口不受影响。",
                action: "切换并停止"
            ) { return }
-        guard mayClose() else { return }
+        guard store.mayCloseAll() else { return }
         shutdown()
+        if expanded { terminalLayout.mode = .split }
         store.removeAll()
         sideLayout.collapsed = false
         begin(url)
@@ -293,10 +327,16 @@ final class Workspace: Pane {
         search.dismiss(reset: true)
         store.teardownAll()
         sidebar.teardown()
-        console.stopAll(quitting: true)
+        console.stopAll()
     }
 
-    func mayClose() -> Bool { store.mayCloseAll() }
+    func mayClose() -> Bool {
+        if console.hasRunningTasks,
+           !Alerts.confirm("关闭项目窗口？", detail: "所有终端标签和分屏中正在运行的任务都会停止。", action: "停止并关闭") {
+            return false
+        }
+        return store.mayCloseAll()
+    }
 
     func newShell() {
         if terminalLayout.mode == .hidden { terminalLayout.mode = .split }
@@ -306,6 +346,12 @@ final class Workspace: Pane {
     }
 
     func toggleSidebar() {
+        if expanded {
+            terminalLayout.mode = .split
+            sideLayout.collapsed = false
+            window?.makeFirstResponder(console.current)
+            return
+        }
         if !search.isHidden { search.dismiss(); return }
         sideLayout.collapsed.toggle()
     }
@@ -317,7 +363,7 @@ final class Workspace: Pane {
     }
 
     private func updateSidebar() {
-        let collapsed = sideLayout.collapsed
+        let collapsed = expanded || sideLayout.collapsed
         if collapsed, let focus = window?.firstResponder as? NSView,
            focus.isDescendant(of: sidebar) || focus.isDescendant(of: search) {
             let target = editor.isHidden ? nil : active?.focusView
@@ -335,8 +381,15 @@ final class Workspace: Pane {
     }
 
     func maximize() {
-        terminalLayout.mode = terminalLayout.mode == .expanded ? .split : .expanded
-        window?.makeFirstResponder(console.current)
+        terminalLayout.mode = expanded ? .split : .expanded
+        layoutSubtreeIfNeeded()
+        if expanded && console.current == nil { newShell() }
+        if !console.hasFocus { window?.makeFirstResponder(console.current) }
+    }
+
+    func revealConsole() {
+        if console.isHidden { toggleTerminal() }
+        if console.current == nil { newShell() }
     }
 
     // MARK: - Documents, search & status
@@ -353,6 +406,7 @@ final class Workspace: Pane {
 
     func showProjectSearch(replacing: Bool) {
         guard folder != nil else { return }
+        if expanded { terminalLayout.mode = .split }
         var selection: String?
         if let doc = active, window?.firstResponder === doc.text {
             let range = doc.text.selectedRange()
@@ -400,7 +454,7 @@ final class Workspace: Pane {
         }
         if statusIcon.image !== icon { statusIcon.image = icon }
         if status.toolTip != tip { status.toolTip = tip }
-        let labelText = summary + "     ·     \(console.shells.count) 个终端"
+        let labelText = summary + "     ·     \(console.sessionCount) 个终端"
         if status.stringValue != labelText { status.stringValue = labelText }
         updateDetail()
         let edited = store.hasDirtyDocuments
@@ -408,13 +462,16 @@ final class Workspace: Pane {
     }
 
     private func updateDetail() {
-        let value = active?.status ?? "\(console.current?.program ?? "")      UTF-8"
+        let terminal = "\(console.selectedTab?.program ?? "")      UTF-8"
+        let value = expanded ? terminal : active?.status ?? terminal
         if detail.stringValue != value { detail.stringValue = value }
     }
 
     func closeTab() {
-        if !console.isHidden, let current = console.current, window?.firstResponder === current || active == nil {
-            console.close(current)
+        if console.sidebarFocused {
+            console.closePreview()
+        } else if console.hasFocus || expanded || (!console.isHidden && active == nil) {
+            console.closeCurrentPane()
         } else if let active {
             store.close(active)
         }

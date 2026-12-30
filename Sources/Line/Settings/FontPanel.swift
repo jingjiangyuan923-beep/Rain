@@ -37,6 +37,7 @@ private final class Swatch: NSButton {
     }
 }
 
+@MainActor
 final class FontPanel: NSPanel {
     private let sizeLabel = NSTextField(labelWithString: "")
     private let slider = NSSlider()
@@ -126,7 +127,7 @@ final class FontPanel: NSPanel {
         }
     }
 
-    deinit {
+    isolated deinit {
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
     }
 

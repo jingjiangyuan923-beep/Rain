@@ -40,7 +40,12 @@ let package = Package(
     ] + syntaxDependencies,
     targets: [
         // Shared by both apps: launch, menus, file IO, terminal hosting and previews.
-        .target(name: "AppCore", dependencies: ["SwiftTerm"], swiftSettings: swift6),
+        .target(
+            name: "AppCore",
+            dependencies: ["SwiftTerm"],
+            resources: [.copy("Assets/Markdown")],
+            swiftSettings: swift6
+        ),
         // Tree-sitter highlighting and incremental text indexes for Rain's editor.
         .target(name: "RainSyntax", dependencies: ["AppCore"] + syntaxProducts, swiftSettings: swift6),
         // Rain's AppKit-free models: persistence, Git status, project files, search and layout math.
@@ -52,8 +57,7 @@ let package = Package(
         ),
         .executableTarget(
             name: "Line",
-            dependencies: shared,
-            resources: [.copy("Assets/Markdown")]
+            dependencies: shared
         ),
         .testTarget(name: "AppCoreTests", dependencies: ["AppCore"], swiftSettings: swift6),
         .testTarget(name: "RainSyntaxTests", dependencies: ["RainSyntax"], swiftSettings: swift6),

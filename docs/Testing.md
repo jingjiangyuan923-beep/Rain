@@ -62,15 +62,12 @@ import RainKit
 import Testing
 
 @Suite struct ConsoleLayoutTests {
-    @Test func splittingSingleTerminalCreatesRightPane() {
+    @Test func closingCurrentSelectsNeighbor() {
         var layout = ConsoleLayout<Int>()
         layout.append(1)
-
-        layout.toggleSplit(makeItem: { 2 })
-
-        #expect(layout.split?.leftItems == [1])
-        #expect(layout.split?.rightItems == [2])
-        #expect(layout.current == 2)
+        layout.append(2)
+        layout.remove(2)
+        #expect(layout.current == 1)
     }
 }
 ```
@@ -107,6 +104,9 @@ mod tests {
 | `Stocks/StockQuoteTests.swift` | 微指标代码顺序与数量限制、A/港/美股行情数据解析 |
 | `Terminal/LoginShellTests.swift` | 登录 Shell 账户与环境变量优先级解析、回退及短程序名提取 |
 | `Terminal/TerminalTests.swift` | 终端焦点恢复、路径转义、剪贴板文件读取、Shell 环境与图像协议配置、链接点击保护 |
+| `Preview/LocalPathTests.swift` | 终端输出中相对路径、带引号与带行列号后缀的本地路径解析 |
+| `Terminal/TextStyleTests.swift` | 固定字号、默认颜色、字号范围限制与自定义颜色转换 |
+| `Terminal/PaneLayoutTests.swift` | 嵌套分屏与方向邻居、含留白点击命中、紧凑窗口判定、侧边预览宽度、分隔线最小尺寸限制与关闭分屏保留存活节点 |
 
 ### RainSyntaxTests
 
@@ -123,9 +123,9 @@ mod tests {
 | `Documents/PreviewKindTests.swift` | 预览与源码编辑加载策略、格式可编辑性能力映射 |
 | `Git/GitStatusTests.swift` | Porcelain 状态解析、祖先目录直方图增量合并、异常截断记录容错与中文状态描述 |
 | `Git/GitTrackerTests.swift` | 项目外关闭文档的仓库回收集合计算、无副作用命令参数、超时处理与 FSEvents 事件分类 |
-| `Layout/ConsoleLayoutTests.swift` | 终端标签与左右分屏、焦点与合并状态机 |
-| `Layout/PanelLayoutTests.swift` | 侧边栏收起与宽度恢复、终端分屏拖动最大化与隐藏恢复 |
-| `Layout/WorkspaceGeometryTests.swift` | 顶栏居中文件夹按钮限宽、底栏状态/微指标/详情在不同窗口宽度下的几何分配 |
+| `Layout/ConsoleLayoutTests.swift` | 终端标签顺序、关闭后焦点选择、最大化和还原时的标签选择、单屏与多分屏的放大目标和图标状态 |
+| `Layout/PanelLayoutTests.swift` | 侧边栏收起与宽度恢复、欢迎页与终端左侧的拖动范围、终端分屏拖动最大化与隐藏恢复 |
+| `Layout/WorkspaceGeometryTests.swift` | 顶栏居中文件夹按钮限宽、终端最大化后标签与操作按钮同排及避让窗口控件、底栏状态/微指标/详情在不同窗口宽度下的几何分配 |
 | `Project/ProjectFilesTests.swift` | 项目文件目标路径校验、复制重名递增后缀与单文件导入自动预览状态机 |
 | `Search/ProjectSearchTests.swift` | 大小写敏感与行号摘要匹配、遍历顺序与脏缓冲优先扫描、指纹核对倒序替换 |
 
@@ -136,16 +136,14 @@ mod tests {
 | `Editor/EditorDropTests.swift` | 编辑器保留文本拖拽并将单文件拖放转交工作区打开 |
 | `Preview/HTMLStreamTests.swift` | HTML 静态与交互模式脚本策略、256 KiB 分块流式读取跨边界 UTF-8 完整性 |
 | `Terminal/ShellDropTests.swift` | 终端接收桌面文件 URL 与目录树路径拖放 |
-| `UI/TabStateTests.swift` | 标签按钮复用条件、未保存与分屏标记、Git 状态标题配色 |
+| `UI/TabStateTests.swift` | 标签按钮复用条件、当前标签与未保存标记、Git 状态标题配色 |
 
 ### LineTests
 
 | 文件 | 覆盖内容 |
 |---|---|
 | `MenuTests.swift` | 菜单过滤仅保留终端相关命令 |
-| `Preview/LocalPathTests.swift` | 终端输出中相对路径、带引号与带行列号后缀的本地路径解析 |
-| `Settings/TextStyleTests.swift` | 字号范围限制与自定义颜色序列化往返 |
-| `Terminal/PaneLayoutTests.swift` | 嵌套分屏与方向邻居、含留白点击命中、微指标浮层点击穿透、分隔线最小尺寸限制与关闭分屏保留存活节点 |
+| `Terminal/StockOverlayTests.swift` | 微指标浮层点击穿透 |
 
 ### Rio（`windows/src`）
 
@@ -171,6 +169,11 @@ mod tests {
 - [ ] ⌘F / ⌘R 当前文件查找替换；⌥F / ⌥R 项目查找替换，替换结果写入磁盘
 - [ ] 预览 Markdown（可编辑）、HTML（静态与交互）、PDF、图片、视频、DOCX、PPTX；编辑 DOCX 后备份文件生成
 - [ ] ⌘T 新建终端，⌘D 左右分屏，拖入文件插入转义后的路径；关闭窗口后子进程结束
+- [ ] 在底部终端用 ⌘D / ⇧⌘D 嵌套分屏，⌥⌘方向键切换，⇧⌘Return 放大与还原。按 ⇧⌘J 最大化再还原，确认分屏、侧边预览和进程都保留
+- [ ] 最大化终端后，标签和操作按钮与窗口控件同排，终端内容紧贴顶栏。缩窄窗口并添加多个标签，检查标签滚动、重命名、窗口拖动和按钮点击。还原后，标签和按钮回到底部终端，顶栏恢复项目控件
+- [ ] 点击终端路径预览 Markdown 或图片，切换源码并刷新。⌘W 根据焦点关闭预览或单个分屏，关闭有任务的标签时收到提示
+- [ ] 单屏时点击斜箭头最大化并还原整个终端，多分屏时只放大和还原当前分屏。切换标签后图标和提示跟随当前布局。终端使用默认的 15 点字号和配色，无字体设置入口
+- [ ] 在欢迎页与底部终端同时可见时收起目录树，从左侧短竖线向右拖动展开并继续调整宽度。确认可选中终端首列文字，最大化终端时短竖线隐藏，还原后可再次展开目录树
 - [ ] 目录树新建、重命名、移到废纸篓、拖入复制、拖出复制均正常
 - [ ] 「关于」窗口显示正确的版本号
 
