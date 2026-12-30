@@ -167,7 +167,7 @@ final class OfficePreview: NSObject, PreviewRenderer, WKNavigationDelegate {
     func webView(
         _ webView: WKWebView,
         decidePolicyFor action: WKNavigationAction,
-        decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+        decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void
     ) {
         let allow = action.request.url?.absoluteString == "about:blank" && action.targetFrame?.isMainFrame == true
         decisionHandler(allow ? .allow : .cancel)

@@ -145,14 +145,13 @@ final class Workspace: Pane {
             button.run = { [weak self] in self?.openPanel(.currentWindow) }
         }
         welcome.project.run = { [weak self] in self?.openPanel(.newWindow) }
-        for button in [panelButton, console.hide] {
-            button.run = { [weak self] in self?.toggleTerminal() }
-        }
         sideButton.run = { [weak self] in self?.toggleSidebar() }
+        panelButton.run = { [weak self] in self?.toggleTerminal() }
         welcome.terminal.run = { [weak self] in self?.newShell() }
-        console.zoom.run = { [weak self] in self?.maximize() }
+        console.toggleMaximized = { [weak self] in self?.maximize() }
         console.update = { [weak self] in self?.updateStatus() }
         console.updateDetail = { [weak self] in self?.updateDetail() }
+        console.becameEmpty = { [weak self] in self?.closeEmptyTerminal() }
         console.requestHeight = { [weak self] height in
             guard let self else { return }
             terminalLayout.ensureHeight(height, in: bounds.height - WorkspaceMetrics.chromeHeight)
@@ -182,7 +181,9 @@ final class Workspace: Pane {
             handle.begin = { [weak self] in
                 guard let self else { return }
                 termStart = terminalLayout
+                console.throttlesBodyResize = true
             }
+            handle.end = { [weak self] in self?.console.throttlesBodyResize = false }
             handle.dragDeltaY = { [weak self] delta in
                 guard let self else { return }
                 let next = termStart.dragged(by: delta, in: bounds.height - WorkspaceMetrics.chromeHeight)
@@ -218,8 +219,14 @@ final class Workspace: Pane {
         panelButton.place(toolbar.terminalToggle)
         folderButton.place(toolbar.folder)
         if expanded {
-            let controls = window?.standardWindowButton(.zoomButton)
-            let end = controls.map { $0.convert($0.bounds, to: top).maxX } ?? 0
+            // AppKit can keep a frame for the traffic lights even when full screen hides them.
+            let end: CGFloat
+            if let window, !window.styleMask.contains(.fullScreen),
+               let zoom = window.standardWindowButton(.zoomButton), !zoom.isHiddenOrHasHiddenAncestor {
+                end = zoom.convert(zoom.bounds, to: top).maxX
+            } else {
+                end = 0
+            }
             let bar = console.layoutControls(width: w, toolbar: toolbar, windowButtonsEnd: end)
             folderButton.isHidden = !bar.showsFolder
         } else {
@@ -388,8 +395,16 @@ final class Workspace: Pane {
     }
 
     func toggleTerminal() {
+        if terminalLayout.mode == .hidden && console.current == nil { newShell(); return }
         terminalLayout.mode = terminalLayout.mode == .hidden ? .split : .hidden
         window?.makeFirstResponder(console.isHidden ? active?.focusView : console.current)
+        layoutSubtreeIfNeeded()
+    }
+
+    private func closeEmptyTerminal() {
+        guard terminalLayout.mode != .hidden else { return }
+        terminalLayout.mode = .hidden
+        window?.makeFirstResponder(active?.focusView)
         layoutSubtreeIfNeeded()
     }
 

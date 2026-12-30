@@ -4,6 +4,8 @@ import os
 import UniformTypeIdentifiers
 
 // Quick Look exports a static copy. Keep its local resources while the tab is open.
+// `@unchecked Sendable`: `directory` is immutable and all mutable state lives in `state`,
+// an unfair lock; conversions run on a background queue and cancellation comes from main.
 final class OfficeCopy: @unchecked Sendable {
     // Quick Look encodes charts as single-page PDFs referenced by <img> tags.
     static func chartImage(_ file: URL) -> Data? {

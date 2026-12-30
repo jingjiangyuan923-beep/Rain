@@ -3,7 +3,7 @@ import AppKit
 import RainKit
 import RainSyntax
 
-final class Document: Pane, NSTextViewDelegate, NSTextStorageDelegate, DocumentPersistenceDelegate {
+final class Document: Pane, NSTextViewDelegate, @MainActor NSTextStorageDelegate, DocumentPersistenceDelegate {
     private(set) lazy var scroll = NSScrollView()
     private(set) lazy var text = NSTextView(usingTextLayoutManager: false)
     private lazy var gutter = Gutter(.bg)
@@ -14,7 +14,9 @@ final class Document: Pane, NSTextViewDelegate, NSTextStorageDelegate, DocumentP
     private var applying = false
     private(set) var starts = LineIndex()
     private var needsPreviewSync = false
-    private var wideGutter = false
+    private var gutterWidth = GutterMetrics.minimumWidth
+    /// Characters inserted by the edit being processed; recolored once layout has caught up.
+    private var pendingInsertion: NSRange?
     private var loadingSource: Task<Void, Never>?
     private var statusSuffix: String
 
@@ -192,6 +194,9 @@ final class Document: Pane, NSTextViewDelegate, NSTextStorageDelegate, DocumentP
         text.delegate = self
         EditorPane.deferFileDrops(in: text)
         text.textStorage?.delegate = self
+        // Only the viewport is laid out, so opening and scrolling large files stays cheap.
+        text.layoutManager?.allowsNonContiguousLayout = true
+        syntax.visibleRange = { [weak self] in self?.paintableRange() ?? NSRange(location: 0, length: 0) }
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(scrolled),
@@ -210,7 +215,6 @@ final class Document: Pane, NSTextViewDelegate, NSTextStorageDelegate, DocumentP
             scroll.isHidden = preview.showing
             if preview.showing { return }
         }
-        let gutterWidth: CGFloat = wideGutter ? 72 : 56
         gutter.place(0, top, gutterWidth, bounds.height - top)
         scroll.place(gutterWidth, top, bounds.width - gutterWidth, bounds.height - top)
         text.minSize = scroll.contentSize
@@ -220,6 +224,7 @@ final class Document: Pane, NSTextViewDelegate, NSTextStorageDelegate, DocumentP
                 height: max(text.bounds.height, scroll.contentSize.height)
             )
         )
+        syntax.paintVisible(on: text.layoutManager)
     }
 
     func becameVisible() {
@@ -273,7 +278,21 @@ final class Document: Pane, NSTextViewDelegate, NSTextStorageDelegate, DocumentP
 
     func row(_ pos: Int) -> Int { starts.row(at: pos) }
 
-    @objc private func scrolled() { gutter.needsDisplay = true }
+    @objc private func scrolled() {
+        gutter.needsDisplay = true
+        syntax.paintVisible(on: text.layoutManager)
+    }
+
+    /// The viewport plus one screen above and below, in character offsets.
+    private func paintableRange() -> NSRange {
+        guard let layout = text.layoutManager, let container = text.textContainer else {
+            return NSRange(location: 0, length: 0)
+        }
+        var box = scroll.contentView.bounds
+        box.origin.y -= text.textContainerOrigin.y + box.height
+        box.size.height *= 3
+        return layout.characterRange(forGlyphRange: layout.glyphRange(forBoundingRect: box, in: container), actualGlyphRange: nil)
+    }
 
     func textView(_ view: NSTextView, menu: NSMenu, for event: NSEvent, at index: Int) -> NSMenu? {
         view.menu
@@ -284,10 +303,15 @@ final class Document: Pane, NSTextViewDelegate, NSTextStorageDelegate, DocumentP
         guard !applying, mask.contains(.editedCharacters) else { return }
         starts.update(storage.mutableString, range: range, delta: delta)
         persistence.recordEdit(range, length: storage.length)
-        syntax.recordEdit(range, length: storage.length)
+        syntax.recordEdit(range, delta: delta, length: storage.length)
+        pendingInsertion = range.length > 0 ? range : nil
     }
 
     func textDidChange(_ notification: Notification) {
+        if let inserted = pendingInsertion, let storage = text.textStorage {
+            syntax.inheritColor(into: inserted, text: storage.mutableString, layoutManager: text.layoutManager)
+        }
+        pendingInsertion = nil
         rebuild(incremental: true)
         if persistence.textDidChange() {
             changed()
@@ -304,9 +328,9 @@ final class Document: Pane, NSTextViewDelegate, NSTextStorageDelegate, DocumentP
     }
 
     private func rebuild(incremental: Bool = false) {
-        let needsWide = starts.count >= 10_000
-        if needsWide != wideGutter {
-            wideGutter = needsWide
+        let width = GutterMetrics.width(lineCount: starts.count, digitWidth: Gutter.digitWidth)
+        if width != gutterWidth {
+            gutterWidth = width
             needsLayout = true
         }
         gutter.updateState(currentRow: row(text.selectedRange().location), lineCount: starts.count, force: !incremental)
@@ -366,7 +390,6 @@ final class Document: Pane, NSTextViewDelegate, NSTextStorageDelegate, DocumentP
         persistence.resetBaseline(value)
         applying = true
         starts = index ?? LineIndex(value)
-        text.layoutManager?.allowsNonContiguousLayout = starts.length > 250_000
         text.string = value
         applying = false
         text.undoManager?.removeAllActions()

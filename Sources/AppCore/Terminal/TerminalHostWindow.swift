@@ -91,6 +91,8 @@ open class ShellView: LocalProcessTerminalView {
 
     package var onFocus: (() -> Void)?
     package var onExit: (() -> Void)?
+    /// PTY output or user input; the console uses it to refresh the foreground program on demand.
+    package var onActivity: (() -> Void)?
     package private(set) var linkClickOrigin: NSPoint?
     package private(set) var allowsLinkActivation = false
 
@@ -199,7 +201,8 @@ open class ShellView: LocalProcessTerminalView {
     // Each app chooses the shell and inherited environment. Keep PTY setup consistent.
     package func startLoginShell(_ shell: String, directory: String, environment: [String: String]) {
         let env = Self.shellEnvironment(base: environment, directory: directory)
-        adaptRenderingToOutput()
+        let activity = CoalescedMainSignal { [weak self] in self?.onActivity?() }
+        adaptRenderingToOutput(onOutput: { activity.signal() })
         startProcess(executable: shell, args: ["-l"], environment: env.map { "\($0)=\($1)" },
                      currentDirectory: directory)
     }

@@ -187,10 +187,22 @@ final class Strip: NSScrollView {
         return true
     }
 
+    /// Points scrolled per line reported by a notched mouse wheel (about a third of a tab).
+    static let wheelLineStep: CGFloat = 40
+
+    /// New horizontal offset for a wheel delta, clamped to the scrollable range.
+    static func scrolledOffset(_ current: CGFloat, delta: CGFloat, precise: Bool,
+                               contentWidth: CGFloat, visibleWidth: CGFloat) -> CGFloat {
+        let step = precise ? delta : delta * wheelLineStep
+        return min(max(0, current - step), max(0, contentWidth - visibleWidth))
+    }
+
     override func scrollWheel(with event: NSEvent) {
-        var origin = contentView.bounds.origin
         let delta = abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) ? event.scrollingDeltaX : event.scrollingDeltaY
-        origin.x -= delta
+        var origin = contentView.bounds.origin
+        origin.x = Self.scrolledOffset(origin.x, delta: delta, precise: event.hasPreciseScrollingDeltas,
+                                       contentWidth: documentView?.frame.width ?? 0,
+                                       visibleWidth: contentView.bounds.width)
         contentView.scroll(to: origin)
         reflectScrolledClipView(contentView)
     }

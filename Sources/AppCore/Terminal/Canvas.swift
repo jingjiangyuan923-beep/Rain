@@ -61,6 +61,8 @@ package final class Canvas: NSView {
     private let startShell: (TerminalPane, String) -> Void
     package var didCloseLast: ((Bool) -> Void)?
     package var didChangeLayout: (() -> Void)?
+    /// Output or input in any pane of this canvas.
+    package var onActivity: (() -> Void)?
 
     package var active: TerminalPane? { terminals[activeID] }
 
@@ -90,6 +92,7 @@ package final class Canvas: NSView {
         terminals[id] = terminal
         terminal.onFocus = { [weak self] in self?.focused(id) }
         terminal.onExit = { [weak self] in self?.remove(id: id) }
+        terminal.onActivity = { [weak self] in self?.onActivity?() }
         addSubview(terminal)
         activeID = id
         updateLayout()

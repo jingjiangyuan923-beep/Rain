@@ -108,6 +108,11 @@ package enum Syntax {
     package struct Span: Equatable, Sendable {
         package let range: NSRange
         package let rgb: Int
+
+        package init(range: NSRange, rgb: Int) {
+            self.range = range
+            self.rgb = rgb
+        }
     }
 
     /// The repaint range, its colored spans and the tree to reuse for the next incremental parse.
@@ -117,13 +122,15 @@ package enum Syntax {
         package let tree: SyntaxTree?
     }
 
-    /// An immutable copy of the editor text, handed to the highlighting queue.
+    /// An immutable copy of the editor text, handed to the highlighting queue. `NSString` is not
+    /// `Sendable`, but callers pass a fresh immutable copy (see `highlight`) that nothing mutates.
     private struct Snapshot: @unchecked Sendable {
         let text: NSString
     }
 
     private static let queue = DispatchQueue(label: "rain.syntax", qos: .userInitiated)
-    /// Parsers keep per-grammar state between runs. Only accessed on `queue`.
+    /// Parsers keep per-grammar state between runs. Confined to the serial `queue`, which is the
+    /// only synchronization it needs; every access asserts that confinement.
     nonisolated(unsafe) private static var engines: [Grammar: TreeSyntax] = [:]
 
     /// Larger files are shown without highlighting.
@@ -151,6 +158,7 @@ package enum Syntax {
         }
         let snapshot = Snapshot(text: source())
         let work = DispatchWorkItem {
+            dispatchPrecondition(condition: .onQueue(queue))
             if engines[grammar] == nil { engines[grammar] = TreeSyntax(grammar) }
             let result = engines[grammar]?.highlight(snapshot.text, starts: starts, previous: previous, edits: edits)
             DispatchQueue.main.async { apply(result ?? clear) }
@@ -164,8 +172,15 @@ package enum Syntax {
     @MainActor
     package static func paint(_ result: Result, on layout: NSLayoutManager) {
         layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: result.range)
+        paint(result.spans, on: layout)
+    }
+
+    /// Adds the spans' colors without clearing first. Spans past the end of the text are skipped.
+    @MainActor
+    package static func paint(_ spans: [Span], on layout: NSLayoutManager) {
+        let length = layout.textStorage?.length ?? 0
         var palette: [Int: NSColor] = [:]
-        for span in result.spans {
+        for span in spans where NSMaxRange(span.range) <= length {
             let color = palette[span.rgb] ?? NSColor(span.rgb)
             palette[span.rgb] = color
             layout.addTemporaryAttribute(.foregroundColor, value: color, forCharacterRange: span.range)

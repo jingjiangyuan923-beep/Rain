@@ -106,13 +106,15 @@ final class Preview: Pane, PreviewHost {
         }
     }
 
-    deinit { teardown() }
+    // AppKit views are released on the main thread; assumeIsolated traps if that ever changes.
+    deinit { MainActor.assumeIsolated { teardown() } }
 
     override func layout() {
         super.layout()
         let w = bounds.width
         bar.place(0, 0, w, Self.barHeight)
-        edge.place(0, Self.barHeight - 1, w, 1)
+        let rule = WorkspaceMetrics.rule
+        edge.place(0, Self.barHeight - rule, w, rule)
         mode.place(12, 5, kind == .html ? 217 : 112, 26)
 
         var rightX = w - 11

@@ -22,9 +22,7 @@ let syntaxDependencies: [Package.Dependency] = syntaxPackages.map {
 let syntaxProducts: [Target.Dependency] = syntaxPackages.map {
     .product(name: $0.product, package: $0.repository)
 }
-// Library targets compile in the Swift 6 language mode with complete concurrency checking.
-// Rain keeps Swift 5 mode. Its UI types are main-actor isolated
-// through AppKit, and the remaining GCD callbacks are documented where they hop threads.
+// Every target compiles in the Swift 6 language mode with complete concurrency checking.
 let swift6: [SwiftSetting] = [.swiftLanguageMode(.v6)]
 
 let package = Package(
@@ -46,12 +44,13 @@ let package = Package(
         .executableTarget(
             name: "Rain",
             dependencies: ["AppCore", "SwiftTerm", "RainSyntax", "RainKit"],
-            resources: [.copy("Assets/Markdown"), .copy("Assets/Office")]
+            resources: [.copy("Assets/Markdown"), .copy("Assets/Office")],
+            swiftSettings: swift6
         ),
         .testTarget(name: "AppCoreTests", dependencies: ["AppCore"], swiftSettings: swift6),
         .testTarget(name: "RainSyntaxTests", dependencies: ["RainSyntax"], swiftSettings: swift6),
         .testTarget(name: "RainKitTests", dependencies: ["RainKit", "RainSyntax", "AppCore"], swiftSettings: swift6),
-        .testTarget(name: "RainTests", dependencies: ["Rain", "RainKit", "AppCore"])
+        .testTarget(name: "RainTests", dependencies: ["Rain", "RainKit", "AppCore"], swiftSettings: swift6)
     ],
-    swiftLanguageModes: [.v5]
+    swiftLanguageModes: [.v6]
 )

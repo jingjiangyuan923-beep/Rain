@@ -141,7 +141,7 @@ final class RainWebHost: NSObject, WKNavigationDelegate {
     func webView(
         _ webView: WKWebView,
         decidePolicyFor action: WKNavigationAction,
-        decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+        decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void
     ) {
         let url = action.request.url
         let isLocal = url?.scheme == "rain-local" && url?.host == "local" && url?.path == "/"

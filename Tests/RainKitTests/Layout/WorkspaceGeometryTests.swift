@@ -22,7 +22,7 @@ import Testing
     }
 
     @Test func maximizedTerminalFitsTabsAndActionsInOneTitleBar() {
-        for count in [5, 6] {
+        for count in [3, 4] {
             let toolbar = ToolbarLayout(width: 1470, folderTitleWidth: 110)
             let bar = TerminalBarLayout(width: 1470, tabsWidth: 116, buttonCount: count,
                                         toolbar: toolbar, windowButtonsEnd: 86)
@@ -38,6 +38,19 @@ import Testing
                 $0.midY == bar.tabs.midY
             })
         }
+    }
+
+    @Test func maximizedTerminalStartsAtLeftEdgeWithoutWindowControls() {
+        let toolbar = ToolbarLayout(width: 1470, folderTitleWidth: 110)
+        let bar = TerminalBarLayout(width: 1470, tabsWidth: 116, buttonCount: 4, toolbar: toolbar)
+        #expect(bar.tabs.minX == 0)
+        #expect(bar.tabs.width == 116)
+        #expect(bar.showsFolder)
+
+        let windowed = TerminalBarLayout(width: 1470, tabsWidth: 116, buttonCount: 4,
+                                         toolbar: toolbar, windowButtonsEnd: 68)
+        #expect(windowed.tabs.minX == 78)
+        #expect(windowed.buttons == bar.buttons)
     }
 
     @Test func crowdedTitleBarKeepsWindowControlsAndDragSpaceClear() {

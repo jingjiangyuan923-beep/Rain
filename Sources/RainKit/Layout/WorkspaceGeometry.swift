@@ -92,7 +92,7 @@ package struct TerminalBarLayout: Sendable {
                  toolbar: ToolbarLayout? = nil, windowButtonsEnd: CGFloat = 0) {
         let expanded = toolbar != nil
         let height = expanded ? WorkspaceMetrics.topBarHeight : Self.tabHeight
-        let leading = expanded ? max(88, windowButtonsEnd + 10) : 0
+        let leading = expanded && windowButtonsEnd > 0 ? windowButtonsEnd + 10 : 0
         let end = toolbar.map { $0.sidebarToggle.minX - 8 } ?? (width - 8)
         let first = end - CGFloat(buttonCount) * 30 + 6
         buttons = (0..<buttonCount).map {

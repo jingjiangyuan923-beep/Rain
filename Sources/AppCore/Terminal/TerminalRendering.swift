@@ -32,7 +32,8 @@ private struct OutputMeter {
 
 package extension LocalProcessTerminalView {
     /// Promotes the terminal to Metal rendering during sustained output bursts and releases it once idle.
-    func adaptRenderingToOutput() {
+    /// `onOutput` runs on the PTY I/O thread for every output batch, even when Metal is unavailable.
+    func adaptRenderingToOutput(onOutput: @escaping @Sendable () -> Void = {}) {
         let meter = OSAllocatedUnfairLock(initialState: OutputMeter())
         let promote: @MainActor @Sendable () -> Void = { [weak self] in
             guard let self else { return }
@@ -47,11 +48,12 @@ package extension LocalProcessTerminalView {
                 try setUseMetal(true)
                 releaseIdleRenderer(meter: meter)
             } catch {
-                // Keep the software renderer if Metal is unavailable.
-                setProcessOutputHandler(nil)
+                // Keep the software renderer if Metal is unavailable, but keep observing output.
+                setProcessOutputHandler(onOutput)
             }
         }
         setProcessOutputHandler {
+            onOutput()
             let now = ProcessInfo.processInfo.systemUptime
             if meter.withLock({ $0.record(now) }) { DispatchQueue.main.async(execute: promote) }
         }

@@ -38,7 +38,7 @@ final class HTMLPreview: NSObject, PreviewRenderer, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  preferences: WKWebpagePreferences,
-                 decisionHandler: @escaping (WKNavigationActionPolicy, WKWebpagePreferences) -> Void) {
+                 decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy, WKWebpagePreferences) -> Void) {
         let main = action.targetFrame?.isMainFrame == true
         let allowed = main && action.request.url != nil && action.request.url == HTMLPageHandler.root && webView === view
         if main { preferences.allowsContentJavaScript = allowed && page?.interactive == true }

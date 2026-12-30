@@ -59,6 +59,7 @@ package final class ResizeDivider: Pane {
     package var begin: () -> Void = {}
     package var dragX: (CGFloat) -> Void = { _ in }
     package var dragDeltaY: (CGFloat) -> Void = { _ in }
+    package var end: () -> Void = {}
 
     package init(orientation: Orientation = .horizontal, drawLine: Bool = false) {
         self.orientation = orientation
@@ -85,6 +86,10 @@ package final class ResizeDivider: Pane {
         case .vertical:
             dragDeltaY(event.locationInWindow.y - startWindowY)
         }
+    }
+
+    package override func mouseUp(with event: NSEvent) {
+        end()
     }
 
     package override func draw(_ dirtyRect: NSRect) {

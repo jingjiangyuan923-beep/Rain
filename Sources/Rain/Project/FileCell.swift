@@ -45,7 +45,7 @@ final class FileCell: NSTableCellView {
 
 final class Row: NSTableRowView {
     override func drawSelection(in dirtyRect: NSRect) {
-        NSColor.selected.setFill()
+        (isEmphasized ? NSColor.selected : NSColor.selectedInactive).setFill()
         NSBezierPath(roundedRect: bounds.insetBy(dx: 5, dy: 1), xRadius: 5, yRadius: 5).fill()
     }
 }

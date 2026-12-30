@@ -6,24 +6,23 @@ import SwiftTerm
 @MainActor
 final class TerminalTab: NSObject {
     let canvas: Canvas
-    let number: Int
-    var program: String
-    private var customName: String?
-    var name: String { customName ?? "\(program) \(number)" }
+    private var naming: TerminalName
+    var number: Int { naming.number }
+    var program: String {
+        get { naming.program }
+        set { naming.program = newValue }
+    }
+    var name: String { naming.display }
     var hasRunningTasks: Bool {
         canvas.terminals.values.contains { $0.hasChildProcesses || $0.hasForegroundJob }
     }
 
     init(canvas: Canvas, number: Int, program: String) {
         self.canvas = canvas
-        self.number = number
-        self.program = program
+        naming = TerminalName(program: program, number: number)
     }
 
-    func rename(to value: String) {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        customName = trimmed.isEmpty ? nil : trimmed
-    }
+    func rename(to value: String) { naming.rename(to: value) }
 }
 
 final class Console: Pane, NSTextFieldDelegate {
@@ -34,17 +33,16 @@ final class Console: Pane, NSTextFieldDelegate {
     let create = Action("plus", "新建终端  ⌘T", 14)
     let split = Action("rectangle.split.2x1", "左右分屏  ⌘D", 14)
     let below = Action("rectangle.split.1x2", "上下分屏  ⇧⌘D", 14)
-    let paneZoom = Action("arrow.up.left.and.arrow.down.right", "放大或恢复分屏  ⇧⌘↩")
     var requestHeight: (CGFloat) -> Void = { _ in }
-    let zoom = Action("chevron.up", "最大化 / 还原终端  ⇧⌘J")
-    let hide = Action("xmark", "隐藏终端  ⌘J", 11)
+    var toggleMaximized: () -> Void = {}
     private let line = Pane(.border)
-    private var actions: [Action] { [create, split, below, paneZoom, zoom, hide] }
+    private var actions: [Action] { [create, split, below] }
 
     private var consoleLayout = ConsoleLayout<TerminalTab>()
     private let reaper = ProcessReaper()
     var update: () -> Void = {}
     var updateDetail: () -> Void = {}
+    var becameEmpty: () -> Void = {}
     var folder: URL?
 
     var tabs: [TerminalTab] { consoleLayout.items }
@@ -58,7 +56,8 @@ final class Console: Pane, NSTextFieldDelegate {
     }
 
     private var sequence = 0
-    private var titleTimer: Timer?
+    private var programRefresh = ProgramRefreshSchedule()
+    private var programTimer: Timer?
     private var refreshingPrograms = false
     private var editing: (item: TerminalTab, field: NSTextField, original: String)?
 
@@ -69,31 +68,42 @@ final class Console: Pane, NSTextFieldDelegate {
         actions.forEach { header.addSubview($0) }
         split.run = { [weak self] in self?.splitPane(.columns) }
         below.run = { [weak self] in self?.splitPane(.rows) }
-        paneZoom.run = { [weak self] in self?.togglePaneZoom() }
         empty.title = "  新建终端"
         empty.font = .systemFont(ofSize: FontSize.ui)
         empty.imagePosition = .imageLeading
         create.run = { [weak self] in self?.start() }
         empty.run = create.run
-        updatePaneControls()
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
-    deinit { titleTimer?.invalidate() }
+    // AppKit views are released on the main thread; assumeIsolated traps if that ever changes.
+    deinit { MainActor.assumeIsolated { programTimer?.invalidate() } }
 
-    private func monitorPrograms() {
-        guard titleTimer == nil else { return }
-        let timer = Timer(timeInterval: 0.8, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refreshPrograms() }
+    /// Asks for a foreground-program check after terminal activity; bursts coalesce.
+    private func requestProgramRefresh() {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard let due = programRefresh.request(at: now) else { return }
+        let timer = Timer(timeInterval: max(0, due - now), repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.programTimerFired() }
         }
-        timer.tolerance = 0.15
-        RunLoop.main.add(timer, forMode: .default)
-        titleTimer = timer
+        timer.tolerance = 0.05
+        RunLoop.main.add(timer, forMode: .common)
+        programTimer = timer
+    }
+
+    private func programTimerFired() {
+        programTimer = nil
+        guard programRefresh.fire(at: ProcessInfo.processInfo.systemUptime) else { return }
+        refreshPrograms()
     }
 
     private func refreshPrograms() {
-        guard !refreshingPrograms, !isHidden, window?.occlusionState.contains(.visible) == true else { return }
+        guard !isHidden, window?.occlusionState.contains(.visible) == true else { return }
+        guard !refreshingPrograms else {
+            requestProgramRefresh()
+            return
+        }
         refreshingPrograms = true
         Task { @MainActor [weak self] in
             guard let self else { return }
@@ -123,7 +133,6 @@ final class Console: Pane, NSTextFieldDelegate {
         destination.addSubview(strip)
         actions.forEach { destination.addSubview($0) }
         line.isHidden = expanded
-        updatePaneControls()
         needsLayout = true
     }
 
@@ -153,12 +162,46 @@ final class Console: Pane, NSTextFieldDelegate {
         layoutBody()
     }
 
+    private static let liveResizeInterval: TimeInterval = 0.06
+    private var bodyThrottle = ResizeThrottle(interval: liveResizeInterval)
+    private var trailingBodyLayout = false
+
+    /// While the height divider is dragged, the terminals (and so their PTYs) resize at most every
+    /// `liveResizeInterval`; the final size applies on release. Overflow is clipped meanwhile.
+    var throttlesBodyResize = false {
+        didSet {
+            guard throttlesBodyResize != oldValue else { return }
+            clipsToBounds = throttlesBodyResize
+            bodyThrottle.reset()
+            if !throttlesBodyResize { layoutBody() }
+        }
+    }
+
     private func layoutBody() {
         let top = bodyInset
         let height = max(0, bounds.height - top)
         let width = bounds.width
-        selectedTab?.canvas.place(0, top, width, height)
+        if let canvas = selectedTab?.canvas {
+            let heightOnly = canvas.frame.width == width.rounded() && canvas.frame.height != height.rounded()
+            if throttlesBodyResize, heightOnly,
+               !bodyThrottle.shouldApply(at: ProcessInfo.processInfo.systemUptime) {
+                scheduleTrailingBodyLayout()
+            } else {
+                canvas.place(0, top, width, height)
+            }
+        }
         empty.place((width - 140) / 2, top + (height - 32) / 2, 140, 32)
+    }
+
+    private func scheduleTrailingBodyLayout() {
+        guard !trailingBodyLayout else { return }
+        trailingBodyLayout = true
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(Self.liveResizeInterval * 1_000_000_000))
+            guard let self else { return }
+            trailingBodyLayout = false
+            layoutBody()
+        }
     }
 
     func splitPane(_ axis: Axis) {
@@ -178,7 +221,7 @@ final class Console: Pane, NSTextFieldDelegate {
 
     func togglePaneZoom() {
         if zoomState.targetsPane { selectedTab?.canvas.toggleZoom() }
-        else { zoom.run() }
+        else { toggleMaximized() }
     }
 
     func focusPane(_ direction: Direction) { selectedTab?.canvas.focus(direction) }
@@ -187,23 +230,21 @@ final class Console: Pane, NSTextFieldDelegate {
         selectedTab?.canvas.pane(atWindowPoint: point)
     }
 
-    private static func mergedPath(_ existing: String?) -> String {
-        var entries = (existing ?? "/usr/bin:/bin:/usr/sbin:/sbin").split(separator: ":").map(String.init)
-        for extra in ["/opt/homebrew/bin", "/usr/local/bin"] where !entries.contains(extra) {
-            entries.append(extra)
-        }
-        return entries.joined(separator: ":")
-    }
+    /// The login shell and its environment, resolved once per window instead of for every tab.
+    private lazy var shellEnvironment: (environment: [String: String], shell: String) = {
+        var env = ProcessInfo.processInfo.environment
+        env["PATH"] = ShellPath.merged(env["PATH"])
+        let shell = LoginShell.resolve(environment: env)
+        env["SHELL"] = shell
+        return (env, shell)
+    }()
 
     private func makeTab() -> TerminalTab {
         let cwd = (folder ?? FileManager.default.homeDirectoryForCurrentUser).path
         sequence += 1
         let frame = NSRect(x: 0, y: bodyInset, width: max(420, bounds.width),
                            height: max(120, bounds.height - bodyInset))
-        var env = ProcessInfo.processInfo.environment
-        env["PATH"] = Self.mergedPath(env["PATH"])
-        let loginShell = LoginShell.resolve(environment: env)
-        env["SHELL"] = loginShell
+        let (env, loginShell) = shellEnvironment
         let canvas = Canvas(frame: frame, reaper: reaper, makePane: { id in
             Shell(id: id, fontSize: FontSize.terminal)
         }) { shell, directory in
@@ -221,29 +262,12 @@ final class Console: Pane, NSTextFieldDelegate {
         }
         canvas.didChangeLayout = { [weak self] in
             self?.needsLayout = true
-            self?.updatePaneControls()
             self?.refreshTabs()
             self?.update()
         }
-        monitorPrograms()
+        canvas.onActivity = { [weak self] in self?.requestProgramRefresh() }
+        requestProgramRefresh()
         return tab
-    }
-
-    private var displayedZoom: ConsoleZoom?
-
-    private func updatePaneControls() {
-        let state = zoomState
-        guard state != displayedZoom else { return }
-        displayedZoom = state
-        if expanded && zoom.isHidden == state.targetsPane { superview?.needsLayout = true }
-        zoom.isHidden = !state.targetsPane
-        zoom.image = symbol(expanded ? "chevron.down" : "chevron.up")
-        paneZoom.image = symbol(state.isZoomed ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-        let action = state.isZoomed ? "还原" : "放大"
-        let target = state.targetsPane ? "当前分屏" : "终端"
-        let hint = "\(action)\(target)  ⇧⌘↩"
-        paneZoom.toolTip = hint
-        paneZoom.setAccessibilityLabel(hint)
     }
 
     func start() {
@@ -260,11 +284,11 @@ final class Console: Pane, NSTextFieldDelegate {
         if consoleLayout.select(item) {
             previous.canvas.isHidden = true
             showSelectedCanvas()
-            updatePaneControls()
             if !strip.selectTab(from: ObjectIdentifier(previous), to: ObjectIdentifier(item)) {
                 refreshTabs()
             }
             updateDetail()
+            requestProgramRefresh()
         }
         if selectedTab === item { focusCurrentPane() }
     }
@@ -288,7 +312,6 @@ final class Console: Pane, NSTextFieldDelegate {
     private func refreshCollection(focus: Bool) {
         showSelectedCanvas()
         empty.isHidden = current != nil
-        updatePaneControls()
         refreshTabs()
         needsLayout = true
         if focus { focusCurrentPane() }
@@ -299,8 +322,9 @@ final class Console: Pane, NSTextFieldDelegate {
         // Rebuilding the strip would discard the field editor during a process change.
         guard editing == nil else { return }
         if tabs.isEmpty {
-            titleTimer?.invalidate()
-            titleTimer = nil
+            programTimer?.invalidate()
+            programTimer = nil
+            programRefresh.cancel()
         }
         let states = tabs.map { item in
             TabState(
@@ -387,6 +411,7 @@ final class Console: Pane, NSTextFieldDelegate {
         guard consoleLayout.remove(item) else { return }
         item.canvas.removeFromSuperview()
         refreshCollection(focus: focus)
+        if tabs.isEmpty { becameEmpty() }
     }
 
     func closeCurrentPane() {

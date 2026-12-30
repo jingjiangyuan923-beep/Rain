@@ -18,6 +18,7 @@ open class TerminalPane: ShellView {
         linkUnderlineColor = .terminalAccent
         nativeBackgroundColor = .terminalBackground
         nativeForegroundColor = .terminalForeground
+        installColors(TerminalPalette.swiftTermColors)
         caretColor = .terminalAccent
         caretTextColor = .terminalBackground
         selectedTextBackgroundColor = .terminalSelection
@@ -141,7 +142,9 @@ open class TerminalPane: ShellView {
     }
 
     func send(source: TerminalView, data: ArraySlice<UInt8>) {
-        (source as? TerminalPane)?.send(source: source, data: data)
+        guard let pane = source as? TerminalPane else { return }
+        pane.send(source: source, data: data)
+        pane.onActivity?()
     }
 
     func sizeChanged(source: TerminalView, newCols: Int, newRows: Int) {

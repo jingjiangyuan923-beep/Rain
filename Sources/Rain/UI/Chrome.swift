@@ -6,7 +6,7 @@ extension NSColor {
     static let bg = NSColor(0x1d1f23)
     static let bar = NSColor(0x1a1c20)
     static let side = bar
-    static let console = bg
+    static let console = NSColor.terminalBackground
     static let border = NSColor(0x303339)
     static let fg = NSColor(0xdce0e5)
     static let secondaryText = NSColor(0xbfc5ce)
@@ -14,6 +14,8 @@ extension NSColor {
     static let dim = NSColor(0x858e9c)
     static let accent = NSColor(0x91b6f0)
     static let selected = NSColor(0x2c394c)
+    /// Selection fill while the window is not key, so focus is obvious at a glance.
+    static let selectedInactive = NSColor(0x2a2e35)
     static let textSelection = NSColor(0x344b67)
     static let raised = NSColor(0x2a2e35)
     static let hover = NSColor.white.withAlphaComponent(0.06)
@@ -101,7 +103,9 @@ func fileStyle(_ url: URL) -> (String, NSColor) {
     case "pdf": return ("doc.richtext", NSColor(0xfa837b))
     case "ppt", "pptx": return ("rectangle.on.rectangle", NSColor(0xf89a6e))
     case "doc", "docx": return ("doc.text.fill", NSColor(0x74abff))
-    case "md", "markdown", "mdown", "mkd", "txt": return ("doc.text", NSColor(0x87b6ec))
+    case "xls", "xlsx", "csv": return ("tablecells", NSColor(0x87ce91))
+    case "md", "markdown", "mdown", "mkd": return ("doc.text", NSColor(0x87b6ec))
+    case "txt", "log": return ("doc.plaintext", NSColor(0x9aa4b4))
     case "svg": return ("photo", NSColor(0xc19aed))
     case "sh", "zsh": return ("terminal", .accent)
     default: return ("doc", .muted)

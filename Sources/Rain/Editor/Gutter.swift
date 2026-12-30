@@ -1,5 +1,6 @@
 import AppCore
 import AppKit
+import RainKit
 
 final class Gutter: Pane {
     private static let numberFont = NSFont.monospacedDigitSystemFont(ofSize: FontSize.gutter, weight: .regular)
@@ -11,6 +12,9 @@ final class Gutter: Pane {
         .font: numberFont,
         .foregroundColor: NSColor.dim
     ]
+
+    /// Every digit has this advance in the monospaced-digit font, so labels are never measured.
+    static let digitWidth = ("0" as NSString).size(withAttributes: inactiveAttributes).width
 
     weak var doc: Document?
     private var displayedRow = -1
@@ -42,7 +46,7 @@ final class Gutter: Pane {
         func drawNumber(_ index: Int, y: CGFloat) {
             let label = "\(index + 1)" as NSString
             let attrs = index == current ? Self.activeAttributes : Self.inactiveAttributes
-            let x = bounds.width - 7 - label.size(withAttributes: attrs).width
+            let x = GutterMetrics.labelX(line: index + 1, gutterWidth: bounds.width, digitWidth: Self.digitWidth)
             label.draw(at: NSPoint(x: x, y: y + offset + 2), withAttributes: attrs)
         }
 

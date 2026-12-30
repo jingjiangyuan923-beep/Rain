@@ -113,16 +113,13 @@ final class DocumentStore {
     func relocateItems(at path: [String], target: URL?) {
         let destination = target?.resolvingSymlinksInPath()
         func relocated(_ url: URL) -> URL? {
-            guard let destination else { return nil }
-            return url.pathComponents.dropFirst(path.count).reduce(destination) {
-                $0.appendingPathComponent($1)
-            }
+            PathRelocation.relocated(url, from: path, to: destination)
         }
-        if let opening, opening.url.pathComponents.starts(with: path) {
+        if let opening, PathRelocation.contains(opening.url, prefix: path) {
             self.opening = nil
             if let next = relocated(opening.url) { open(next, shouldFocus: opening.shouldFocus) }
         }
-        let affected = documents.filter { $0.url.pathComponents.starts(with: path) }
+        let affected = documents.filter { PathRelocation.contains($0.url, prefix: path) }
         guard !affected.isEmpty else { return }
         let previousIndex = documents.firstIndex { $0 === active } ?? 0
         for doc in affected {

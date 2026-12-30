@@ -16,7 +16,8 @@ package extension NSColor {
     static let terminalBackground = NSColor(0x22262e)
     static let terminalForeground = NSColor(0xe1e6ee)
     static let terminalAccent = NSColor(0x71dec6)
-    static let terminalSelection = NSColor(0x3e4a5b)
+    /// Same as the editor text selection so both surfaces read alike (Rio `TERMINAL_SELECTION`).
+    static let terminalSelection = NSColor(0x344b67)
     static let panelDivider = NSColor(0x3b424f)
     static let panelBackground = NSColor(0x262b34)
 }
