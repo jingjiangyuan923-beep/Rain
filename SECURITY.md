@@ -6,7 +6,7 @@
 
 | 应用 | 平台 | 接收安全修复 |
 |---|---|---|
-| Rain、Line | macOS 14+（Apple 芯片） | 最新发布版本 |
+| Rain | macOS 14+（Apple 芯片） | 最新发布版本 |
 | Rio | Windows 11（ARM64 / x64） | `main` 分支 |
 
 ## 报告漏洞
@@ -15,7 +15,7 @@
 
 请通过 GitHub 的私密漏洞报告提交：打开仓库的 [Security → Report a vulnerability](https://github.com/jingjiangyuan923/Rain/security/advisories/new)，填写以下信息：
 
-- 受影响的应用（Rain / Line / Rio）、版本号与操作系统版本
+- 受影响的应用（Rain / Rio）、版本号与操作系统版本
 - 问题类型与影响范围，例如本地文件越权读取、预览中执行脚本、终端转义序列注入、路径转义错误
 - 最小复现步骤或样例文件（请移除个人数据）
 - 已知的缓解方法（如有）

@@ -12,7 +12,7 @@
 
 | 目标 | 需要 |
 |---|---|
-| Rain / Line（macOS） | Apple 芯片 Mac、macOS 14 或更高版本、Swift 6.2 或更高版本（随 Xcode 26 提供） |
+| Rain（macOS） | Apple 芯片 Mac、macOS 14 或更高版本、Swift 6.2 或更高版本（随 Xcode 26 提供） |
 | Rio（Windows 11） | Rust stable 工具链。在 macOS 上交叉编译还需要 `llvm` 与 `cargo-xwin`；在 Windows 上原生构建需要 MSVC 生成工具 |
 | 编辑器脚本（仅修改 `MarkdownEditor/`、`OfficeEditor/` 时） | Node.js 与 npm |
 
@@ -20,7 +20,6 @@
 
 ```sh
 ./test.sh rain        # Rain + RainKit + RainSyntax + AppCore 的轻量测试
-./test.sh line        # Line + AppCore 的轻量测试
 ./test.sh rio         # Rio 的格式、clippy、单元测试与编译检查
 ./test.sh docs        # 文档链接检查
 ./test.sh all         # 全部检查
@@ -42,7 +41,7 @@ swift build -c release   # 只编译 macOS 代码，不打包
 
 - 遵循所在文件的既有风格，格式由 [.editorconfig](.editorconfig) 约束。Rust 代码必须通过 `cargo fmt` 与 `cargo clippy`。
 - 代码注释使用英文，用户可见文案使用中文。
-- 遵守模块边界：AppCore 不引用应用层，Rain 与 Line 互不引用，Rio 的 `core` 不依赖界面层。完整约定见 [AGENTS.md](AGENTS.md#编码约定)。
+- 遵守模块边界：AppCore 不引用应用层，Rio 的 `core` 不依赖界面层。完整约定见 [AGENTS.md](AGENTS.md#编码约定)。
 - 不要手改 `Sources/*/Assets/` 下的生成脚本，按 [资源维护](docs/Architecture.md#资源维护) 从源码重新生成。
 
 ## 测试范围

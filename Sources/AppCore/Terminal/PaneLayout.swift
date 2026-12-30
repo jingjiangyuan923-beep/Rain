@@ -146,14 +146,3 @@ indirect enum PaneLayout: Sendable {
         }
     }
 }
-
-package enum TerminalPreviewLayout {
-    // Narrow docked panels can trade some preview width for a second terminal column.
-    package static func width(available: CGFloat, preferred: CGFloat?, canvasMinimum: CGFloat) -> CGFloat {
-        let minimum = min(320, max(240, available - 420))
-        let reserved = min(420, max(260, available - 320))
-        let desired = max(minimum, preferred ?? round(available * 0.42))
-        let limit = max(minimum, available - canvasMinimum)
-        return min(desired, limit, max(0, available - reserved))
-    }
-}

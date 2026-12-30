@@ -1,3 +1,0 @@
-import AppCore
-
-runDesktopApp(AppDelegate())

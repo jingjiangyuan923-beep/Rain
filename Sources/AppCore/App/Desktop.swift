@@ -1,7 +1,7 @@
 import AppKit
 import Darwin
 
-/// Process-wide resource limit adjustments shared by Rain and Line at launch.
+/// Process-wide resource limit adjustments applied at launch.
 package enum ResourceLimits {
     /// Default soft descriptor target for workspaces watching many directories, files, and PTYs.
     package static let preferredOpenFiles: rlim_t = 8192

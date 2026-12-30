@@ -2,7 +2,8 @@ import AppCore
 import AppKit
 import RainKit
 
-final class RainWindow: TerminalHostWindow, TerminalLinkHost {
+final class RainWindow: TerminalHostWindow, TerminalPathOpening {
+    var openProject: ((URL) -> Void)?
     let space: Workspace
 
     init(preferences: UserDefaults) {
@@ -67,12 +68,6 @@ final class RainWindow: TerminalHostWindow, TerminalLinkHost {
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        let modifiers = event.modifierFlags.intersection([.command, .control, .shift, .option])
-        if space.console.hasFocus, let sidebar = space.console.sidebar, modifiers == .command,
-           event.charactersIgnoringModifiers?.lowercased() == "r" {
-            sidebar.reload()
-            return true
-        }
         if let preview = space.active?.preview,
            let responder = firstResponder as? NSView,
            responder.isDescendant(of: preview),
@@ -104,8 +99,6 @@ final class RainWindow: TerminalHostWindow, TerminalLinkHost {
     // The responder chain delivers menu commands to the window that owns the focus.
     override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
         switch item.action {
-        case #selector(reloadPreview), #selector(closePreview):
-            return !space.console.isHidden && space.console.sidebar != nil
         case #selector(zoomPane):
             return !space.console.isHidden
         case #selector(focusLeft), #selector(focusRight), #selector(focusUp), #selector(focusDown):
@@ -147,22 +140,17 @@ final class RainWindow: TerminalHostWindow, TerminalLinkHost {
         return space.console.pane(at: point)
     }
 
-    @objc func choosePreview() {
-        chooseSidePreview(directory: space.console.current?.workingDirectory ?? space.folder?.path)
+    func openTerminalPath(_ path: TerminalPath) {
+        switch path {
+        case .document(let url):
+            space.openFile(url)
+        case .directory(let url):
+            openProject?(url)
+        }
     }
 
-    func openPreview(_ url: URL) {
-        guard LocalPath.canPreview(url) else { return }
-        space.revealConsole()
-        space.console.openPreview(url)
-        makeFirstResponder(space.console.current)
-    }
-
-    @objc func closePreview() { space.console.closePreview() }
-    @objc func reloadPreview() { space.console.sidebar?.reload() }
     @objc func preview() {
-        if space.console.hasFocus, let sidebar = space.console.sidebar { sidebar.toggleMode() }
-        else if !space.expanded { space.active?.preview?.toggle() }
+        if !space.expanded { space.active?.preview?.toggle() }
     }
 
     @objc func splitRight() {

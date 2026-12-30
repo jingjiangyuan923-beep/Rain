@@ -1,13 +1,21 @@
 import AppKit
 
-package enum LocalPath {
-    static let markdownExtensions = FileFormats.markdownExtensions
-    static let imageExtensions = FileFormats.webImageExtensions
+@MainActor
+package protocol TerminalPathOpening: AnyObject {
+    func openTerminalPath(_ path: TerminalPath)
+}
 
-    static func isMarkdown(_ url: URL) -> Bool { FileFormats.isMarkdown(url) }
-    static func isImage(_ url: URL) -> Bool { FileFormats.isImage(url, webOnly: true) }
-    package static func canPreview(_ url: URL) -> Bool { url.isFileURL && (isMarkdown(url) || isImage(url)) }
+package enum TerminalPath: Equatable {
+    case document(URL)
+    case directory(URL)
 
+    init?(_ url: URL) {
+        guard url.isFileURL, ["", "localhost"].contains(url.host ?? "") else { return nil }
+        self = url.hasDirectoryPath ? .directory(url) : .document(url)
+    }
+}
+
+enum LocalPath {
     static func resolve(
         _ input: String,
         directory: String,

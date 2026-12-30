@@ -8,18 +8,18 @@ open class TerminalPane: ShellView {
     private var allowsLocalPathClick = false
     private var handledLink = false
 
-    package init(id: Int, appearance: TextStyle) {
+    package init(id: Int, fontSize: CGFloat) {
         paneID = id
         let options = ShellView.terminalOptions(cursorStyle: .steadyBar, scrollback: 10_000)
         super.init(frame: NSRect(x: 0, y: 0, width: 740, height: 420),
-                   font: appearance.font, options: options)
+                   font: .monospacedSystemFont(ofSize: fontSize, weight: .regular), options: options)
         terminalDelegate = relay
         linkHighlightMode = .hover
-        linkUnderlineColor = .mintAccent
-        nativeBackgroundColor = .canvas
-        nativeForegroundColor = appearance.color
-        caretColor = .mintAccent
-        caretTextColor = .canvas
+        linkUnderlineColor = .terminalAccent
+        nativeBackgroundColor = .terminalBackground
+        nativeForegroundColor = .terminalForeground
+        caretColor = .terminalAccent
+        caretTextColor = .terminalBackground
         selectedTextBackgroundColor = .terminalSelection
         selectedTextForegroundColor = .white
         optionAsMetaKey = false
@@ -41,15 +41,21 @@ open class TerminalPane: ShellView {
            !request.link.contains("://") || request.link.hasPrefix("file:"),
            local == nil,
            let origin = linkClickOrigin, let url = path(at: origin) {
-            (window as? any TerminalLinkHost)?.openLocal(url)
+            openLocal(url)
             return
         }
         guard request.isAllowedByDefaultPolicy() else { return }
-        if let local, LocalPath.canPreview(local), let host = window as? any TerminalLinkHost {
-            host.openPreview(local)
-        } else {
+        if let local {
+            openLocal(local)
+        } else if let scheme = URL(string: request.link)?.scheme?.lowercased(),
+                  ["https", "http", "mailto"].contains(scheme) {
             request.openDefault()
         }
+    }
+
+    private func openLocal(_ url: URL) {
+        guard let path = TerminalPath(url) else { return }
+        (window as? any TerminalPathOpening)?.openTerminalPath(path)
     }
 
     // SwiftTerm's characterIndex uses window coordinates. Its column counts
@@ -97,7 +103,7 @@ open class TerminalPane: ShellView {
               Self.shouldActivateLink(origin: origin, release: p, clickCount: event.clickCount,
                                       modifiers: event.modifierFlags, hasSelection: selectionActive),
               let url = path(at: p) else { return }
-        (window as? any TerminalLinkHost)?.openLocal(url)
+        openLocal(url)
     }
 
     public override func menu(for event: NSEvent) -> NSMenu? {
@@ -106,9 +112,7 @@ open class TerminalPane: ShellView {
         }) else { return super.menu(for: event) }
         let menu = NSMenu.toolContext()
         menu.autoenablesItems = false
-        var items = [(LocalPath.canPreview(url) ? "在侧边打开" : "打开", #selector(openPath(_:)))]
-        if LocalPath.isImage(url) { items.append(("在浏览器中打开", #selector(browseImage(_:)))) }
-        items += [("复制路径", #selector(copyPath(_:))), ("在访达中显示", #selector(revealPath(_:)))]
+        let items = [("在 Rain 中打开", #selector(openPath(_:))), ("复制路径", #selector(copyPath(_:)))]
         for (title, action) in items {
             let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
             item.target = self
@@ -120,26 +124,12 @@ open class TerminalPane: ShellView {
         return menu
     }
 
-    @objc private func browseImage(_ sender: NSMenuItem) {
-        if let url = sender.representedObject as? URL { (window as? any TerminalLinkHost)?.openBrowser(url) }
-    }
-
     @objc private func openPath(_ sender: NSMenuItem) {
-        if let url = sender.representedObject as? URL { (window as? any TerminalLinkHost)?.openLocal(url) }
+        if let url = sender.representedObject as? URL { openLocal(url) }
     }
 
     @objc private func copyPath(_ sender: NSMenuItem) {
         if let url = sender.representedObject as? URL { LocalPath.copy(url) }
-    }
-
-    @objc private func revealPath(_ sender: NSMenuItem) {
-        if let url = sender.representedObject as? URL { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-    }
-
-    func apply(_ style: TextStyle) {
-        if font.pointSize != CGFloat(style.size) { font = style.font }
-        nativeForegroundColor = style.color
-        needsDisplay = true
     }
 }
 

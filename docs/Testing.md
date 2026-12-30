@@ -28,8 +28,7 @@
 
 | 命令 | 内容 |
 |---|---|
-| `./test.sh rain` | `swift test -c release`，筛选 `AppCoreTests`、`RainSyntaxTests`、`RainKitTests`、`RainTests` |
-| `./test.sh line` | `swift test -c release`，筛选 `AppCoreTests`、`LineTests` |
+| `./test.sh rain` | `swift test -c release`，运行 `AppCoreTests`、`RainSyntaxTests`、`RainKitTests`、`RainTests` |
 | `./test.sh rio` | 委托 [windows/scripts/check.sh](../windows/scripts/check.sh)：格式与静态检查、`cargo test --no-default-features --lib`、macOS 上的界面编译检查；安装了 `cargo-xwin` 时追加 Windows ARM64 / x64 交叉编译检查 |
 | `./test.sh docs` | [scripts/check-docs.py](../scripts/check-docs.py) 检查所有 Markdown 的相对链接与锚点 |
 | `./test.sh all` | 依次运行以上全部 |
@@ -41,7 +40,7 @@
 ### Swift
 
 - 只使用 [Swift Testing](https://developer.apple.com/documentation/testing)（`import Testing`、`@Suite`、`@Test`、`#expect`、`#require`），不使用 XCTest。
-- 每个源码目标对应一个测试目标：`AppCore` → `Tests/AppCoreTests`，`RainSyntax` → `Tests/RainSyntaxTests`，`RainKit` → `Tests/RainKitTests`，`Rain` → `Tests/RainTests`，`Line` → `Tests/LineTests`。
+- 每个源码目标对应一个测试目标：`AppCore` → `Tests/AppCoreTests`，`RainSyntax` → `Tests/RainSyntaxTests`，`RainKit` → `Tests/RainKitTests`，`Rain` → `Tests/RainTests`。
 - 测试文件命名为 `<Feature>Tests.swift`，目录镜像 `Sources` 的子目录。例如 `Sources/RainKit/Layout/ConsoleLayout.swift` 的测试放在 `Tests/RainKitTests/Layout/ConsoleLayoutTests.swift`。
 - 每个文件一个与文件同名的 `@Suite struct`。测试函数名用英文描述行为，例如 `closingLastTabOnOneSideCollapsesSplit`。
 - 夹具文件放在 `Tests/<Target>/Fixtures/`，必须小而可读，并在 `Package.swift` 中声明为测试资源。
@@ -103,10 +102,9 @@ mod tests {
 | `Preview/PreviewSecurityTests.swift` | 预览 HTML 转义、CSP 构建与本地资源路径越界拦截 |
 | `Stocks/StockQuoteTests.swift` | 微指标代码顺序与数量限制、A/港/美股行情数据解析 |
 | `Terminal/LoginShellTests.swift` | 登录 Shell 账户与环境变量优先级解析、回退及短程序名提取 |
-| `Terminal/TerminalTests.swift` | 终端焦点恢复、路径转义、剪贴板文件读取、Shell 环境与图像协议配置、链接点击保护 |
-| `Preview/LocalPathTests.swift` | 终端输出中相对路径、带引号与带行列号后缀的本地路径解析 |
-| `Terminal/TextStyleTests.swift` | 固定字号、默认颜色、字号范围限制与自定义颜色转换 |
-| `Terminal/PaneLayoutTests.swift` | 嵌套分屏与方向邻居、含留白点击命中、紧凑窗口判定、侧边预览宽度、分隔线最小尺寸限制与关闭分屏保留存活节点 |
+| `Terminal/TerminalTests.swift` | 终端配色、焦点恢复、路径转义、剪贴板文件读取、Shell 环境与图像协议配置、链接点击保护 |
+| `Terminal/LocalPathTests.swift` | 终端输出中相对路径、带引号与带行列号后缀的本地路径解析，文件和项目目录分派，拒绝非本地路径 |
+| `Terminal/PaneLayoutTests.swift` | 嵌套分屏与方向邻居、含留白点击命中、紧凑窗口判定、分隔线最小尺寸限制与关闭分屏保留存活节点 |
 
 ### RainSyntaxTests
 
@@ -138,13 +136,6 @@ mod tests {
 | `Terminal/ShellDropTests.swift` | 终端接收桌面文件 URL 与目录树路径拖放 |
 | `UI/TabStateTests.swift` | 标签按钮复用条件、当前标签与未保存标记、Git 状态标题配色 |
 
-### LineTests
-
-| 文件 | 覆盖内容 |
-|---|---|
-| `MenuTests.swift` | 菜单过滤仅保留终端相关命令 |
-| `Terminal/StockOverlayTests.swift` | 微指标浮层点击穿透 |
-
 ### Rio（`windows/src`）
 
 | 模块 | 覆盖内容 |
@@ -168,23 +159,16 @@ mod tests {
 - [ ] 11 种语言的语法高亮正常；超大文件以纯文本打开且界面可操作
 - [ ] ⌘F / ⌘R 当前文件查找替换；⌥F / ⌥R 项目查找替换，替换结果写入磁盘
 - [ ] 预览 Markdown（可编辑）、HTML（静态与交互）、PDF、图片、视频、DOCX、PPTX；编辑 DOCX 后备份文件生成
+- [ ] 从程序坞和「终端」菜单新建终端窗口，确认只有一个会话、工作目录为个人主目录。按 ⇧⌘J 可还原编辑区，既有项目与会话不受影响
 - [ ] ⌘T 新建终端，⌘D 左右分屏，拖入文件插入转义后的路径；关闭窗口后子进程结束
-- [ ] 在底部终端用 ⌘D / ⇧⌘D 嵌套分屏，⌥⌘方向键切换，⇧⌘Return 放大与还原。按 ⇧⌘J 最大化再还原，确认分屏、侧边预览和进程都保留
+- [ ] 在底部终端用 ⌘D / ⇧⌘D 嵌套分屏，⌥⌘方向键切换，⇧⌘Return 放大与还原。按 ⇧⌘J 最大化再还原，确认分屏和进程都保留
 - [ ] 最大化终端后，标签和操作按钮与窗口控件同排，终端内容紧贴顶栏。缩窄窗口并添加多个标签，检查标签滚动、重命名、窗口拖动和按钮点击。还原后，标签和按钮回到底部终端，顶栏恢复项目控件
-- [ ] 点击终端路径预览 Markdown 或图片，切换源码并刷新。⌘W 根据焦点关闭预览或单个分屏，关闭有任务的标签时收到提示
+- [ ] 从终端点击 Markdown、图片、源文件和已有改动的文件，确认复用 Rain 的文档标签。最大化时打开文件应还原编辑区，进程与分屏保持不变。点击目录应复用或新建 Rain 项目窗口
+- [ ] ⌘W 根据焦点关闭文档标签或终端分屏，关闭有任务的终端标签时收到提示
 - [ ] 单屏时点击斜箭头最大化并还原整个终端，多分屏时只放大和还原当前分屏。切换标签后图标和提示跟随当前布局。终端使用默认的 15 点字号和配色，无字体设置入口
 - [ ] 在欢迎页与底部终端同时可见时收起目录树，从左侧短竖线向右拖动展开并继续调整宽度。确认可选中终端首列文字，最大化终端时短竖线隐藏，还原后可再次展开目录树
 - [ ] 目录树新建、重命名、移到废纸篓、拖入复制、拖出复制均正常
 - [ ] 「关于」窗口显示正确的版本号
-
-### Line
-
-- [ ] 启动进入登录 Shell；⌘D / ⇧⌘D 分屏，新分屏沿用当前目录
-- [ ] ⌥⌘方向键切换分屏，⇧⌘Return 放大与恢复，双击分隔线均分
-- [ ] 点击终端输出中的 Markdown 和图片路径，在侧栏预览；其他文件交给默认应用
-- [ ] 拖入文件插入转义后的路径，不执行命令
-- [ ] 字体与颜色设置立即应用到所有分屏，重启后保留
-- [ ] 有前台任务时 ⌘W 先提示确认
 
 ### Rio
 

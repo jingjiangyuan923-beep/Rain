@@ -289,6 +289,12 @@ final class Workspace: Pane {
         begin(url)
     }
 
+    func startWithTerminal() {
+        // An untitled window starts in the home directory without changing the last project.
+        terminalLayout.mode = .expanded
+        begin(nil)
+    }
+
     private func begin(_ url: URL?) {
         if let url {
             sidebar.show(url)
@@ -343,6 +349,12 @@ final class Workspace: Pane {
         needsLayout = true
         layoutSubtreeIfNeeded()
         console.start()
+    }
+
+    func revealProjectFolder() {
+        if showingSearch { search.dismiss() }
+        if expanded { terminalLayout.mode = .split }
+        sideLayout.collapsed = false
     }
 
     func toggleSidebar() {
@@ -468,9 +480,7 @@ final class Workspace: Pane {
     }
 
     func closeTab() {
-        if console.sidebarFocused {
-            console.closePreview()
-        } else if console.hasFocus || expanded || (!console.isHidden && active == nil) {
+        if console.hasFocus || expanded || (!console.isHidden && active == nil) {
             console.closeCurrentPane()
         } else if let active {
             store.close(active)

@@ -4,11 +4,11 @@ RainIDE 自身以 [MIT 许可证](LICENSE) 发布。本文件列出随发布产�
 
 版本信息取自 [Package.resolved](Package.resolved)、[MarkdownEditor/package-lock.json](MarkdownEditor/package-lock.json) 与 [OfficeEditor/package-lock.json](OfficeEditor/package-lock.json)。升级依赖时请同步更新本文件。
 
-- [macOS：Rain 与 Line](#macosrain-与-line)
+- [macOS：Rain](#macosrain)
 - [Windows 11：Rio](#windows-11rio)
 - [仅在构建期使用的工具](#仅在构建期使用的工具)
 
-## macOS：Rain 与 Line
+## macOS：Rain
 
 ### Swift 依赖
 
@@ -16,7 +16,7 @@ RainIDE 自身以 [MIT 许可证](LICENSE) 发布。本文件列出随发布产�
 
 | 组件 | 版本 | 许可 | 用于 | 许可文本位置 |
 |---|---|---|---|---|
-| [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) | 1.99.6 | MIT（含 xterm.js 等上游版权声明） | Rain、Line | 应用包内 `Contents/Resources/SwiftTerm-LICENSE.txt` |
+| [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) | 1.99.6 | MIT（含 xterm.js 等上游版权声明） | Rain | 应用包内 `Contents/Resources/SwiftTerm-LICENSE.txt` |
 | [tree-sitter](https://github.com/tree-sitter/tree-sitter) | 0.25.10 | MIT | Rain | Rain 应用包内 `Contents/Resources/NativeSyntax/Licenses/tree-sitter.txt` |
 | tree-sitter 内附的 ICU Unicode 头文件（`lib/src/unicode`） | 随 tree-sitter | Unicode 许可（ICU 58 及以后版本） | Rain | `NativeSyntax/Licenses/unicode.txt` |
 | [tree-sitter-swift](https://github.com/alex-pinkus/tree-sitter-swift) | 0.7.1-with-generated-files | MIT | Rain | `NativeSyntax/Licenses/swift.txt` |
@@ -34,13 +34,13 @@ Rain 应用包还包含各语法仓库中的高亮查询文件（`queries/highli
 
 ### JavaScript 组件
 
-预先打包为单个脚本，随应用资源分发，运行在 WebKit 或 JavaScriptCore 中。
+预先打包为单个脚本，随应用资源分发，运行在 WebKit 中。
 
 | 组件 | 版本 | 许可 | 用于 | 许可文本位置 |
 |---|---|---|---|---|
 | [ProseMirror](https://prosemirror.net/)（`prosemirror-commands`、`-history`、`-inputrules`、`-keymap`、`-markdown`、`-model`、`-schema-list`、`-state`、`-transform`、`-view`） | 见锁文件 | MIT | Rain Markdown 编辑 | [Sources/Rain/Assets/Markdown/LICENSE](Sources/Rain/Assets/Markdown/LICENSE) |
 | `orderedmap`、`rope-sequence`、`w3c-keyname`（ProseMirror 的依赖） | 2.1.1、1.3.4、2.2.8 | MIT | Rain Markdown 编辑 | 同上 |
-| [markdown-it](https://github.com/markdown-it/markdown-it) 及其依赖 `linkify-it`、`mdurl`、`uc.micro`、`punycode.js` | 15.1.1 等 | MIT | Rain Markdown 编辑；Rain 与 Line 终端 Markdown 预览 | 同上；终端预览为 [Sources/AppCore/Assets/Markdown/LICENSE](Sources/AppCore/Assets/Markdown/LICENSE) |
+| [markdown-it](https://github.com/markdown-it/markdown-it) 及其依赖 `linkify-it`、`mdurl`、`uc.micro`、`punycode.js` | 15.1.1 等 | MIT | Rain Markdown 编辑 | 同上 |
 | [entities](https://github.com/fb55/entities)（markdown-it 的依赖） | 8.1.0 | BSD-2-Clause | 同上 | 同上 |
 | [fflate](https://github.com/101arrowz/fflate) | 0.8.4 | MIT | Rain DOCX / PPTX 编辑 | [Sources/Rain/Assets/Office/LICENSE](Sources/Rain/Assets/Office/LICENSE) |
 
@@ -58,5 +58,5 @@ Rio 的 Rust crate、预编译着色器、离线编辑脚本和内置工具清�
 以下工具不随产物分发，列出以便核对：
 
 - [esbuild](https://github.com/evanw/esbuild)（MIT）：把 `MarkdownEditor/` 与 `OfficeEditor/` 打包为单个脚本。
-- [swift-argument-parser](https://github.com/apple/swift-argument-parser)、[swift-png](https://github.com/tayloraswift/swift-png) 与其依赖 [h](https://github.com/rarestype/h)（均为 Apache-2.0）：作为 SwiftTerm 的依赖出现在 `Package.resolved` 中，分别只用于 SwiftTerm 的命令行示例和非 Apple 平台，不会链接进 Rain 或 Line。
+- [swift-argument-parser](https://github.com/apple/swift-argument-parser)、[swift-png](https://github.com/tayloraswift/swift-png) 与其依赖 [h](https://github.com/rarestype/h)（均为 Apache-2.0）：作为 SwiftTerm 的依赖出现在 `Package.resolved` 中，分别只用于 SwiftTerm 的命令行示例和非 Apple 平台，不会链接进 Rain。
 - [pngquant](https://pngquant.org/)（可选）：仅在本机已安装时用于压缩应用图标，不随源码或产物分发。

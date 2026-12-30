@@ -37,7 +37,7 @@ private final class SplitHandle: NSView {
         let thickness: CGFloat = hovered ? 3 : 1
         let inset = (PaneLayout.gap - thickness) / 2
         let bar = axis == .columns ? bounds.insetBy(dx: inset, dy: 0) : bounds.insetBy(dx: 0, dy: inset)
-        (hovered ? NSColor.mintAccent : NSColor.panelDivider).setFill()
+        (hovered ? NSColor.terminalAccent : NSColor.panelDivider).setFill()
         bar.fill()
     }
 }
@@ -57,46 +57,36 @@ package final class Canvas: NSView {
     private(set) var activeID = 1
     package private(set) var zoomed = false
     private var showingSinglePane: Bool { zoomed || !tree.canDisplayAll(in: bounds.size) }
-    private var style: TextStyle
-    private let makePane: (Int, TextStyle) -> TerminalPane
+    private let makePane: (Int) -> TerminalPane
     private let startShell: (TerminalPane, String) -> Void
     package var didCloseLast: ((Bool) -> Void)?
     package var didChangeLayout: (() -> Void)?
 
     package var active: TerminalPane? { terminals[activeID] }
-    package var hasJobs: Bool { terminals.values.contains { $0.hasForegroundJob } }
-    package var paneMinimum: NSSize { tree.minimumSize }
-
-    package var minimum: NSSize {
-        let size = tree.minimumSize
-        return NSSize(width: max(420, size.width), height: max(240, size.height))
-    }
 
     package init(
         frame: NSRect,
-        style: TextStyle,
-        reaper: ProcessReaper = ProcessReaper(),
-        makePane: @escaping (Int, TextStyle) -> TerminalPane = { TerminalPane(id: $0, appearance: $1) },
+        reaper: ProcessReaper,
+        makePane: @escaping (Int) -> TerminalPane,
         startShell: @escaping (TerminalPane, String) -> Void
     ) {
         self.reaper = reaper
         self.makePane = makePane
         self.startShell = startShell
-        self.style = style
         super.init(frame: frame)
         wantsLayer = true
-        layer?.backgroundColor = NSColor.canvas.cgColor
+        layer?.backgroundColor = NSColor.terminalBackground.cgColor
         registerForDraggedTypes([.fileURL])
     }
 
     package required init?(coder: NSCoder) { fatalError() }
 
-    package func openInitialPane(directory: String = NSHomeDirectory()) {
+    package func openInitialPane(directory: String) {
         addTerminal(id: activeID, directory: directory)
     }
 
     private func addTerminal(id: Int, directory: String) {
-        let terminal = makePane(id, style)
+        let terminal = makePane(id)
         terminals[id] = terminal
         terminal.onFocus = { [weak self] in self?.focused(id) }
         terminal.onExit = { [weak self] in self?.remove(id: id) }
@@ -107,7 +97,7 @@ package final class Canvas: NSView {
         window?.makeFirstResponder(terminal)
     }
 
-    package func split(_ axis: Axis, prepare: (NSSize) -> Void = { _ in }) {
+    package func split(_ axis: Axis, prepare: (NSSize) -> Void) {
         guard let current = active else { return }
         let id = nextID
         let candidate = tree.inserting(id, after: activeID, axis: axis)
@@ -140,9 +130,9 @@ package final class Canvas: NSView {
         if hadFocus { window?.makeFirstResponder(active) }
     }
 
-    package func shutdown(quitting: Bool = false) {
+    package func shutdown() {
         let all = Array(terminals.values)
-        reaper.stop(all, quitting: quitting)
+        reaper.stop(all, quitting: false)
         terminals.removeAll()
     }
 
@@ -163,11 +153,6 @@ package final class Canvas: NSView {
         zoomed.toggle()
         updateLayout()
         window?.makeFirstResponder(active)
-    }
-
-    package func apply(_ newStyle: TextStyle) {
-        style = newStyle
-        for pane in terminals.values { pane.apply(style) }
     }
 
     private func updateLayout() {
@@ -211,17 +196,17 @@ package final class Canvas: NSView {
     }
 
     package override func draw(_ dirtyRect: NSRect) {
-        NSColor.canvas.setFill()
+        NSColor.terminalBackground.setFill()
         bounds.fill()
         if let dropFrame {
-            NSColor.mintAccent.setStroke()
+            NSColor.terminalAccent.setStroke()
             let outline = NSBezierPath(roundedRect: dropFrame.insetBy(dx: -6, dy: -5),
                                        xRadius: 5, yRadius: 5)
             outline.lineWidth = 2
             outline.stroke()
         }
         guard terminals.count > 1, !showingSinglePane, let frame = geometry.panes[activeID] else { return }
-        NSColor.mintAccent.withAlphaComponent(0.8).setFill()
+        NSColor.terminalAccent.withAlphaComponent(0.8).setFill()
         NSBezierPath(roundedRect: NSRect(x: frame.minX + 1, y: frame.minY + 11,
                                         width: 3, height: 21), xRadius: 1.5, yRadius: 1.5).fill()
     }

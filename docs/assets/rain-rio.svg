@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 404" width="1200" height="404" role="img" aria-labelledby="title desc">
-  <title id="title">RainIDE · Rain (macOS), Line (macOS), and Rio (Windows 11)</title>
-  <desc id="desc">Three native desktop tools: Rain and Line on macOS, and Rio on Windows 11.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 404" width="840" height="404" role="img" aria-labelledby="title desc">
+  <title id="title">RainIDE · Rain (macOS) and Rio (Windows 11)</title>
+  <desc id="desc">Native project editors with integrated terminals for macOS and Windows 11.</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#131c27"/>
@@ -11,14 +11,10 @@
       <stop offset="0" stop-color="#5da0e8" stop-opacity="0.18"/>
       <stop offset="1" stop-color="#5da0e8" stop-opacity="0"/>
     </linearGradient>
-    <linearGradient id="area" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#71dec6" stop-opacity="0.42"/>
-      <stop offset="1" stop-color="#71dec6" stop-opacity="0"/>
-    </linearGradient>
     <pattern id="rain" width="96" height="96" patternUnits="userSpaceOnUse">
       <path d="M22 10l-6 18M74 34l-7 21M46 66l-5 16" fill="none" stroke="#a9cbe8" stroke-opacity="0.14" stroke-linecap="round" stroke-width="1.4"/>
     </pattern>
-    <clipPath id="outer"><rect width="1200" height="404" rx="18"/></clipPath>
+    <clipPath id="outer"><rect width="840" height="404" rx="18"/></clipPath>
     <style>
       text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif; font-size: 13px; fill: #dfe6f0; }
       .wtitle { font-size: 14px; font-weight: 650; fill: #eef3fa; }
@@ -34,12 +30,12 @@
   </defs>
 
   <g clip-path="url(#outer)">
-    <rect width="1200" height="404" fill="url(#bg)"/>
-    <ellipse cx="320" cy="40" rx="420" ry="180" fill="url(#glow1)"/>
-    <ellipse cx="940" cy="380" rx="380" ry="150" fill="url(#glow1)"/>
-    <rect width="1200" height="404" fill="url(#rain)"/>
+    <rect width="840" height="404" fill="url(#bg)"/>
+    <ellipse cx="210" cy="40" rx="420" ry="180" fill="url(#glow1)"/>
+    <ellipse cx="630" cy="380" rx="380" ry="150" fill="url(#glow1)"/>
+    <rect width="840" height="404" fill="url(#rain)"/>
   </g>
-  <rect x="0.75" y="0.75" width="1198.5" height="402.5" rx="17.25" fill="none" stroke="#ffffff" stroke-opacity="0.1"/>
+  <rect x="0.75" y="0.75" width="838.5" height="402.5" rx="17.25" fill="none" stroke="#ffffff" stroke-opacity="0.1"/>
 
   <!-- 1. Rain (macOS): Project editor + integrated terminal -->
   <g transform="translate(24 33)">
@@ -87,57 +83,15 @@
     <text x="130" y="226" class="soft" font-size="12">›_  zsh 1</text>
     <text x="362" y="226" class="soft">+</text>
     <text class="mono" x="130" y="254"><tspan class="mint">❯</tspan> ./test.sh rain</text>
-    <text class="mono mint" x="130" y="278">✔ 68 tests passed</text>
+    <text class="mono mint" x="130" y="278">✔ Tests passed</text>
 
     <!-- Status bar -->
     <text x="14" y="329" class="soft" font-size="11.5">⎇ main · 1 项变更</text>
     <text x="368" y="329" class="soft" font-size="11.5" text-anchor="end">UTF-8 · Swift</text>
   </g>
 
-  <!-- 2. Line (macOS): Multi-directional split terminal + preview sidebar -->
+  <!-- 2. Rio (Windows 11): Native project editor + hybrid Linux/Windows terminal -->
   <g transform="translate(426 33)">
-    <rect x="0" y="6" width="340" height="338" rx="13" fill="#080d14" opacity="0.42"/>
-    <rect width="340" height="338" rx="13" fill="#1d222a" stroke="#3c4959"/>
-    <!-- Titlebar -->
-    <circle cx="18" cy="19" r="5.2" fill="#ff5f57"/>
-    <circle cx="34" cy="19" r="5.2" fill="#febc2e"/>
-    <circle cx="50" cy="19" r="5.2" fill="#28c840"/>
-    <text class="wtitle" x="170" y="24" text-anchor="middle">Line</text>
-    <rect x="276" y="9" width="52" height="20" rx="6" fill="#263140"/>
-    <text class="badge mint" x="302" y="23" text-anchor="middle">macOS</text>
-
-    <!-- Split dividers -->
-    <path fill="#181c23" d="M182 38h157v299H182z"/>
-    <path d="M0 38h340M182 38v300M0 188h182M182 68h158" stroke="#2f3744"/>
-    <path d="M14 39h38" stroke="#71dec6" stroke-width="2.4" stroke-linecap="round"/>
-
-    <!-- Top-left shell -->
-    <text class="mono" x="14" y="68"><tspan class="mint">❯</tspan> git status -s</text>
-    <text class="mono" x="14" y="92"><tspan class="amber"> M</tspan> src/main.swift</text>
-    <text class="mono" x="14" y="116"><tspan class="mint">??</tspan> Notes.md</text>
-    <text class="mono" x="14" y="144"><tspan class="mint">❯</tspan> _</text>
-
-    <!-- Bottom-left shell -->
-    <text class="mono" x="14" y="218"><tspan class="mint">❯</tspan> ls *.md</text>
-    <text class="mono" x="14" y="244">README.md</text>
-    <text class="mono mint" x="14" y="268" text-decoration="underline">Notes.md</text>
-    <text class="soft" x="14" y="302" font-size="11.5">点击路径直接预览 →</text>
-
-    <!-- Right Markdown preview sidebar -->
-    <text x="194" y="57" font-size="12.5">Notes.md</text>
-    <text x="320" y="57" class="soft">×</text>
-    <text x="194" y="94" font-size="15" font-weight="700">Release Check</text>
-    <text x="194" y="116" class="soft" font-size="12">All targets verified</text>
-    <rect x="194" y="132" width="132" height="86" rx="7" fill="#232a35" stroke="#313b49"/>
-    <text x="204" y="152" class="soft" font-size="11">Throughput</text>
-    <path d="M204 198l22-10 22 5 26-28 22 10 20-16v46H204z" fill="url(#area)"/>
-    <path d="M204 198l22-10 22 5 26-28 22 10 20-16" fill="none" stroke="#71dec6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-    <text x="194" y="246" font-size="12"><tspan class="mint">✓</tspan> Rain · Swift 6</text>
-    <text x="194" y="270" font-size="12"><tspan class="mint">✓</tspan> Rio · Rust GPUI</text>
-  </g>
-
-  <!-- 3. Rio (Windows 11): Native project editor + hybrid Linux/Windows terminal -->
-  <g transform="translate(786 33)">
     <rect x="0" y="6" width="390" height="338" rx="10" fill="#080d14" opacity="0.42"/>
     <rect width="390" height="338" rx="10" fill="#181c22" stroke="#3a4759"/>
     <!-- Windows 11 unified 38px titlebar -->
@@ -184,8 +138,8 @@
     <!-- Hybrid Linux + Windows terminal -->
     <text x="128" y="226" class="soft" font-size="12">›_  sh 1 · Linux + Win</text>
     <text x="370" y="226" class="soft">+</text>
-    <text class="mono" x="128" y="254"><tspan class="blue">$</tspan> ls src &amp;&amp; cargo test -q</text>
-    <text class="mono mint" x="128" y="278">ok. 60 passed in 0.7s</text>
+    <text class="mono" x="128" y="254"><tspan class="blue">$</tspan> cargo check --bin Rio</text>
+    <text class="mono mint" x="128" y="278">Finished `dev` profile</text>
 
     <!-- Status bar -->
     <text x="14" y="329" class="soft" font-size="11.5">⎇ main · ConPTY</text>

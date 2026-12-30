@@ -3,6 +3,12 @@ import Testing
 @testable import AppCore
 
 @Suite struct TerminalTests {
+    @Test func terminalPaletteUsesTheRainDefaults() {
+        #expect(NSColor.terminalForeground.rgb == 0xe1e6ee)
+        #expect(NSColor.terminalBackground.rgb == 0x22262e)
+        #expect(NSColor.terminalAccent.rgb == 0x71dec6)
+    }
+
     @MainActor
     @Test func restoreFocusOnlyToVisibleTerminalInSameWorkspace() {
         let workspace = NSView(), console = NSView(), terminal = NSView()

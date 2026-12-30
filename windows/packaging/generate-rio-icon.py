@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate Rio's hand-crafted sumi-e calligraphic icon artwork matching Rain & Line's aesthetic.
+"""Generate Rio's hand-crafted sumi-e calligraphic icon artwork matching Rain's aesthetic.
 
 Produces:
   - windows/packaging/RioIcon.png       (1024x1024 full-bleed artwork)
@@ -38,10 +38,10 @@ def fbm_noise(
 
 
 def make_washi_paper(size: int = 1024) -> Image.Image:
-    """Luminous pale river-sky blue handmade washi paper matching RainIcon.jpg & LineIcon.png."""
+    """Luminous pale river-sky blue handmade washi paper matching RainIcon.jpg."""
     y, x = np.mgrid[0:size, 0:size].astype(np.float32) / float(size)
 
-    # Crisp luminous pale azure/sky-river paper (#CBE7FF .. #DAF0FF) — harmonious sibling of Rain & Line
+    # Crisp luminous pale azure/sky-river paper (#CBE7FF .. #DAF0FF) — harmonious sibling of Rain
     base_r = 200.0 + 14.0 * (1.0 - y) + 5.0 * (1.0 - x)
     base_g = 231.0 + 10.0 * (1.0 - y) + 5.0 * (1.0 - x)
     base_b = 250.0 + 4.0 * (1.0 - y)
@@ -153,7 +153,7 @@ def paint_sumi_stroke(
             alpha = int(np.clip(252 * min(1.0, end_fade * 1.15), 90, 255))
             draw.ellipse((cx - r, cy - r, cx + r, cy + r), fill=alpha)
 
-    # 2) Outer & tip multi-bristle dry-brush fibers (gives unmistakable Rain/Line bristle-drag edges!)
+    # 2) Outer & tip multi-bristle dry-brush fibers (gives unmistakable Rain bristle-drag edges!)
     offsets = np.linspace(-1.0, 1.0, bristle_count) + rng.uniform(-0.04, 0.04, bristle_count)
     edge_dist = np.abs(offsets)
 
@@ -202,7 +202,7 @@ def paint_sumi_stroke(
 
 
 def paint_rio_calligraphy(size: int = 1024) -> np.ndarray:
-    """Paint bold, velvety black sumi-e 'Rio' calligraphy echoing RainIcon.jpg & LineIcon.png."""
+    """Paint bold, velvety black sumi-e 'Rio' calligraphy echoing RainIcon.jpg."""
     ink = np.zeros((size, size), dtype=np.float32)
     s = size / 1000.0
     P = lambda x, y: (x * s, y * s)
@@ -340,7 +340,7 @@ def composite_ink_on_paper(paper: Image.Image, ink_alpha: np.ndarray) -> Image.I
     effective_alpha = np.clip(ink_alpha * (0.96 + 0.12 * ink_grain), 0.0, 1.0)
     effective_alpha = np.clip(np.power(effective_alpha, 0.80), 0.0, 1.0)
 
-    # Deep velvety sumi-e ink (#0F1114 .. #22262C) matching RainIcon.jpg & LineIcon.png
+    # Deep velvety sumi-e ink (#0F1114 .. #22262C) matching RainIcon.jpg
     ink_r = 14.0 + ink_grain * 18.0
     ink_g = 16.0 + ink_grain * 20.0
     ink_b = 19.0 + ink_grain * 22.0

@@ -5,9 +5,6 @@ import SwiftTerm
 open class TerminalHostWindow: NSWindow {
     private weak var previousTerminal: ShellView?
 
-    // Mixed workspaces only restore a terminal that actually had keyboard focus.
-    open var terminalToRestore: ShellView? { previousTerminal }
-
     open override func resignKey() {
         previousTerminal = firstResponder as? ShellView
         super.resignKey()
@@ -16,7 +13,7 @@ open class TerminalHostWindow: NSWindow {
     open override func becomeKey() {
         super.becomeKey()
         defer { previousTerminal = nil }
-        guard let terminal = terminalToRestore,
+        guard let terminal = previousTerminal,
               Self.canRestoreFocus(to: terminal, in: contentView, hasSheet: attachedSheet != nil,
                                    hasFocusedControl: firstResponder != nil && firstResponder !== self) else { return }
         makeFirstResponder(terminal)

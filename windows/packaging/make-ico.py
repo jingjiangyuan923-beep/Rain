@@ -2,7 +2,7 @@
 """Convert windows/packaging/RioIcon.png into a polished multi-resolution Windows 11 Rio.ico.
 
 Applies the same squircle silhouette, subtle drop shadow, and luminous white inner rim
-used by Rain/Line (scripts/Icon.swift), tuned with crisp Windows 11 margins so the icon
+used by Rain (scripts/Icon.swift), tuned with crisp Windows 11 margins so the icon
 looks bold and balanced on Windows 11 Desktop, Taskbar, Explorer, and Alt-Tab.
 """
 
@@ -42,7 +42,7 @@ def render_master_squircle(src_path: Path, size: int = 1024) -> Image.Image:
     )
     mask = mask_hi.resize((size, size), Image.Resampling.LANCZOS)
 
-    # Subtle bottom drop shadow (like Rain/Line's Icon.swift)
+    # Subtle bottom drop shadow (like Rain's Icon.swift)
     canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     shadow = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     shadow_alpha = mask.point(lambda a: int(a * 0.24))

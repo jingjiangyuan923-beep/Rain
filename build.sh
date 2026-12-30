@@ -1,9 +1,9 @@
 #!/bin/zsh
-# Package Rain or Line as an ad-hoc-signed arm64 .app and .zip in dist/Release/.
+# Package Rain as an ad-hoc-signed arm64 .app and .zip in dist/Release/.
 #
-#   ./build.sh <rain|line>          Package the version recorded in Resources/<App>/Info.plist.
+#   ./build.sh rain          Package the version recorded in Resources/Rain/Info.plist.
 #                                   No tracked file is modified.
-#   ./build.sh <rain|line> --bump   Advance the version and build number, package them, and
+#   ./build.sh rain --bump   Advance the version and build number, package them, and
 #                                   write the new Info.plist back only after publishing succeeds.
 #
 # Everything is assembled in a private staging directory under dist/Release/.
@@ -12,12 +12,11 @@
 # Packaging never runs tests; see test.sh.
 set -eu
 cd "${0:A:h}"
-source scripts/products.sh
 
-usage='用法  ./build.sh <rain|line> [--bump]
+usage='用法  ./build.sh rain [--bump]
 
-  rain | line   构建并打包所选应用，产物写入 dist/Release/
-  --bump        推进版本号与构建号，打包成功后写回 Resources/<应用>/Info.plist
+  rain          构建并打包 Rain，产物写入 dist/Release/
+  --bump        推进版本号与构建号，打包成功后写回 Resources/Rain/Info.plist
 
 不加 --bump 时按 Info.plist 中的当前版本打包，不修改仓库中的文件。'
 
@@ -30,8 +29,15 @@ for arg in "$@"; do
         args+=("$arg")
     fi
 done
-select_products "$usage" "${args[@]}"
-name=${products[1]}
+if (( ${#args} != 1 )); then
+    print -r -u2 -- "$usage"
+    exit 2
+fi
+case "${args[1]:l}" in
+    rain) name=Rain ;;
+    -h|--help) print -r -- "$usage"; exit 0 ;;
+    *) print -r -u2 -- "$usage"; exit 2 ;;
+esac
 
 # Serialize packaging so two overlapping builds cannot publish (or bump) at the same time.
 out="$PWD/dist/Release"
@@ -91,11 +97,8 @@ package_app() {
     install -m 644 THIRD_PARTY_NOTICES.md "$resources/THIRD_PARTY_NOTICES.md"
     install -m 644 .build/checkouts/SwiftTerm/LICENSE "$resources/SwiftTerm-LICENSE.txt"
     make_icon "$name" "$resources/$name.icns"
-    ditto "$bin/RainIDE_AppCore.bundle" "$resources/RainIDE_AppCore.bundle"
-    if [[ "$name" == Rain ]]; then
-        ditto "$bin/$bundle" "$resources/$bundle"
-        ./scripts/syntax-resources.sh "$resources/NativeSyntax"
-    fi
+    ditto "$bin/$bundle" "$resources/$bundle"
+    ./scripts/syntax-resources.sh "$resources/NativeSyntax"
     plutil -lint "$app/Contents/Info.plist"
     codesign --force --sign - "$app"
     codesign --verify --strict "$app"

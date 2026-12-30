@@ -63,21 +63,6 @@ import Testing
         #expect(Self.sample.geometry(in: Self.bounds).panes.count == 3)
     }
 
-    @Test func previewLeavesRoomForExistingSplitsWheneverPossible() {
-        #expect(TerminalPreviewLayout.width(available: 1000, preferred: nil, canvasMinimum: 420) == 420)
-        #expect(TerminalPreviewLayout.width(available: 1000, preferred: 100, canvasMinimum: 420) == 320)
-        #expect(TerminalPreviewLayout.width(available: 1000, preferred: 600, canvasMinimum: 620) == 380)
-        #expect(TerminalPreviewLayout.width(available: 790, preferred: 600, canvasMinimum: 620) == 320)
-    }
-
-    @Test func dockedPreviewLeavesUsableSpaceForTerminalAndPreviewControls() {
-        let compact = TerminalPreviewLayout.width(available: 523, preferred: nil, canvasMinimum: 184)
-        #expect(compact >= 240)
-        #expect(523 - compact >= 260)
-        let split = TerminalPreviewLayout.width(available: 645, preferred: 460, canvasMinimum: 377)
-        #expect(split == 268)
-    }
-
     @Test func restoringADockedPanelKeepsNestedPanesAndDividerRatios() throws {
         let tree = Self.sample.moving(2, to: 0.6).moving(3, to: 0.4)
         let docked = CGRect(x: 0, y: 0, width: 530, height: 170)

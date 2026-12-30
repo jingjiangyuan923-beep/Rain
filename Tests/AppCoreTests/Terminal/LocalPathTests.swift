@@ -3,6 +3,19 @@ import Foundation
 import Testing
 
 @Suite struct LocalPathTests {
+    @Test func routesLocalFilesAndDirectoriesWithoutUsingTheDefaultApplication() throws {
+        for name in ["guide.md", "chart.png", "main.swift", "draft.pdf", "README"] {
+            let url = URL(fileURLWithPath: "/project/" + name, isDirectory: false)
+            #expect(TerminalPath(url) == .document(url))
+        }
+        let folder = URL(fileURLWithPath: "/project/folder.md", isDirectory: true)
+        #expect(TerminalPath(folder) == .directory(folder))
+        let remote = try #require(URL(string: "https://example.com/test.md"))
+        let nonlocal = try #require(URL(string: "file://example.com/test.md"))
+        #expect(TerminalPath(remote) == nil)
+        #expect(TerminalPath(nonlocal) == nil)
+    }
+
     @Test func resolvesRelativeQuotedAndLineSuffixedPaths() {
         let existing: Set<String> = [
             "/work/README.md",

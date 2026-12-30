@@ -35,9 +35,6 @@ final class Console: Pane, NSTextFieldDelegate {
     let split = Action("rectangle.split.2x1", "左右分屏  ⌘D", 14)
     let below = Action("rectangle.split.1x2", "上下分屏  ⇧⌘D", 14)
     let paneZoom = Action("arrow.up.left.and.arrow.down.right", "放大或恢复分屏  ⇧⌘↩")
-    private let previewDivider = ResizeDivider(orientation: .horizontal, drawLine: true)
-    private var previewWidth: CGFloat?
-    private(set) var sidebar: PreviewSidebar?
     var requestHeight: (CGFloat) -> Void = { _ in }
     let zoom = Action("chevron.up", "最大化 / 还原终端  ⇧⌘J")
     let hide = Action("xmark", "隐藏终端  ⌘J", 11)
@@ -46,7 +43,6 @@ final class Console: Pane, NSTextFieldDelegate {
 
     private var consoleLayout = ConsoleLayout<TerminalTab>()
     private let reaper = ProcessReaper()
-    private let style = TextStyle(size: Int(FontSize.terminal))
     var update: () -> Void = {}
     var folder: URL?
 
@@ -55,10 +51,6 @@ final class Console: Pane, NSTextFieldDelegate {
     var current: TerminalPane? { selectedTab?.canvas.active }
     var sessionCount: Int { tabs.reduce(0) { $0 + $1.canvas.terminals.count } }
     var hasRunningTasks: Bool { tabs.contains { $0.hasRunningTasks } }
-    var sidebarFocused: Bool {
-        guard !isHidden, let sidebar, let view = window?.firstResponder as? NSView else { return false }
-        return view.isDescendant(of: sidebar)
-    }
     var hasFocus: Bool {
         guard !isHidden, let view = window?.firstResponder as? NSView else { return false }
         return view.isDescendant(of: self)
@@ -70,18 +62,12 @@ final class Console: Pane, NSTextFieldDelegate {
 
     init() {
         super.init(.console)
-        add(header, line, empty, previewDivider)
+        add(header, line, empty)
         header.add(heightHandle, strip)
         actions.forEach { header.addSubview($0) }
         split.run = { [weak self] in self?.splitPane(.columns) }
         below.run = { [weak self] in self?.splitPane(.rows) }
         paneZoom.run = { [weak self] in self?.togglePaneZoom() }
-        previewDivider.isHidden = true
-        previewDivider.dragX = { [weak self] x in
-            guard let self else { return }
-            previewWidth = bounds.width - x - 4
-            needsLayout = true
-        }
         empty.title = "  新建终端"
         empty.font = .systemFont(ofSize: FontSize.ui)
         empty.imagePosition = .imageLeading
@@ -125,7 +111,7 @@ final class Console: Pane, NSTextFieldDelegate {
     func setExpanded(_ value: Bool, titleBar: Pane) {
         guard expanded != value else { return }
         header.isHidden = value
-        // Only the controls change parents. Keep the live canvases and preview in place.
+        // Only the controls change parents. Keep the live canvases in place.
         let destination = expanded ? titleBar : header
         destination.addSubview(strip)
         actions.forEach { destination.addSubview($0) }
@@ -157,53 +143,22 @@ final class Console: Pane, NSTextFieldDelegate {
             layoutControls(width: bounds.width)
             line.place(0, TerminalBarLayout.tabHeight, bounds.width, WorkspaceMetrics.rule)
         }
-        layoutBody(minimumWidth: selectedTab?.canvas.paneMinimum.width ?? 0)
+        layoutBody()
     }
 
-    private func layoutBody(minimumWidth: CGFloat) {
+    private func layoutBody() {
         let top = bodyInset
         let height = max(0, bounds.height - top)
-        var width = bounds.width
-        if let sidebar {
-            let available = max(0, width - 7)
-            let side = TerminalPreviewLayout.width(available: available, preferred: previewWidth,
-                                                   canvasMinimum: minimumWidth)
-            width = available - side
-            previewDivider.place(width, top, 7, height)
-            sidebar.place(width + 7, top, side, height)
-        }
+        let width = bounds.width
         selectedTab?.canvas.place(0, top, width, height)
         empty.place((width - 140) / 2, top + (height - 32) / 2, 140, 32)
-    }
-
-    func openPreview(_ url: URL) {
-        if let sidebar {
-            sidebar.load(url)
-        } else {
-            let view = PreviewSidebar(url: url)
-            sidebar = view
-            add(view)
-            previewDivider.isHidden = false
-        }
-        requestHeight(230)
-        needsLayout = true
-    }
-
-    func closePreview() {
-        guard let sidebar else { return }
-        let restoreFocus = hasFocus
-        sidebar.removeFromSuperview()
-        self.sidebar = nil
-        previewDivider.isHidden = true
-        needsLayout = true
-        if restoreFocus { window?.makeFirstResponder(current) }
     }
 
     func splitPane(_ axis: Axis) {
         if selectedTab == nil { start() }
         selectedTab?.canvas.split(axis) { required in
             requestHeight(required.height + bodyInset)
-            layoutBody(minimumWidth: required.width)
+            layoutBody()
             needsLayout = true
         }
     }
@@ -242,8 +197,9 @@ final class Console: Pane, NSTextFieldDelegate {
         env["PATH"] = Self.mergedPath(env["PATH"])
         let loginShell = LoginShell.resolve(environment: env)
         env["SHELL"] = loginShell
-        let canvas = Canvas(frame: frame, style: style, reaper: reaper,
-                            makePane: { Shell(id: $0, appearance: $1) }) { shell, directory in
+        let canvas = Canvas(frame: frame, reaper: reaper, makePane: { id in
+            Shell(id: id, fontSize: FontSize.terminal)
+        }) { shell, directory in
             shell.registerForDraggedTypes(Shell.draggedTypes)
             let menu = NSMenu.toolContext()
             menu.addClipboardCommands(includeCut: false, target: shell)
@@ -251,7 +207,7 @@ final class Console: Pane, NSTextFieldDelegate {
             shell.startLoginShell(loginShell, directory: directory, environment: env)
         }
         let tab = TerminalTab(canvas: canvas, number: sequence, program: LoginShell.displayName(for: loginShell))
-        addSubview(canvas, positioned: .below, relativeTo: previewDivider)
+        addSubview(canvas)
         canvas.openInitialPane(directory: cwd)
         canvas.didCloseLast = { [weak self, weak tab] hadFocus in
             if let tab { self?.remove(tab, focus: hadFocus) }
@@ -423,7 +379,6 @@ final class Console: Pane, NSTextFieldDelegate {
         reaper.stop(tabs.flatMap { $0.canvas.terminals.values }, quitting: true)
         for tab in tabs { tab.canvas.removeFromSuperview() }
         consoleLayout.reset()
-        closePreview()
         sequence = 0
         applySelection(focus: false)
     }

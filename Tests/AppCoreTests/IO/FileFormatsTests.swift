@@ -8,9 +8,9 @@ import Testing
         #expect(FileFormats.isMarkdown(URL(fileURLWithPath: "/doc.MDOWN")))
         #expect(!FileFormats.isMarkdown(URL(fileURLWithPath: "/doc.md", isDirectory: true)))
 
-        #expect(FileFormats.isImage(URL(fileURLWithPath: "/photo.heic"), webOnly: true))
-        #expect(FileFormats.isImage(URL(fileURLWithPath: "/icon.icns"), webOnly: false))
-        #expect(!FileFormats.isImage(URL(fileURLWithPath: "/icon.icns"), webOnly: true))
+        #expect(FileFormats.isImage(URL(fileURLWithPath: "/photo.heic")))
+        #expect(FileFormats.isImage(URL(fileURLWithPath: "/icon.icns")))
+        #expect(!FileFormats.isImage(URL(fileURLWithPath: "/icon.icns", isDirectory: true)))
 
         #expect(FileFormats.isOffice(URL(fileURLWithPath: "/deck.ppt")))
         #expect(!FileFormats.isEditableOffice(URL(fileURLWithPath: "/deck.ppt")))

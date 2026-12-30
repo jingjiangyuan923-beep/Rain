@@ -1,11 +1,10 @@
 import AppKit
 
-guard CommandLine.arguments.count == 3, ["Rain", "Line"].contains(CommandLine.arguments[1]) else {
-    fputs("Usage: swift scripts/Icon.swift Rain|Line output.iconset\n", stderr)
+guard CommandLine.arguments.count == 3, CommandLine.arguments[1] == "Rain" else {
+    fputs("Usage: swift scripts/Icon.swift Rain output.iconset\n", stderr)
     exit(2)
 }
-let app = CommandLine.arguments[1]
-let sourcePath = app == "Line" ? "Resources/Line/LineIcon.png" : "Resources/Rain/RainIcon.jpg"
+let sourcePath = "Resources/Rain/RainIcon.jpg"
 guard let source = NSImage(contentsOfFile: sourcePath),
       let cgImage = source.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
     fputs("Failed to load icon source image: \(sourcePath)\n", stderr)
@@ -46,10 +45,7 @@ for scale in [1, 2] {
             blur: 26,
             color: NSColor.black.withAlphaComponent(0.28).cgColor
         )
-        let tile = app == "Line"
-            ? NSColor(srgbRed: 0.83, green: 0.9, blue: 0.91, alpha: 1)
-            : NSColor(srgbRed: 0.78, green: 0.89, blue: 0.99, alpha: 1)
-        tile.setFill()
+        NSColor(srgbRed: 0.78, green: 0.89, blue: 0.99, alpha: 1).setFill()
         squircle.fill()
         c.restoreGState()
 

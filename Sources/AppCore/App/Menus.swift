@@ -20,14 +20,9 @@ package final class MenuBar: NSObject, NSMenuDelegate {
         return menu
     }
 
-    package func application(_ name: String, settings: ((NSMenu) -> Void)? = nil) {
+    package func application(_ name: String) {
         let app = menu(name)
         app.bind("关于 " + name, #selector(showAbout), "", target: self)
-        if let settings {
-            app.addItem(.separator())
-            settings(app)
-            app.addItem(.separator())
-        }
         app.bind("隐藏 " + name, #selector(NSApplication.hide(_:)), "h")
         app.bind("退出 " + name, #selector(NSApplication.terminate(_:)), "q")
     }

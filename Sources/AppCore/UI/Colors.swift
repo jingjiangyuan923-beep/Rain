@@ -14,6 +14,8 @@ package extension NSColor {
     }
 
     static let terminalBackground = NSColor(0x22262e)
+    static let terminalForeground = NSColor(0xe1e6ee)
+    static let terminalAccent = NSColor(0x71dec6)
     static let terminalSelection = NSColor(0x3e4a5b)
     static let panelDivider = NSColor(0x3b424f)
     static let panelBackground = NSColor(0x262b34)
