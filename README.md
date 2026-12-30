@@ -16,16 +16,16 @@
 </p>
 
 <p align="center">
-  <a href="https://raw.githubusercontent.com/jingjiangyuan923/Rain/rain-downloads/1.3.2/Rain.zip"><img src="docs/assets/dl-rain-1.3.2.svg" width="192" height="56" alt="下载 Rain 1.3.2 · macOS · 4.39 MB"></a>
+  <a href="https://github.com/jingjiangyuan923/Rain/releases/download/v1.3.2/Rain.zip"><img src="docs/assets/dl-rain-1.3.2.svg" width="192" height="56" alt="下载 Rain 1.3.2 · macOS · 4.39 MB"></a>
   <a href="https://raw.githubusercontent.com/jingjiangyuan923/Rain/rio-downloads/0.2.0-rc.1/Rio-Windows-x64.zip"><img src="docs/assets/dl-rio-x64.svg" width="204" height="56" alt="下载 Rio 0.2.0-rc.1 · Windows 11 x64 · 6.45 MB"></a>
   <a href="https://raw.githubusercontent.com/jingjiangyuan923/Rain/rio-downloads/0.2.0-rc.1/Rio-Windows-arm64.zip"><img src="docs/assets/dl-rio-arm64.svg" width="214" height="56" alt="下载 Rio 0.2.0-rc.1 · Windows 11 ARM64 · 6.14 MB"></a>
 </p>
 
 <p align="center">
-  <sub><a href="https://github.com/jingjiangyuan923/Rain/tree/rain-downloads/1.3.2">Rain 1.3.2 · macOS 正式版</a> · <a href="https://github.com/jingjiangyuan923/Rain/tree/rio-downloads/0.2.0-rc.1">Rio 0.2.0-rc.1 · Windows 预发布版</a> · <a href="https://github.com/jingjiangyuan923/Rain/releases/tag/v1.3.1">历史版本</a></sub>
+  <sub><a href="https://github.com/jingjiangyuan923/Rain/releases/tag/v1.3.2">Rain 1.3.2 · macOS 正式版</a> · <a href="https://github.com/jingjiangyuan923/Rain/tree/rio-downloads/0.2.0-rc.1">Rio 0.2.0-rc.1 · Windows 预发布版</a> · <a href="https://github.com/jingjiangyuan923/Rain/releases/tag/v1.3.1">历史版本</a></sub>
 </p>
 
-**macOS 14+** · Rain 1.3.2（构建号 34）适用于 Apple 芯片。解压 `Rain.zip` 后，将 `Rain.app` 拖到「应用程序」。应用使用本机临时签名，未经 Apple 公证。[更新说明与 SHA-256](https://github.com/jingjiangyuan923/Rain/tree/rain-downloads/1.3.2)
+**macOS 14+** · Rain 1.3.2（构建号 34）适用于 Apple 芯片。解压 `Rain.zip` 后，将 `Rain.app` 拖到「应用程序」。应用使用本机临时签名，未经 Apple 公证。[更新说明与 SHA-256](https://github.com/jingjiangyuan923/Rain/releases/tag/v1.3.2)
 
 **Windows 11** · Intel 或 AMD 电脑选 x64，Windows on Arm 电脑选 ARM64。完整解压后运行 `Rio.exe`。本次预发布版在 macOS 上交叉构建，尚未在 Windows 实机验证。
 
@@ -42,7 +42,7 @@
 
 | 应用 | 平台 | 定位 | 核心功能 | 直接下载 | 指南 |
 |---|---|---|---|---|---|
-| **Rain** | macOS 14+（Apple 芯片） | 项目编辑器 + 集成终端 | 目录树与 Git 状态、11 种语言离线高亮、跨文件搜索替换、Markdown / DOCX / PPTX 编辑与 HTML / PDF / 音视频预览、多标签分屏终端 | [Rain.zip](https://raw.githubusercontent.com/jingjiangyuan923/Rain/rain-downloads/1.3.2/Rain.zip) | [Rain 指南](docs/Rain.md) |
+| **Rain** | macOS 14+（Apple 芯片） | 项目编辑器 + 集成终端 | 目录树与 Git 状态、11 种语言离线高亮、跨文件搜索替换、Markdown / DOCX / PPTX 编辑与 HTML / PDF / 音视频预览、多标签分屏终端 | [Rain.zip](https://github.com/jingjiangyuan923/Rain/releases/download/v1.3.2/Rain.zip) | [Rain 指南](docs/Rain.md) |
 | **Rio** | Windows 11（x64 / ARM64） | 项目编辑器 + 混合终端 | 项目搜索、离线高亮、文档编辑、内置 BusyBox 与 Windows Shell。预发布版新增嵌套分屏、单屏放大、文件拖入和只读侧边预览。 | [x64](https://raw.githubusercontent.com/jingjiangyuan923/Rain/rio-downloads/0.2.0-rc.1/Rio-Windows-x64.zip) · [ARM64](https://raw.githubusercontent.com/jingjiangyuan923/Rain/rio-downloads/0.2.0-rc.1/Rio-Windows-arm64.zip) | [Rio 指南](docs/Rain-Windows.md) |
 
 ## 从源码构建

@@ -16,16 +16,16 @@
 </p>
 
 <p align="center">
-  <a href="https://raw.githubusercontent.com/jingjiangyuan923/Rain/rain-downloads/1.3.2/Rain.zip"><img src="assets/dl-rain-1.3.2.svg" width="192" height="56" alt="Download Rain 1.3.2 · macOS · 4.39 MB"></a>
+  <a href="https://github.com/jingjiangyuan923/Rain/releases/download/v1.3.2/Rain.zip"><img src="assets/dl-rain-1.3.2.svg" width="192" height="56" alt="Download Rain 1.3.2 · macOS · 4.39 MB"></a>
   <a href="https://raw.githubusercontent.com/jingjiangyuan923/Rain/rio-downloads/0.2.0-rc.1/Rio-Windows-x64.zip"><img src="assets/dl-rio-x64.svg" width="204" height="56" alt="Download Rio 0.2.0-rc.1 · Windows 11 x64 · 6.45 MB"></a>
   <a href="https://raw.githubusercontent.com/jingjiangyuan923/Rain/rio-downloads/0.2.0-rc.1/Rio-Windows-arm64.zip"><img src="assets/dl-rio-arm64.svg" width="214" height="56" alt="Download Rio 0.2.0-rc.1 · Windows 11 ARM64 · 6.14 MB"></a>
 </p>
 
 <p align="center">
-  <sub><a href="https://github.com/jingjiangyuan923/Rain/tree/rain-downloads/1.3.2">Rain 1.3.2 · macOS</a> · <a href="https://github.com/jingjiangyuan923/Rain/tree/rio-downloads/0.2.0-rc.1">Rio 0.2.0-rc.1 · Windows preview</a> · <a href="https://github.com/jingjiangyuan923/Rain/releases/tag/v1.3.1">Previous releases</a></sub>
+  <sub><a href="https://github.com/jingjiangyuan923/Rain/releases/tag/v1.3.2">Rain 1.3.2 · macOS</a> · <a href="https://github.com/jingjiangyuan923/Rain/tree/rio-downloads/0.2.0-rc.1">Rio 0.2.0-rc.1 · Windows preview</a> · <a href="https://github.com/jingjiangyuan923/Rain/releases/tag/v1.3.1">Previous releases</a></sub>
 </p>
 
-**macOS 14+** · Rain 1.3.2 (build 34) requires Apple silicon. Extract `Rain.zip` and move `Rain.app` to Applications. The build is ad hoc signed and has not been notarized. [Release notes and SHA-256](https://github.com/jingjiangyuan923/Rain/tree/rain-downloads/1.3.2)
+**macOS 14+** · Rain 1.3.2 (build 34) requires Apple silicon. Extract `Rain.zip` and move `Rain.app` to Applications. The build is ad hoc signed and has not been notarized. [Release notes and SHA-256](https://github.com/jingjiangyuan923/Rain/releases/tag/v1.3.2)
 
 **Windows 11** · Choose x64 for Intel or AMD PCs and ARM64 for Windows on Arm. Extract the entire ZIP and run `Rio.exe`. This preview was cross-built on macOS and has not been tested on Windows hardware.
 
@@ -42,7 +42,7 @@
 
 | App | Platform | Focus | Key Capabilities | Direct Download | Guide |
 |---|---|---|---|---|---|
-| **Rain** | macOS 14+ (Apple silicon) | Project editor + terminal | File tree with Git status, offline highlighting for 11 languages, project search & replace, Markdown / DOCX / PPTX editing, HTML / PDF / media previews, tabbed split terminal | [Rain.zip](https://raw.githubusercontent.com/jingjiangyuan923/Rain/rain-downloads/1.3.2/Rain.zip) | [Rain Guide (中文)](Rain.md) |
+| **Rain** | macOS 14+ (Apple silicon) | Project editor + terminal | File tree with Git status, offline highlighting for 11 languages, project search & replace, Markdown / DOCX / PPTX editing, HTML / PDF / media previews, tabbed split terminal | [Rain.zip](https://github.com/jingjiangyuan923/Rain/releases/download/v1.3.2/Rain.zip) | [Rain Guide (中文)](Rain.md) |
 | **Rio** | Windows 11 (x64 / ARM64) | Project editor + hybrid terminal | Project search, offline highlighting, document editing, BusyBox and Windows shells. The preview adds nested splits, pane zoom, file drops and read-only side previews. | [x64](https://raw.githubusercontent.com/jingjiangyuan923/Rain/rio-downloads/0.2.0-rc.1/Rio-Windows-x64.zip) · [ARM64](https://raw.githubusercontent.com/jingjiangyuan923/Rain/rio-downloads/0.2.0-rc.1/Rio-Windows-arm64.zip) | [Rio Guide (中文)](Rain-Windows.md) |
 
 ## Build from Source
