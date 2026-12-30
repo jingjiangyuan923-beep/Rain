@@ -62,6 +62,7 @@
 | 仅 Rio（`windows/`） | `./test.sh rio` |
 | 仅文档 | `./test.sh docs` |
 | AppCore、RainSyntax、`Sources/*/Assets/`、编辑器脚本、`Package.swift`、`test.sh`、`scripts/`、CI，或跨端改动 | `./test.sh all` |
+| 编辑器脚本源码或 `Sources/*/Assets/` | 另加 `./test.sh assets` |
 
 检查失败时必须修复后重新运行，禁止跳过、禁用或删除失败的测试来让检查通过。
 
@@ -74,7 +75,7 @@
 
 **Swift**
 
-- AppCore、RainSyntax 与 RainKit 使用 Swift 6 语言模式，新代码必须满足严格并发检查：界面相关类型标注 `@MainActor`，跨线程传递的值必须是 `Sendable`。禁止用 `@unchecked Sendable` 或 `nonisolated(unsafe)` 掩盖数据竞争，确有必要时必须在注释中说明同步方式。
+- 所有 Swift 目标（含测试目标）使用 Swift 6 语言模式，新代码必须满足严格并发检查：界面相关类型标注 `@MainActor`，跨线程传递的值必须是 `Sendable`。禁止用 `@unchecked Sendable` 或 `nonisolated(unsafe)` 掩盖数据竞争，确有必要时必须在注释中说明同步方式。
 - 跨模块共享的 API 应当使用 `package` 访问级别，禁止为了测试而改成 `public`。
 - 禁止强制解包（`!`）、`try!` 和 `as!`。可失败的操作必须显式处理或向上传递错误。
 - 主线程禁止执行阻塞 IO（读写文件、等待进程、网络请求），必须放到后台队列或任务中，结果回到主线程更新界面。

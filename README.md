@@ -25,6 +25,8 @@
   <sub><a href="https://github.com/jingjiangyuan923/Rain/releases/tag/v1.3.2">Rain 1.3.2 · macOS 正式版</a> · <a href="https://github.com/jingjiangyuan923/Rain/tree/rio-downloads/0.2.0-rc.1">Rio 0.2.0-rc.1 · Windows 预发布版</a> · <a href="https://github.com/jingjiangyuan923/Rain/releases/tag/v1.3.1">历史版本</a></sub>
 </p>
 
+**最新开发包与 SHA-256**　[macOS · Rain](https://github.com/jingjiangyuan923/Rain/tree/rain-downloads/latest) · [Windows 11 · Rio（x64 和 ARM64）](https://github.com/jingjiangyuan923/Rain/tree/rio-downloads/latest)
+
 **macOS 14+** · Rain 1.3.2（构建号 34）适用于 Apple 芯片。解压 `Rain.zip` 后，将 `Rain.app` 拖到「应用程序」。应用使用本机临时签名，未经 Apple 公证。[更新说明与 SHA-256](https://github.com/jingjiangyuan923/Rain/releases/tag/v1.3.2)
 
 **Windows 11** · Intel 或 AMD 电脑选 x64，Windows on Arm 电脑选 ARM64。完整解压后运行 `Rio.exe`。本次预发布版在 macOS 上交叉构建，尚未在 Windows 实机验证。

@@ -29,9 +29,10 @@
 | 命令 | 内容 |
 |---|---|
 | `./test.sh rain` | `swift test -c release`，运行 `AppCoreTests`、`RainSyntaxTests`、`RainKitTests`、`RainTests` |
-| `./test.sh rio` | 委托 [windows/scripts/check.sh](../windows/scripts/check.sh)：格式与静态检查、`cargo test --no-default-features --lib`、macOS 上的界面编译检查；安装了 `cargo-xwin` 时追加 Windows ARM64 / x64 交叉编译检查 |
-| `./test.sh docs` | [scripts/check-docs.py](../scripts/check-docs.py) 检查所有 Markdown 的相对链接与锚点 |
-| `./test.sh all` | 依次运行以上全部 |
+| `./test.sh rio` | 委托 [windows/scripts/check.sh](../windows/scripts/check.sh)：格式与静态检查、`cargo test --no-default-features --lib`、macOS 上的界面编译检查，以及用 `cargo-xwin` 做的 Windows ARM64 / x64 交叉 clippy。未安装 `cargo-xwin` 时直接失败；CI 的 macOS 任务设置 `RIO_SKIP_XWIN=1`，Windows 目标改由原生 Windows 任务检查 |
+| `./test.sh docs` | [scripts/check-docs.py](../scripts/check-docs.py) 检查所有 Markdown 的相对链接与锚点；[scripts/check-theme.py](../scripts/check-theme.py) 比对两端的界面色、终端色、16 色、语法色和文件图标色 |
+| `./test.sh assets` | [scripts/check-editor-assets.sh](../scripts/check-editor-assets.sh) 从源码重新构建编辑器脚本，与已提交的产物不一致时失败。需要 Node.js 和网络，不包含在 `all` 中，CI 单独运行 |
+| `./test.sh all` | 依次运行 `rain`、`rio`、`docs` |
 
 改动范围与应运行的命令见 [AGENTS.md 检查入口](../AGENTS.md#检查入口)。
 
@@ -101,15 +102,20 @@ mod tests {
 | `IO/FileFormatsTests.swift` | 文件格式分类、目录排除与 SHA-256 文件指纹跟踪 |
 | `Preview/PreviewSecurityTests.swift` | 预览 HTML 转义、CSP 构建与本地资源路径越界拦截 |
 | `Stocks/StockQuoteTests.swift` | 微指标代码顺序与数量限制、A/港/美股行情数据解析 |
+| `Terminal/CoalescedMainSignalTests.swift` | 后台线程的连续通知合并为一次主线程回调，回调执行后的新通知再次触发 |
+| `Terminal/ShellPathTests.swift` | 登录 Shell 的 `PATH`：缺失时使用系统默认值，补充 Homebrew 路径时保持原顺序、不重复、丢弃空项 |
 | `Terminal/LoginShellTests.swift` | 登录 Shell 账户与环境变量优先级解析、回退及短程序名提取 |
 | `Terminal/TerminalTests.swift` | 终端配色、焦点恢复、路径转义、剪贴板文件读取、Shell 环境与图像协议配置、链接点击保护 |
+| `Terminal/TerminalPaletteTests.swift` | 终端 16 色数量与 SwiftTerm 通道换算，亮黑色对终端背景的对比度不低于 4.5:1 |
 | `Terminal/LocalPathTests.swift` | 终端输出中相对路径、带引号与带行列号后缀的本地路径解析，文件和项目目录分派，拒绝非本地路径 |
 | `Terminal/PaneLayoutTests.swift` | 嵌套分屏与方向邻居、含留白点击命中、紧凑窗口判定、分隔线最小尺寸限制与关闭分屏保留存活节点 |
+| `UI/UserPromptingTests.swift` | 确认弹窗的按钮顺序（取消在前）与结果映射、文本输入弹窗回传答案（通过可替换的 `UserPrompting` 测试，不弹出真实窗口） |
 
 ### RainSyntaxTests
 
 | 文件 | 覆盖内容 |
 |---|---|
+| `PendingPaintTests.swift` | 待绘制高亮区间只取相交部分且只取一次、替换时保留范围外的旧区间、随插入删除平移、被整体替换的区间丢弃、新输入文字沿用相邻颜色 |
 | `GrammarTests.swift` | 扩展名与 Shell 配置文件到语法的映射、各语法的查询与语言声明 |
 | `TextIndexTests.swift` | 跨块增量行号索引、文本改动与撤回跟踪、UTF-16 偏移到字节行列转换 |
 
@@ -118,14 +124,19 @@ mod tests {
 | 文件 | 覆盖内容 |
 |---|---|
 | `Documents/DocumentPersistenceTests.swift` | 基线重置、脏状态与撤回检测、外部改动自动重载与冲突保护、后台写入期间继续编辑保留脏标记 |
+| `Documents/PathRelocationTests.swift` | 文件夹移动或重命名后嵌套路径映射到新位置，按路径分量比较，不把 `/a/bc` 当作 `/a/b` 的子项 |
 | `Documents/PreviewKindTests.swift` | 预览与源码编辑加载策略、格式可编辑性能力映射 |
 | `Git/GitStatusTests.swift` | Porcelain 状态解析、祖先目录直方图增量合并、异常截断记录容错与中文状态描述 |
 | `Git/GitTrackerTests.swift` | 项目外关闭文档的仓库回收集合计算、无副作用命令参数、超时处理与 FSEvents 事件分类 |
 | `Layout/ConsoleLayoutTests.swift` | 终端标签顺序、重复选择与失效标签的过滤、工具栏状态复用、关闭后焦点选择、最大化和还原时的标签选择、单屏与多分屏的放大目标和图标状态 |
+| `Layout/GutterMetricsTests.swift` | 行号位数统计、行号槽随行数变宽且不小于最小宽度、行号右对齐 |
 | `Layout/PanelLayoutTests.swift` | 侧边栏收起与宽度恢复、欢迎页与终端左侧的拖动范围、终端分屏拖动最大化与隐藏恢复 |
+| `Layout/ResizeThrottleTests.swift` | 拖动调整尺寸时间隔内的调用延后、重置后立即生效 |
 | `Layout/WorkspaceGeometryTests.swift` | 顶栏居中文件夹按钮限宽、终端最大化后标签与操作按钮同排及避让窗口控件、底栏状态/微指标/详情在不同窗口宽度下的几何分配 |
 | `Project/ProjectFilesTests.swift` | 项目文件目标路径校验、复制重名递增后缀与单文件导入自动预览状态机 |
 | `Search/ProjectSearchTests.swift` | 大小写敏感与行号摘要匹配、遍历顺序与脏缓冲优先扫描、指纹核对倒序替换 |
+| `Terminal/ProgramRefreshScheduleTests.swift` | 前台进程刷新：首次请求等待延迟、连续请求合并为一次检查、两次检查保持最小间隔、取消后可重新请求 |
+| `Terminal/TerminalNameTests.swift` | 终端标签名默认跟随前台程序加序号，自定义名称去除首尾空白后保持不变，清空后恢复自动名称 |
 
 ### RainTests
 
@@ -134,18 +145,19 @@ mod tests {
 | `Editor/EditorDropTests.swift` | 编辑器保留文本拖拽并将单文件拖放转交工作区打开 |
 | `Preview/HTMLStreamTests.swift` | HTML 静态与交互模式脚本策略、256 KiB 分块流式读取跨边界 UTF-8 完整性 |
 | `Terminal/ShellDropTests.swift` | 终端接收桌面文件 URL 与目录树路径拖放 |
+| `UI/TabStripScrollTests.swift` | 标签栏滚动：滚轮按行换算为点数、触控板增量原样使用、偏移限制在可滚动范围内 |
 | `UI/TabStateTests.swift` | 标签按钮复用条件、当前标签与未保存标记、Git 状态标题配色 |
 
 ### Rio（`windows/src`）
 
 | 模块 | 覆盖内容 |
 |---|---|
-| `core` | 终端标签隔离、嵌套分屏与方向聚焦、缩放与关闭后的布局恢复、文件操作命名与未变重命名短路、SHA-256 指纹、格式识别、Git 状态解析、快捷键路由表（`keymap`，保护终端控制键）、窗口布局约束、路径处理与 Shell 转义、持久化冲突检查、跨平台滚轮增量换算（`scroll`）、项目搜索与模糊匹配、微指标解析、标签状态、文本解码、目录树 |
-| `editor` | 文本缓冲编辑与撤销、文档存储与路径重定位、大文件后台载入 |
+| `core` | 终端标签隔离、嵌套分屏与方向聚焦、缩放与关闭后的布局恢复、文件操作命名、未变重命名短路与拖出时的盘符和 UNC 路径转换、SHA-256 指纹、格式识别、Git 状态解析、快捷键路由表（`keymap`，保护终端控制键）、窗口布局约束、路径处理与 Shell 转义、持久化冲突检查、跨平台滚轮增量换算与触控板累积（`scroll`）、编辑器/终端/窗口几何的统一公式与命中测试（`editor_geometry`）、编辑增量下的区间重映射（`edits`）、跨线程唤醒合并（`wake`）、光标闪烁节拍与圆角间距档位（`theme`）、项目搜索与模糊匹配、微指标解析、标签状态、文本解码、目录树 |
+| `editor` | 文本缓冲编辑与撤销、空缓冲与越界编辑保护、编辑日志与增量重新查找、文档存储与路径重定位（预览类型变化时更新或关闭）、大文件后台载入 |
 | `preview` | 预览脚本桥接消息、Office 备份会话、预览策略 |
-| `services` | 文件监听去噪、Git 请求合并、搜索取消与去重 |
+| `services` | 文件监听去噪、Git 请求合并、搜索取消与去重、终端侧边预览的后台载入与图片格式识别（`side_preview_loader`） |
 | `syntax` | 11 种语法的 `Rope` 分块解析、高亮与区间规范化 |
-| `terminal` | 内置混合 Shell 的环境构造、工作目录上报、可预览路径识别和侧边预览宽度、VT 同步更新超时保护与终端网格渲染快照提取 |
+| `terminal` | 内置混合 Shell 的环境构造、工作目录上报、可预览路径识别和侧边预览宽度、VT 同步更新超时保护、终端网格渲染快照提取与配色、xterm 鼠标上报（`mouse`）、按网格列切分的行渲染段（`row_runs`）、选区与复制文本（`selection`） |
 
 ## 发布前人工验收清单
 
@@ -163,7 +175,7 @@ mod tests {
 - [ ] ⌘T 新建终端，⌘D 左右分屏，拖入文件插入转义后的路径；关闭窗口后子进程结束
 - [ ] 在底部终端用 ⌘D / ⇧⌘D 嵌套分屏，⌥⌘方向键切换，⇧⌘Return 放大与还原。按 ⇧⌘J 最大化再还原，确认分屏和进程都保留
 - [ ] 在多个终端标签中分别运行命令、保留较长输出并拆分不同数量的窗格。最大化后快速来回切换，检查首次显示的尺寸、输入焦点、标题和分屏比例。切换到另一个窗口再返回，检查编辑中的文档仍正常自动保存
-- [ ] 最大化终端后，标签和操作按钮与窗口控件同排，终端内容紧贴顶栏。缩窄窗口并添加多个标签，检查标签滚动、重命名、窗口拖动和按钮点击。还原后，标签和按钮回到底部终端，顶栏恢复项目控件
+- [ ] 最大化终端后，标签和操作按钮与窗口控件同排，终端内容紧贴顶栏。进入全屏，确认首个标签贴左边缘。退出全屏，确认标签避开窗口控件。缩窄窗口并添加多个标签，检查标签滚动、重命名、窗口拖动和按钮点击。还原后，标签和按钮回到底部终端，顶栏恢复项目控件
 - [ ] 从终端点击 Markdown、图片、源文件和已有改动的文件，确认复用 Rain 的文档标签。最大化时打开文件应还原编辑区，进程与分屏保持不变。点击目录应复用或新建 Rain 项目窗口
 - [ ] ⌘W 根据焦点关闭文档标签或终端分屏，关闭有任务的终端标签时收到提示
 - [ ] 单屏时点击斜箭头最大化并还原整个终端，多分屏时只放大和还原当前分屏。切换标签后图标和提示跟随当前布局。终端使用默认的 15 点字号和配色，无字体设置入口
@@ -175,6 +187,8 @@ mod tests {
 
 - [ ] 解压发布包后双击 `Rio.exe` 正常启动，无缺失运行库提示
 - [ ] 打开项目，目录树、Git 状态、`Ctrl+P` 快速打开、`Ctrl+G` 跳转正常
+- [ ] 从目录树缓慢拖出文件到桌面，再快速跨过窗口边缘拖出带空格或中文名的文件夹。核对原件与副本内容。拖出后按 `Esc` 或拖回原树松手，确认没有额外副本
+- [ ] 鼠标停在桌面，先在 Rio 用方向键移动光标，再直接从桌面拖入目录树。分别放到文件夹行、文件行和空白处，按[目录树拖放规则](Rain-Windows.md#设计特点)核对位置、同名副本和原件
 - [ ] 编辑并自动保存；外部修改时提示冲突
 - [ ] 内置 Linux Shell 可运行 `ls`、`grep`，也可运行 `git`、`powershell` 等 Windows 程序；切换到 PowerShell、CMD、Git Bash、WSL
 - [ ] 在内置 sh 中切换目录，用 `Ctrl+Shift+D` 和 `Ctrl+Shift+E` 嵌套分屏，检查新分屏的目录。切换标签后，焦点与分隔线位置各自保留

@@ -46,8 +46,6 @@ jobs:
           path: .build
           key: swiftpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.resolved', 'Package.swift') }}
           restore-keys: swiftpm-${{ runner.os }}-${{ runner.arch }}-
-      - name: Build (release)
-        run: swift build -c release
       - run: ./test.sh rain
 
   rio-core:
@@ -62,17 +60,35 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: windows -> target
+      # Windows targets are linted natively by the rio-windows job.
       - run: ./test.sh rio
+        env:
+          RIO_SKIP_XWIN: "1"
 
   rio-windows:
-    name: Rio · Windows build check
+    name: Rio · Windows clippy
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: windows -> target
-      - name: cargo check --bin Rio
-        run: cargo check --manifest-path windows/Cargo.toml --bin Rio
+      - name: cargo clippy --bin Rio -D warnings
+        run: cargo clippy --manifest-path windows/Cargo.toml --bin Rio -- -D warnings
+
+  assets:
+    name: Editor scripts · rebuild matches source
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install zsh
+        run: sudo apt-get install -y --no-install-recommends zsh
+      - run: ./test.sh assets

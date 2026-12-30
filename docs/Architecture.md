@@ -52,7 +52,7 @@ Rio 的构建与检查见 [Rio 构建与打包](Rain-Windows.md#构建与打包)
 
 | 语言或工具 | 使用范围 | 代码入口 |
 |---|---|---|
-| Swift | Rain 的主体。AppCore、RainSyntax 与 RainKit 使用 Swift 6 语言模式与严格并发检查；AppKit 管理窗口、菜单和文本控件，Foundation 处理数据与文件，Swift Concurrency、Dispatch 与 OperationQueue 执行后台任务 | [AppCore](../Sources/AppCore)、[RainSyntax](../Sources/RainSyntax)、[RainKit](../Sources/RainKit)、[Rain](../Sources/Rain) |
+| Swift | Rain 的主体。所有目标（含测试目标）使用 Swift 6 语言模式与严格并发检查；AppKit 管理窗口、菜单和文本控件，Foundation 处理数据与文件，Swift Concurrency、Dispatch 与 OperationQueue 执行后台任务 | [AppCore](../Sources/AppCore)、[RainSyntax](../Sources/RainSyntax)、[RainKit](../Sources/RainKit)、[Rain](../Sources/Rain) |
 | C | Tree-sitter 及各语言解析器由 SwiftPM 从源码编译，RainSyntax 通过 C 接口调用 | [TreeSyntax.swift](../Sources/RainSyntax/TreeSyntax.swift) |
 | Tree-sitter 查询（`.scm`） | 从语法树提取关键字、字符串、注释等高亮范围，颜色映射由 Swift 完成 | [HighlightQuery.swift](../Sources/RainSyntax/HighlightQuery.swift) |
 | JavaScript、HTML、CSS | Rain 的 Markdown 和 Office 编辑组件在 WebKit 中运行 | [Markdown 编辑器](../MarkdownEditor/editor.js)、[Office 编辑器](../OfficeEditor/main.js) |
@@ -81,17 +81,17 @@ flowchart TD
 
 | 修改内容 | 从哪里开始 | 职责 |
 |---|---|---|
-| 应用启动、菜单和基础控件 | [AppCore/App](../Sources/AppCore/App)、[AppCore/UI](../Sources/AppCore/UI) | 应用启动（含提升文件描述符软上限 `RLIMIT_NOFILE`）、窗口级联、菜单过滤、编辑菜单、配色、弹窗和分割线控件。[AppMenus.swift](../Sources/Rain/Application/AppMenus.swift) 声明 Rain 的菜单和快捷键 |
+| 应用启动、菜单和基础控件 | [AppCore/App](../Sources/AppCore/App)、[AppCore/UI](../Sources/AppCore/UI) | 应用启动（含提升文件描述符软上限 `RLIMIT_NOFILE`）、窗口级联、菜单过滤、编辑菜单、配色、弹窗（经可替换的 `UserPrompting` 调用，便于测试）和分割线控件。[AppMenus.swift](../Sources/Rain/Application/AppMenus.swift) 声明 Rain 的菜单和快捷键 |
 | 文件读取与监听 | [AppCore/IO](../Sources/AppCore/IO) | UTF-8 读取、格式判断（`FileFormats`）、SHA-256 指纹（`FileFingerprint`）和防抖的 kqueue 监听（`FileWatch`） |
 | 微指标 | [AppCore/Stocks](../Sources/AppCore/Stocks) | Rain 各窗口共用一次轮询，在底栏显示行情。规则见 [Rain 微指标](Rain.md#微指标) |
-| 终端基础设施 | [AppCore/Terminal](../Sources/AppCore/Terminal) | `TerminalHostWindow`、`ShellView`、登录 Shell 解析（`LoginShell`）、进程树清理（`ProcessTree`）、路径拖放转义（`FileDrop`）和自适应 Metal 渲染 |
-| 语法高亮与文本索引 | [RainSyntax](../Sources/RainSyntax) | `Grammar`、`HighlightQuery`、`TreeSyntax`、`LineIndex` 与 `TextEdits` |
-| Rain 领域模型与布局 | [RainKit](../Sources/RainKit) | 不依赖 AppKit 视图的纯领域层：文档内容载入与持久化（[Documents](../Sources/RainKit/Documents)）、带超时的 Git 状态与仓库生命周期（[Git](../Sources/RainKit/Git)）、项目文件规则（[Project](../Sources/RainKit/Project)）、并行搜索引擎（[Search](../Sources/RainKit/Search)）以及工作区与分屏几何计算（[Layout](../Sources/RainKit/Layout)） |
-| Rain 窗口与工作区 | [Rain/Application](../Sources/Rain/Application) | `App` 管理窗口生命周期，`RainWindow` 接收命令，`Workspace` 调用 `RainKit` 布局几何并负责事件路由，`DocumentStore` 管理文档集合、标签与路径重定位 |
+| 终端基础设施 | [AppCore/Terminal](../Sources/AppCore/Terminal) | `TerminalHostWindow`、`ShellView`、登录 Shell 解析（`LoginShell`）与 `PATH` 补全（`ShellPath`）、进程树清理（`ProcessTree`）、路径拖放转义（`FileDrop`）、与 Rio 共享的 16 色（`TerminalPalette`）、后台输出到主线程的合并通知（`CoalescedMainSignal`）和自适应 Metal 渲染 |
+| 语法高亮与文本索引 | [RainSyntax](../Sources/RainSyntax) | `Grammar`、`HighlightQuery`、`TreeSyntax`、`LineIndex`、`TextEdits` 与待绘制高亮区间（`PendingPaint`） |
+| Rain 领域模型与布局 | [RainKit](../Sources/RainKit) | 不依赖 AppKit 视图的纯领域层：文档内容载入、持久化与路径重定位（[Documents](../Sources/RainKit/Documents)）、带超时的 Git 状态与仓库生命周期（[Git](../Sources/RainKit/Git)）、项目文件规则（[Project](../Sources/RainKit/Project)）、并行搜索引擎（[Search](../Sources/RainKit/Search)）、工作区与分屏几何、行号槽尺寸与拖动调整节流（[Layout](../Sources/RainKit/Layout)），以及终端标签名与前台进程刷新调度（[Terminal](../Sources/RainKit/Terminal)） |
+| Rain 窗口与工作区 | [Rain/Application](../Sources/Rain/Application) | `App` 管理窗口生命周期，`RainWindow` 接收命令，`Workspace` 调用 `RainKit` 布局几何并负责事件路由，`DocumentStore` 管理文档集合与标签，路径重定位由 `RainKit` 的 `PathRelocation` 计算 |
 | Rain 界面 | [Rain/UI](../Sources/Rain/UI) | Rain 的配色与字号、标签栏、路径栏与保存提示 |
-| Rain 文本编辑 | [Rain/Editor](../Sources/Rain/Editor) | `Document` 协调文本视图、行号槽与预览，并通过委托接入 `RainKit` 的 `DocumentPersistence`；`SyntaxCoordinator` 负责增量着色 |
+| Rain 文本编辑 | [Rain/Editor](../Sources/Rain/Editor) | `Document` 协调文本视图、行号槽（尺寸由 `RainKit` 的 `GutterMetrics` 计算）与预览，并通过委托接入 `RainKit` 的 `DocumentPersistence`；`SyntaxCoordinator` 负责增量着色 |
 | Rain 文件树与搜索界面 | [Rain/Project](../Sources/Rain/Project)、[Rain/Search](../Sources/Rain/Search) | 目录模型负责异步扫描与节点差异，资源管理器拆分为大纲视图（`Explorer.swift`）与菜单及文件操作（`ExplorerActions.swift`）；搜索视图展示 `RainKit` 的并行匹配结果并执行确认替换 |
-| Rain 终端控制台 | [Rain/Terminal](../Sources/Rain/Terminal) | 复用 `RainKit` 的值类型 `ConsoleLayout` 管理标签和选择状态，每个标签由独立的画布管理分屏 |
+| Rain 终端控制台 | [Rain/Terminal](../Sources/Rain/Terminal) | 复用 `RainKit` 的值类型 `ConsoleLayout` 管理标签和选择状态，`TerminalName` 决定标签名，`ProgramRefreshSchedule` 合并前台进程查询，`ResizeThrottle` 限制拖动时的重排频率；每个标签由独立的画布管理分屏 |
 | 终端分屏 | [Canvas](../Sources/AppCore/Terminal/Canvas.swift)、[PaneLayout](../Sources/AppCore/Terminal/PaneLayout.swift) | 布局树计算分屏尺寸和方向邻居，画布负责视图、焦点与拖动 |
 | 文档预览 | [AppCore/Preview](../Sources/AppCore/Preview)、[Rain/Preview](../Sources/Rain/Preview) | 共享 `PreviewWebView`、受限的本地资源处理器与 HTML/CSP 构建；Rain 按文档格式分派渲染器，编辑器和终端路径使用同一套文档标签 |
 
@@ -101,7 +101,7 @@ flowchart TD
 
 1. `NSTextView` 接收输入，`NSTextStorage` 报告修改范围。[LineIndex](../Sources/RainSyntax/LineIndex.swift) 分块维护 UTF-16 行起点，[TextEdits](../Sources/RainSyntax/TextEdits.swift) 记录改动边界，供未保存状态判断和增量解析使用。
 2. [SyntaxCoordinator](../Sources/Rain/Editor/SyntaxCoordinator.swift) 在后台串行队列调用 RainSyntax 解析。Tree-sitter 复用上次的语法树，只重新解析受影响的部分；跨行注释等改动可能扩大重绘范围。
-3. 主线程只接受当前文档版本的解析结果，并在对应区间更新临时颜色属性。高亮上限见 [Rain 编辑与保存](Rain.md#编辑与保存)。
+3. 主线程只接受当前文档版本的解析结果，并在对应区间更新临时颜色属性。结果较大时由 [PendingPaint](../Sources/RainSyntax/PendingPaint.swift) 暂存，文字滚动进入视野时再绘制；期间的编辑会平移暂存区间，新输入的文字沿用相邻颜色。高亮上限见 [Rain 编辑与保存](Rain.md#编辑与保存)。
 4. 停止输入约 1 秒、切换文件或在无冲突时按 ⌘S 保存，[DocumentPersistence](../Sources/RainKit/Documents/DocumentPersistence.swift) 都会通过 [BackgroundSave](../Sources/RainKit/Documents/BackgroundSave.swift) 在后台核对磁盘版本并写入，不阻塞主线程。写入期间继续编辑会保留新修改；检测到外部冲突时暂停覆盖；关闭、移动文件或退出前会等待进行中的写入结束。
 
 ### 文件变化、Git 和搜索
@@ -112,16 +112,16 @@ flowchart TD
 
 ### 终端与渲染
 
-[ShellView](../Sources/AppCore/Terminal/TerminalHostWindow.swift) 统一设置 PTY 环境、启动登录 Shell、读取本地工作目录与前台进程名，并向应用报告焦点变化和进程退出。环境保留 `TERM=xterm-256color` 与 `COLORTERM=truecolor`，清理从父进程继承的终端复用器变量，并将 `TERM_PROGRAM` 设为 `ghostty`，以便命令行程序启用 SwiftTerm 支持的 Kitty 图形协议。每屏 Kitty 图像缓存上限为 128 MiB，本地文件与共享内存传输保持禁用，以免 SSH 会话读取本机文件。
+[ShellView](../Sources/AppCore/Terminal/TerminalHostWindow.swift) 统一设置 PTY 环境、启动登录 Shell、读取本地工作目录与前台进程名，并向应用报告焦点变化和进程退出。`PATH` 缺少 Homebrew 目录时自动补上（从 Finder 启动的应用只继承最小 `PATH`）。环境保留 `TERM=xterm-256color` 与 `COLORTERM=truecolor`，清理从父进程继承的终端复用器变量，并将 `TERM_PROGRAM` 设为 `ghostty`，以便命令行程序启用 SwiftTerm 支持的 Kitty 图形协议。每屏 Kitty 图像缓存上限为 128 MiB，本地文件与共享内存传输保持禁用，以免 SSH 会话读取本机文件。
 
 - **链接**：终端链接只在没有选区、没有拖动、未按住选择修饰键的单击时触发；未通过安全检查或不存在的目标会被忽略。
 - **进程清理**：[ProcessTree](../Sources/AppCore/Terminal/ProcessTree.swift) 校验进程启动时间以防 PID 复用，依次发送 `SIGTERM`、`SIGHUP`，超时后发送 `SIGKILL`。
-- **Shell**：[LoginShell](../Sources/AppCore/Terminal/LoginShell.swift) 统一从系统账户数据库与环境变量解析可执行的登录 Shell（回退 `/bin/zsh`）。Rain 的 [Console](../Sources/Rain/Terminal/Console.swift) 管理终端标签和会话。每个终端标签持有一个 Canvas，由布局树管理各自的 [TerminalPane](../Sources/AppCore/Terminal/TerminalPane.swift)。最大化或还原只调整可用空间，标签、分屏树和进程保持不变。后台标签在重新显示前按当前面板尺寸布局。切换标签只更新前后两个标签的选中状态，前台进程名称在后台查询。
+- **Shell**：[LoginShell](../Sources/AppCore/Terminal/LoginShell.swift) 统一从系统账户数据库与环境变量解析可执行的登录 Shell（回退 `/bin/zsh`）。Rain 的 [Console](../Sources/Rain/Terminal/Console.swift) 管理终端标签和会话。每个终端标签持有一个 Canvas，由布局树管理各自的 [TerminalPane](../Sources/AppCore/Terminal/TerminalPane.swift)。最大化或还原只调整可用空间，标签、分屏树和进程保持不变。后台标签在重新显示前按当前面板尺寸布局。切换标签只更新前后两个标签的选中状态。前台进程名称在后台查询：输出、输入和切换标签都会请求刷新，连续请求合并为一次，两次查询之间保持最小间隔。
 - **路径打开**　[LocalPath](../Sources/AppCore/Terminal/LocalPath.swift) 解析当前分屏的本地路径。[RainWindow](../Sources/Rain/Application/RainWindow.swift) 把文件交给工作区的 [DocumentStore](../Sources/Rain/Application/DocumentStore.swift)，把目录交给 [App](../Sources/Rain/Application/App.swift) 复用或新建项目窗口。
 - **焦点**：[TerminalHostWindow](../Sources/AppCore/Terminal/TerminalHostWindow.swift) 在分发鼠标左键事件前把键盘焦点交给目标终端。窗口重新激活时，只在没有弹出表单、没有其他控件接收输入、目标终端仍可见时恢复焦点。
 - **滚动**：用触控板或滚轮回看历史输出时，滚动距离为 SwiftTerm 默认值的 2 倍；使用备用屏幕或接管鼠标的程序保持原速。
 - **路径拖放**：[FileDrop](../Sources/AppCore/Terminal/FileDrop.swift) 统一校验并转义路径，通过 SwiftTerm 的 `pasteText` 插入光标处。Rain 的目录树复制路径时，剪贴板附带路径标记，粘贴到终端时按同样规则转义。
-- **渲染**：[TerminalRendering](../Sources/AppCore/Terminal/TerminalRendering.swift) 观察输出批次。可见终端持续高频输出时切换到 SwiftTerm 的 Metal 渲染，空闲约 12 秒后释放；初始化失败时保持常规渲染。
+- **渲染**：PTY 读取线程通过 [CoalescedMainSignal](../Sources/AppCore/Terminal/CoalescedMainSignal.swift) 通知主线程，同一时间最多排队一次，连续输出只触发一次界面更新。[TerminalRendering](../Sources/AppCore/Terminal/TerminalRendering.swift) 观察输出批次。可见终端持续高频输出时切换到 SwiftTerm 的 Metal 渲染，空闲约 12 秒后释放；初始化失败时保持常规渲染。
 
 ### 文档与脚本
 
@@ -146,6 +146,24 @@ Rain 通过 SwiftPM 的 `Bundle.module` 读取随应用分发的资源。[Previe
 | [OfficeEditor](../OfficeEditor) | `npm ci` → `npm run build` | [Rain Office](../Sources/Rain/Assets/Office) |
 
 新增高亮语言时，同步更新 [Package.swift](../Package.swift) 的依赖、[Grammar.swift](../Sources/RainSyntax/Grammar.swift) 的扩展名与查询映射、[syntax-resources.sh](../scripts/syntax-resources.sh) 和 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)。打包时查询文件和许可写入 Rain 的 `Contents/Resources/NativeSyntax/`。新增任何第三方依赖前须先在 Issue 中讨论。
+
+### Tree-sitter 版本对照
+
+两端各自锁定 Tree-sitter 版本，暂不强行对齐：Rain 由 [Package.swift](../Package.swift) 精确锁定，Rio 由 [Cargo.lock](../windows/Cargo.lock) 锁定。版本不同时，高亮查询的捕获名可能略有差异。升降任一版本时同步更新本表，并在两端都检查一遍高亮效果。
+
+| 语法 | Rain | Rio | 备注 |
+|---|---|---|---|
+| tree-sitter | 0.25.10 | 0.25.10 | |
+| swift | 0.7.1 | 0.7.6 | |
+| python | 0.23.6 | 0.25.0 | 小版本不同 |
+| javascript | 0.23.1 | 0.25.0 | 小版本不同 |
+| typescript | 0.23.2 | 0.23.2 | |
+| c | 0.24.2 | 0.24.2 | |
+| cpp | 0.23.4 | 0.23.4 | |
+| go | 0.25.0 | 0.25.0 | |
+| rust | 0.24.0 | 0.24.2 | |
+| bash | 0.25.0 | 0.25.1 | |
+| json | 0.24.8 | 0.24.8 | |
 
 ### 应用图标
 
@@ -198,4 +216,4 @@ Rio 的打包流程见 [Rio 构建与打包](Rain-Windows.md#构建与打包)。
 
 ### 持续集成
 
-[ci.yml](../.github/workflows/ci.yml) 在推送到 `main` 和每个 Pull Request 上运行与本地相同的 `./test.sh` 入口：macOS runner 上编译并测试 Rain、运行 Rio 的检查，Windows runner 上编译 Rio，Ubuntu runner 上检查文档链接。CI 不打包、不推进版本、不运行实机测试。
+[ci.yml](../.github/workflows/ci.yml) 在推送到 `main` 和每个 Pull Request 上运行与本地相同的 `./test.sh` 入口：macOS runner 上运行 `./test.sh rain`（release 模式编译并测试 Rain）和 `./test.sh rio`（设置 `RIO_SKIP_XWIN=1`，跳过交叉 clippy），Windows runner 上以 `-D warnings` 对 `--bin Rio` 运行原生 clippy，Ubuntu runner 上运行 `./test.sh docs` 和 `./test.sh assets`（检查文档链接、两端配色一致、编辑器脚本可从源码重建）。CI 不打包、不推进版本、不运行实机测试。

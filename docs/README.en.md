@@ -25,6 +25,8 @@
   <sub><a href="https://github.com/jingjiangyuan923/Rain/releases/tag/v1.3.2">Rain 1.3.2 · macOS</a> · <a href="https://github.com/jingjiangyuan923/Rain/tree/rio-downloads/0.2.0-rc.1">Rio 0.2.0-rc.1 · Windows preview</a> · <a href="https://github.com/jingjiangyuan923/Rain/releases/tag/v1.3.1">Previous releases</a></sub>
 </p>
 
+**Latest development builds and SHA-256**　[macOS · Rain](https://github.com/jingjiangyuan923/Rain/tree/rain-downloads/latest) · [Windows 11 · Rio (x64 and ARM64)](https://github.com/jingjiangyuan923/Rain/tree/rio-downloads/latest)
+
 **macOS 14+** · Rain 1.3.2 (build 34) requires Apple silicon. Extract `Rain.zip` and move `Rain.app` to Applications. The build is ad hoc signed and has not been notarized. [Release notes and SHA-256](https://github.com/jingjiangyuan923/Rain/releases/tag/v1.3.2)
 
 **Windows 11** · Choose x64 for Intel or AMD PCs and ARM64 for Windows on Arm. Extract the entire ZIP and run `Rio.exe`. This preview was cross-built on macOS and has not been tested on Windows hardware.
