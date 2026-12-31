@@ -9,14 +9,14 @@ package enum TerminalPath: Equatable {
     case document(URL)
     case directory(URL)
 
-    init?(_ url: URL) {
+    package init?(_ url: URL) {
         guard url.isFileURL, ["", "localhost"].contains(url.host ?? "") else { return nil }
         self = url.hasDirectoryPath ? .directory(url) : .document(url)
     }
 }
 
-enum LocalPath {
-    static func resolve(
+package enum LocalPath {
+    package static func resolve(
         _ input: String,
         directory: String,
         exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
@@ -83,7 +83,7 @@ enum LocalPath {
     }
 
     @MainActor
-    static func copy(_ url: URL, to board: NSPasteboard = .general) {
+    package static func copy(_ url: URL, to board: NSPasteboard = .general) {
         board.clearContents()
         board.setString(url.path, forType: .string)
     }

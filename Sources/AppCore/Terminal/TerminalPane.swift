@@ -113,10 +113,8 @@ open class TerminalPane: ShellView {
         }) else { return super.menu(for: event) }
         let menu = NSMenu.toolContext()
         menu.autoenablesItems = false
-        let items = [("在 Rain 中打开", #selector(openPath(_:))), ("复制路径", #selector(copyPath(_:)))]
-        for (title, action) in items {
-            let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
-            item.target = self
+        for (title, action) in pathActions(for: url) {
+            let item = menu.bind(title, action, "", target: self)
             item.representedObject = url
             item.toolTip = url.path
         }
@@ -125,11 +123,15 @@ open class TerminalPane: ShellView {
         return menu
     }
 
-    @objc private func openPath(_ sender: NSMenuItem) {
+    open func pathActions(for url: URL) -> [(String, Selector)] {
+        [("在 Rain 中打开", #selector(openPath(_:))), ("复制路径", #selector(copyPath(_:)))]
+    }
+
+    @objc package func openPath(_ sender: NSMenuItem) {
         if let url = sender.representedObject as? URL { openLocal(url) }
     }
 
-    @objc private func copyPath(_ sender: NSMenuItem) {
+    @objc package func copyPath(_ sender: NSMenuItem) {
         if let url = sender.representedObject as? URL { LocalPath.copy(url) }
     }
 }

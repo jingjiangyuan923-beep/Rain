@@ -28,11 +28,12 @@
 
 | 命令 | 内容 |
 |---|---|
-| `./test.sh rain` | `swift test -c release`，运行 `AppCoreTests`、`RainSyntaxTests`、`RainKitTests`、`RainTests` |
+| `./test.sh rain` | 以 release 模式筛选 `AppCoreTests`、`RainSyntaxTests`、`RainKitTests`、`RainTests` |
+| `./test.sh line` | 以 release 模式筛选 `AppCoreTests`、`LineTests` |
 | `./test.sh rio` | 委托 [windows/scripts/check.sh](../windows/scripts/check.sh)：格式与静态检查、`cargo test --no-default-features --lib`、macOS 上的界面编译检查，以及用 `cargo-xwin` 做的 Windows ARM64 / x64 交叉 clippy。未安装 `cargo-xwin` 时直接失败；CI 的 macOS 任务设置 `RIO_SKIP_XWIN=1`，Windows 目标改由原生 Windows 任务检查 |
 | `./test.sh docs` | [scripts/check-docs.py](../scripts/check-docs.py) 检查所有 Markdown 的相对链接与锚点；[scripts/check-theme.py](../scripts/check-theme.py) 比对两端的界面色、终端色、16 色、语法色和文件图标色 |
 | `./test.sh assets` | [scripts/check-editor-assets.sh](../scripts/check-editor-assets.sh) 从源码重新构建编辑器脚本，与已提交的产物不一致时失败。需要 Node.js 和网络，不包含在 `all` 中，CI 单独运行 |
-| `./test.sh all` | 依次运行 `rain`、`rio`、`docs` |
+| `./test.sh all` | 依次运行 `rain`、`line`、`rio`、`docs` |
 
 改动范围与应运行的命令见 [AGENTS.md 检查入口](../AGENTS.md#检查入口)。
 
@@ -41,7 +42,7 @@
 ### Swift
 
 - 只使用 [Swift Testing](https://developer.apple.com/documentation/testing)（`import Testing`、`@Suite`、`@Test`、`#expect`、`#require`），不使用 XCTest。
-- 每个源码目标对应一个测试目标：`AppCore` → `Tests/AppCoreTests`，`RainSyntax` → `Tests/RainSyntaxTests`，`RainKit` → `Tests/RainKitTests`，`Rain` → `Tests/RainTests`。
+- 每个源码目标对应一个测试目标：`AppCore` → `Tests/AppCoreTests`，`RainSyntax` → `Tests/RainSyntaxTests`，`RainKit` → `Tests/RainKitTests`，`Rain` → `Tests/RainTests`，`Line` → `Tests/LineTests`。
 - 测试文件命名为 `<Feature>Tests.swift`，目录镜像 `Sources` 的子目录。例如 `Sources/RainKit/Layout/ConsoleLayout.swift` 的测试放在 `Tests/RainKitTests/Layout/ConsoleLayoutTests.swift`。
 - 每个文件一个与文件同名的 `@Suite struct`。测试函数名用英文描述行为，例如 `closingLastTabOnOneSideCollapsesSplit`。
 - 夹具文件放在 `Tests/<Target>/Fixtures/`，必须小而可读，并在 `Package.swift` 中声明为测试资源。
@@ -148,6 +149,16 @@ mod tests {
 | `UI/TabStripScrollTests.swift` | 标签栏滚动：滚轮按行换算为点数、触控板增量原样使用、偏移限制在可滚动范围内 |
 | `UI/TabStateTests.swift` | 标签按钮复用条件、当前标签与未保存标记、Git 状态标题配色 |
 
+### LineTests
+
+| 文件 | 覆盖内容 |
+|---|---|
+| `Terminal/ShellConfigurationTests.swift` | 登录环境白名单、默认语言和 Homebrew 搜索路径 |
+| `Preview/PreviewFileTests.swift` | 本地 Markdown 和图片格式、目录与远程地址排除 |
+| `Preview/TerminalPreviewLayoutTests.swift` | 侧栏宽度与分屏最小宽度 |
+| `Preview/MarkdownRendererTests.swift` | 内存字符串的 HTML 转义、本地图片协议与远程图片链接 |
+| `Settings/TextStyleTests.swift` | 默认字号、边界和颜色换算 |
+
 ### Rio（`windows/src`）
 
 | 模块 | 覆盖内容 |
@@ -182,6 +193,13 @@ mod tests {
 - [ ] 在欢迎页与底部终端同时可见时收起目录树，从左侧短竖线向右拖动展开并继续调整宽度。确认可选中终端首列文字，最大化终端时短竖线隐藏，还原后可再次展开目录树
 - [ ] 目录树新建、重命名、移到废纸篓、拖入复制、拖出复制均正常
 - [ ] 「关于」窗口显示正确的版本号
+
+### Line
+
+- [ ] 启动后直接进入登录 Shell，⌘N 打开独立窗口。分屏、切换、放大、还原和关闭时检查工作目录、焦点与前台任务确认
+- [ ] 拖入含空格的文件路径，确认只插入路径。点击本地 Markdown 或图片打开只读侧栏，测试源码切换、返回、重载和关闭后的焦点
+- [ ] 通过 ⌘, 修改字号与颜色，检查所有窗口和新分屏。确认右下角微指标不拦截选字和滚动
+- [ ] 对照 [Line 快捷键](Line.md#快捷键)检查菜单与标题栏按钮，确认偏好设置与 Rain 分开保存
 
 ### Rio
 

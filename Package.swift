@@ -29,13 +29,14 @@ let package = Package(
     name: "RainIDE",
     platforms: [.macOS(.v14)],
     products: [
-        .executable(name: "Rain", targets: ["Rain"])
+        .executable(name: "Rain", targets: ["Rain"]),
+        .executable(name: "Line", targets: ["Line"])
     ],
     dependencies: [
         .package(url: "https://github.com/migueldeicaza/SwiftTerm.git", exact: "1.99.6")
     ] + syntaxDependencies,
     targets: [
-        // Desktop services for Rain: launch, menus, file IO, terminal hosting and previews.
+        // Desktop services for Rain and Line: launch, menus, file IO, terminal hosting and previews.
         .target(name: "AppCore", dependencies: ["SwiftTerm"], swiftSettings: swift6),
         // Tree-sitter highlighting and incremental text indexes for Rain's editor.
         .target(name: "RainSyntax", dependencies: ["AppCore"] + syntaxProducts, swiftSettings: swift6),
@@ -47,6 +48,13 @@ let package = Package(
             resources: [.copy("Assets/Markdown"), .copy("Assets/Office")],
             swiftSettings: swift6
         ),
+        .executableTarget(
+            name: "Line",
+            dependencies: ["AppCore", "SwiftTerm"],
+            resources: [.copy("Assets/Markdown")],
+            swiftSettings: swift6
+        ),
+        .testTarget(name: "LineTests", dependencies: ["Line", "AppCore"], swiftSettings: swift6),
         .testTarget(name: "AppCoreTests", dependencies: ["AppCore"], swiftSettings: swift6),
         .testTarget(name: "RainSyntaxTests", dependencies: ["RainSyntax"], swiftSettings: swift6),
         .testTarget(name: "RainKitTests", dependencies: ["RainKit", "RainSyntax", "AppCore"], swiftSettings: swift6),

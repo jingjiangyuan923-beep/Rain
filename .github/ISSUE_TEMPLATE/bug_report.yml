@@ -13,6 +13,7 @@ body:
       label: 应用
       options:
         - Rain（macOS）
+        - Line（macOS）
         - Rio（Windows 11）
         - 文档 / 构建脚本
     validations:

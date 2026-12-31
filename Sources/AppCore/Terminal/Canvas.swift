@@ -64,6 +64,7 @@ package final class Canvas: NSView {
     /// Output or input in any pane of this canvas.
     package var onActivity: (() -> Void)?
 
+    package var paneMinimum: NSSize { tree.minimumSize }
     package var active: TerminalPane? { terminals[activeID] }
 
     package init(
@@ -133,9 +134,9 @@ package final class Canvas: NSView {
         if hadFocus { window?.makeFirstResponder(active) }
     }
 
-    package func shutdown() {
+    package func shutdown(quitting: Bool = false) {
         let all = Array(terminals.values)
-        reaper.stop(all, quitting: false)
+        reaper.stop(all, quitting: quitting)
         terminals.removeAll()
     }
 

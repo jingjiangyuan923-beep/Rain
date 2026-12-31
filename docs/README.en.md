@@ -6,7 +6,7 @@
 
 <p align="center">
   Edit code, run commands and preview documents in one native window.<br>
-  <strong>Rain on macOS · Rio on Windows 11</strong>
+  <strong>Rain and the standalone Line terminal on macOS · Rio on Windows 11</strong>
 </p>
 
 <p align="center">
@@ -45,6 +45,7 @@
 | App | Platform | Focus | Key Capabilities | Direct Download | Guide |
 |---|---|---|---|---|---|
 | **Rain** | macOS 14+ (Apple silicon) | Project editor + terminal | File tree with Git status, offline highlighting for 11 languages, project search & replace, Markdown / DOCX / PPTX editing, HTML / PDF / media previews, tabbed split terminal | [Rain.zip](https://github.com/jingjiangyuan923/Rain/releases/download/v1.3.2/Rain.zip) | [Rain Guide (中文)](Rain.md) |
+| **Line** | macOS 14+ (Apple silicon) | Standalone terminal | Starts in a login shell with nested splits, pane zoom, path drops and optional read-only Markdown and image previews | [Build from source](Architecture.md#构建与测试) | [Line Guide (中文)](Line.md) |
 | **Rio** | Windows 11 (x64 / ARM64) | Project editor + hybrid terminal | Project search, offline highlighting, document editing, BusyBox and Windows shells. The preview adds nested splits, pane zoom, file drops and read-only side previews. | [x64](https://raw.githubusercontent.com/jingjiangyuan923/Rain/rio-downloads/0.2.0-rc.1/Rio-Windows-x64.zip) · [ARM64](https://raw.githubusercontent.com/jingjiangyuan923/Rain/rio-downloads/0.2.0-rc.1/Rio-Windows-arm64.zip) | [Rio Guide (中文)](Rain-Windows.md) |
 
 ## Build from Source
@@ -55,6 +56,7 @@ cd Rain
 
 # macOS (requires Apple silicon, macOS 14+, Swift 6.2+ / Xcode 26)
 ./build.sh rain                            # outputs dist/Release/Rain.app and Rain.zip
+./build.sh line                            # outputs dist/Release/Line.app and Line.zip
 
 # Windows 11 (cross-package from macOS via cargo-xwin, or run windows/scripts/build-win.ps1 on Win11)
 zsh windows/scripts/build-cross.sh arm64   # outputs dist/Windows/Rio-Windows-arm64.zip

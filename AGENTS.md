@@ -8,7 +8,7 @@
 
 - 远程仓库 `origin` 的拉取和推送地址均为 `git@github.com:jingjiangyuan923/Rain.git`。
 - 文档使用中文，[docs/README.en.md](docs/README.en.md) 为首页英文版。代码注释与提交信息使用英文。用户可见文案（菜单、提示、错误信息）使用中文。
-- 本仓库包含两套相互独立的实现：macOS 的 Rain（Swift，仓库根目录的 SwiftPM 工程），Windows 11 的 Rio（Rust，[windows/](windows/) 下的 Cargo 工程）。两者只共享 `Sources/Rain/Assets/` 中预构建的编辑器脚本。
+- 本仓库包含两套相互独立的实现：macOS 的 Rain 与 Line（Swift，仓库根目录的 SwiftPM 工程），Windows 11 的 Rio（Rust，[windows/](windows/) 下的 Cargo 工程）。两者只共享 `Sources/Rain/Assets/` 中预构建的编辑器脚本。
 
 ## 仓库地图
 
@@ -16,14 +16,15 @@
 
 | 路径 | 职责 | 边界（必须遵守） |
 |---|---|---|
-| [Sources/AppCore](Sources/AppCore) | Rain 的启动、菜单、终端、文件读取与监听、预览和微指标 | 禁止引用 Rain、RainKit、RainSyntax 中的任何类型。应用级命令和工作区编排放在 Rain |
+| [Sources/AppCore](Sources/AppCore) | Rain 与 Line 共用的启动、菜单、终端、文件读取与监听、预览和微指标 | 禁止引用 Rain、Line、RainKit、RainSyntax 中的任何类型。应用级命令和工作区编排放在对应应用 |
 | [Sources/RainSyntax](Sources/RainSyntax) | Tree-sitter 解析、高亮查询、行号索引、文本改动跟踪 | 只依赖 AppCore 与 Tree-sitter。禁止依赖 Rain 或 RainKit 的类型 |
 | [Sources/RainKit](Sources/RainKit) | Rain 的非界面领域模型：文档持久化、Git 状态与仓库跟踪、项目文件与搜索、布局几何计算 | 只依赖 AppCore 与 RainSyntax。禁止引入 AppKit 视图或窗口类型，使核心逻辑可直接单测 |
 | [Sources/Rain](Sources/Rain) | Rain 的窗口、工作区、会话与偏好设置 | Application 管理窗口和菜单，Terminal 管理终端标签和布局，底层分屏与进程管理归 AppCore |
+| [Sources/Line](Sources/Line) | 独立终端的窗口、菜单、字体设置与只读预览 | 只依赖 AppCore 与 SwiftTerm，Rain 和 Line 互不引用 |
 | `Sources/*/Assets/` | 随应用分发的预构建脚本与许可文件 | 生成产物，禁止手改。修改源码后按[资源维护](docs/Architecture.md#资源维护)重新生成 |
 | [MarkdownEditor](MarkdownEditor)、[OfficeEditor](OfficeEditor) | Rain Markdown 与 Office 编辑器的 JavaScript 源码 | 产物同时被 Rio 打包复用，修改后必须同时考虑两端 |
 | [Tests](Tests) | 每个 Swift 源码目标对应一个 `<Target>Tests` 测试目标 | 只测纯逻辑，规则见 [测试指南](docs/Testing.md) |
-| [Resources](Resources) | Rain 的 `Info.plist` 与图标 | 版本号只能由 `./build.sh rain --bump` 修改 |
+| [Resources](Resources) | Rain 和 Line 的 `Info.plist` 与图标 | 版本号只能由 `./build.sh <app> --bump` 修改 |
 | [scripts](scripts) | 打包、版本、资源与文档检查脚本 | 构建脚本禁止调用测试，测试脚本禁止打包 |
 | [windows/src/core](windows/src/core) | Rio 的跨平台纯逻辑：目录树、Git 解析、搜索、持久化、布局、偏好 | 禁止依赖 crate 内其他模块，禁止使用 GPUI、wry 或 Win32 界面 API。必须在 `--no-default-features` 下编译和测试 |
 | [windows/src/syntax](windows/src/syntax) | Tree-sitter 高亮 | 只依赖 `core` |
@@ -59,6 +60,7 @@
 | 改动范围 | 必须运行 |
 |---|---|
 | 仅 Rain（`Sources/Rain`、`Sources/RainKit`、`Tests/RainTests`、`Tests/RainKitTests`） | `./test.sh rain` |
+| 仅 Line（`Sources/Line`、`Tests/LineTests`） | `./test.sh line` |
 | 仅 Rio（`windows/`） | `./test.sh rio` |
 | 仅文档 | `./test.sh docs` |
 | AppCore、RainSyntax、`Sources/*/Assets/`、编辑器脚本、`Package.swift`、`test.sh`、`scripts/`、CI，或跨端改动 | `./test.sh all` |
@@ -100,7 +102,7 @@
 ## 文档维护
 
 - 项目文档集中在 [docs/](docs/)。每个主题只维护一份详细说明，其他位置必须用相对链接引用，禁止复制内容。
-- 主题归属：Rain 用法与快捷键 → [Rain.md](docs/Rain.md)；Rio 用法、架构与构建 → [Rain-Windows.md](docs/Rain-Windows.md)；macOS 安装、架构、构建与发布 → [Architecture.md](docs/Architecture.md)；测试策略与验收清单 → [Testing.md](docs/Testing.md)；贡献流程 → [CONTRIBUTING.md](CONTRIBUTING.md)。
+- 主题归属：Rain 用法与快捷键 → [Rain.md](docs/Rain.md)；Line 用法与快捷键 → [Line.md](docs/Line.md)；Rio 用法、架构与构建 → [Rain-Windows.md](docs/Rain-Windows.md)；macOS 安装、架构、构建与发布 → [Architecture.md](docs/Architecture.md)；测试策略与验收清单 → [Testing.md](docs/Testing.md)；贡献流程 → [CONTRIBUTING.md](CONTRIBUTING.md)。
 - 首页 [README.md](README.md) 与 [docs/README.en.md](docs/README.en.md) 必须保持内容一致，修改一方必须同步另一方。
 - 优先更新已有章节。新增或调整章节时必须同步检查各文档的导航链接，并运行 `./test.sh docs`。
 - 文档必须准确、可核实：性能数字必须写明测量条件，禁止使用无法核实的绝对化或营销措辞。
@@ -110,7 +112,7 @@
 除非用户明确要求，禁止：
 
 - 运行上文列出的实机检查或 Windows 11 虚拟机冒烟。
-- 运行 `./build.sh rain --bump`、发布 GitHub Release 或其他发布操作。普通的 `./build.sh rain` 也只在用户要求打包时运行。
+- 运行 `./build.sh <app> --bump`、发布 GitHub Release 或其他发布操作。普通的 `./build.sh <app>` 也只在用户要求打包时运行。
 - 执行 `git commit`、`git push`，或改写 Git 历史（`rebase`、`reset --hard`、强制推送）。
 - 新增第三方依赖（SwiftPM、Cargo、npm）。确需新增时必须先说明理由并取得用户同意，然后更新 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 - 修改微指标功能的行为（数据来源、刷新频率、显示规则）。

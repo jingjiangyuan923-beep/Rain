@@ -30,7 +30,7 @@ jobs:
       - run: ./test.sh docs
 
   macos:
-    name: macOS · Rain
+    name: macOS · Rain & Line
     # Package.swift requires Swift 6.2+, which ships with Xcode 26.
     runs-on: macos-26
     timeout-minutes: 45
@@ -47,6 +47,7 @@ jobs:
           key: swiftpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.resolved', 'Package.swift') }}
           restore-keys: swiftpm-${{ runner.os }}-${{ runner.arch }}-
       - run: ./test.sh rain
+      - run: ./test.sh line
 
   rio-core:
     name: Rio · fmt, clippy, tests, macOS UI check

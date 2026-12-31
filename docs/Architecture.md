@@ -1,8 +1,8 @@
 # 开发指南
 
-[项目首页](../README.md) · [Rain 使用指南](Rain.md) · [Rio（Windows 11 版）](Rain-Windows.md) · [测试指南](Testing.md) · [贡献指南](../CONTRIBUTING.md)
+[项目首页](../README.md) · [Rain 使用指南](Rain.md) · [Line 使用指南](Line.md) · [Rio（Windows 11 版）](Rain-Windows.md) · [测试指南](Testing.md) · [贡献指南](../CONTRIBUTING.md)
 
-本文介绍 macOS 端 Rain 的安装、构建、架构和发布流程。SwiftPM 工程只生成 Rain 一个可执行产品。桌面基础组件在 [AppCore](../Sources/AppCore)，Rain 的语法高亮与行号索引在独立库模块 [RainSyntax](../Sources/RainSyntax)，Rain 的非界面领域模型（文档持久化、Git 状态与仓库跟踪、项目文件与搜索、布局几何）封装在 [RainKit](../Sources/RainKit)。Windows 11 端的 Rio 是 [windows/](../windows/) 下独立的 Rust 工程，见 [Rio 指南与架构](Rain-Windows.md)。目录职责与模块边界的硬性规则见 [AGENTS.md 仓库地图](../AGENTS.md#仓库地图)。
+本文介绍 macOS 端 Rain 与 Line 的安装、构建、架构和发布流程。两个应用在同一 SwiftPM 工程中独立编译和打包。桌面基础组件在 [AppCore](../Sources/AppCore)，Rain 的语法高亮与行号索引在独立库模块 [RainSyntax](../Sources/RainSyntax)，Rain 的非界面领域模型（文档持久化、Git 状态与仓库跟踪、项目文件与搜索、布局几何）封装在 [RainKit](../Sources/RainKit)。Windows 11 端的 Rio 是 [windows/](../windows/) 下独立的 Rust 工程，见 [Rio 指南与架构](Rain-Windows.md)。目录职责与模块边界的硬性规则见 [AGENTS.md 仓库地图](../AGENTS.md#仓库地图)。
 
 [安装说明](#安装说明) · [构建与测试](#构建与测试) · [实现语言](#实现语言) · [模块依赖](#模块依赖) · [关键操作如何执行](#关键操作如何执行) · [资源维护](#资源维护) · [打包与发布](#打包与发布)
 
@@ -10,7 +10,7 @@
 
 发布包适用于搭载 Apple 芯片、运行 macOS 14 或更高版本的 Mac。
 
-1. 从[项目首页](../README.md)顶部按钮或 [GitHub Releases](https://github.com/jingjiangyuan923/Rain/releases) 直接下载`Rain.zip`。GitHub 自动附带的 Source code 压缩包只含源码。
+1. 从[项目首页](../README.md)顶部按钮或 [GitHub Releases](https://github.com/jingjiangyuan923/Rain/releases) 直接下载 `Rain.zip`。当前主分支的 Line 请按[构建与测试](#构建与测试)从源码打包。GitHub 自动附带的 Source code 压缩包只含源码。
 2. 如需校验，在下载目录运行 `shasum -a 256 Rain.zip`，将输出与对应版本发布说明中的 SHA-256 值比较。不一致时请停止安装并重新下载。
 3. 解压后将 `.app` 拖入「应用程序」目录。发布包使用本机临时签名（ad hoc），未经 Apple 公证。若 macOS 阻止首次打开，请先确认下载来源，再参阅 [Apple 的说明](https://support.apple.com/zh-cn/guide/mac-help/mh40616/mac)。
 
@@ -27,15 +27,16 @@ swift --version
 xcrun --sdk macosx --show-sdk-path
 ```
 
-**只编译代码**　`swift build -c release` 编译 Rain。`swift build -c release --show-bin-path` 显示输出目录。直接运行 SwiftPM 生成的可执行文件会缺少打包阶段加入的语法高亮查询，日常试用请打包后运行。
+**只编译代码**　`swift build -c release` 编译 Rain 和 Line。加 `--product Rain` 或 `--product Line` 可只编译其中之一。`swift build -c release --show-bin-path` 显示输出目录。直接运行 SwiftPM 生成的 Rain 可执行文件会缺少打包阶段加入的语法高亮查询，日常试用请打包后运行。
 
-**打包应用**　[build.sh](../build.sh) 接受 `rain` 参数。脚本按 `Resources/Rain/Info.plist` 中的当前版本打包，**不修改仓库中的任何文件**；只有加 `--bump` 时才推进版本号，见[打包与发布](#打包与发布)。
+**打包应用**　[build.sh](../build.sh) 接受 `rain` 或 `line` 参数。脚本按 `Resources/<App>/Info.plist` 中的当前版本打包，**不修改仓库中的任何文件**；只有加 `--bump` 时才推进版本号，见[打包与发布](#打包与发布)。
 
 | 应用 | 打包 | 轻量测试 | `dist/Release/` 下的产物 |
 |---|---|---|---|
 | Rain | `./build.sh rain` | `./test.sh rain` | `Rain.app`、`Rain.zip` |
+| Line | `./build.sh line` | `./test.sh line` | `Line.app`、`Line.zip` |
 
-**运行测试**　[test.sh](../test.sh) 是唯一的检查入口，`./test.sh rain` 运行全部 Swift 测试。打包不会运行测试，测试也不会打包或改版本。测试策略、各目标覆盖范围和发布前人工验收清单见 [测试指南](Testing.md)。
+**运行测试**　[test.sh](../test.sh) 是唯一的检查入口，`./test.sh rain` 和 `./test.sh line` 分别运行对应应用的测试，均覆盖 AppCore。打包不会运行测试，测试也不会打包或改版本。测试策略、各目标覆盖范围和发布前人工验收清单见 [测试指南](Testing.md)。
 
 Rio 的构建与检查见 [Rio 构建与打包](Rain-Windows.md#构建与打包)。
 
@@ -52,17 +53,17 @@ Rio 的构建与检查见 [Rio 构建与打包](Rain-Windows.md#构建与打包)
 
 | 语言或工具 | 使用范围 | 代码入口 |
 |---|---|---|
-| Swift | Rain 的主体。所有目标（含测试目标）使用 Swift 6 语言模式与严格并发检查；AppKit 管理窗口、菜单和文本控件，Foundation 处理数据与文件，Swift Concurrency、Dispatch 与 OperationQueue 执行后台任务 | [AppCore](../Sources/AppCore)、[RainSyntax](../Sources/RainSyntax)、[RainKit](../Sources/RainKit)、[Rain](../Sources/Rain) |
+| Swift | Rain 和 Line 的主体。所有目标（含测试目标）使用 Swift 6 语言模式与严格并发检查；AppKit 管理窗口、菜单和文本控件，Foundation 处理数据与文件，Swift Concurrency、Dispatch 与 OperationQueue 执行后台任务 | [AppCore](../Sources/AppCore)、[RainSyntax](../Sources/RainSyntax)、[RainKit](../Sources/RainKit)、[Rain](../Sources/Rain)、[Line](../Sources/Line) |
 | C | Tree-sitter 及各语言解析器由 SwiftPM 从源码编译，RainSyntax 通过 C 接口调用 | [TreeSyntax.swift](../Sources/RainSyntax/TreeSyntax.swift) |
 | Tree-sitter 查询（`.scm`） | 从语法树提取关键字、字符串、注释等高亮范围，颜色映射由 Swift 完成 | [HighlightQuery.swift](../Sources/RainSyntax/HighlightQuery.swift) |
-| JavaScript、HTML、CSS | Rain 的 Markdown 和 Office 编辑组件在 WebKit 中运行 | [Markdown 编辑器](../MarkdownEditor/editor.js)、[Office 编辑器](../OfficeEditor/main.js) |
+| JavaScript、HTML、CSS | Rain 的 Markdown 和 Office 编辑组件在 WebKit 中运行。Line 用 JavaScriptCore 转换 Markdown，再用 WebKit 只读展示 | [Markdown 编辑器](../MarkdownEditor/editor.js)、[Office 编辑器](../OfficeEditor/main.js) |
 | zsh、Swift 脚本、Python | 构建、打包、图标、资源整理和文档检查 | [build.sh](../build.sh)、[test.sh](../test.sh)、[scripts](../scripts) |
 
 Rain 可以高亮 Python、Rust、Go 等语言，但构建 Rain 不需要安装这些语言的工具链。支持的扩展名及语法映射见 [Grammar.swift](../Sources/RainSyntax/Grammar.swift)。
 
 ## 模块依赖
 
-箭头从使用方指向依赖。Rain 负责窗口和工作区，AppCore 不引用应用层。RainSyntax 封装 Tree-sitter 解析器、查询与文本索引；RainKit 承载 Rain 的非界面领域逻辑，与 AppKit 视图层隔离，可直接单测。
+箭头从使用方指向依赖。Rain 和 Line 各自管理窗口，AppCore 不引用应用层。RainSyntax 封装 Tree-sitter 解析器、查询与文本索引；RainKit 承载 Rain 的非界面领域逻辑，与 AppKit 视图层隔离，可直接单测。
 
 ```mermaid
 flowchart TD
@@ -74,6 +75,9 @@ flowchart TD
     SyntaxLib --> Core
     SyntaxLib --> TS["Tree-sitter 与语言解析器"]
     Rain --> Term["SwiftTerm · 终端仿真"]
+    Line["Line · 独立终端"] --> Core
+    Line --> Term
+    Line --> JS["JavaScriptCore"]
     Core --> Term
     Core --> Mac["AppKit / Foundation / WebKit"]
     Rain --> Docs["PDFKit / Quick Look / AVKit"]
@@ -83,7 +87,7 @@ flowchart TD
 |---|---|---|
 | 应用启动、菜单和基础控件 | [AppCore/App](../Sources/AppCore/App)、[AppCore/UI](../Sources/AppCore/UI) | 应用启动（含提升文件描述符软上限 `RLIMIT_NOFILE`）、窗口级联、菜单过滤、编辑菜单、配色、弹窗（经可替换的 `UserPrompting` 调用，便于测试）和分割线控件。[AppMenus.swift](../Sources/Rain/Application/AppMenus.swift) 声明 Rain 的菜单和快捷键 |
 | 文件读取与监听 | [AppCore/IO](../Sources/AppCore/IO) | UTF-8 读取、格式判断（`FileFormats`）、SHA-256 指纹（`FileFingerprint`）和防抖的 kqueue 监听（`FileWatch`） |
-| 微指标 | [AppCore/Stocks](../Sources/AppCore/Stocks) | Rain 各窗口共用一次轮询，在底栏显示行情。规则见 [Rain 微指标](Rain.md#微指标) |
+| 微指标 | [AppCore/Stocks](../Sources/AppCore/Stocks) | 同一应用的窗口共用一次轮询。Rain 在底栏显示行情，Line 在终端右下角叠加显示。规则见 [Rain 微指标](Rain.md#微指标) |
 | 终端基础设施 | [AppCore/Terminal](../Sources/AppCore/Terminal) | `TerminalHostWindow`、`ShellView`、登录 Shell 解析（`LoginShell`）与 `PATH` 补全（`ShellPath`）、进程树清理（`ProcessTree`）、路径拖放转义（`FileDrop`）、与 Rio 共享的 16 色（`TerminalPalette`）、后台输出到主线程的合并通知（`CoalescedMainSignal`）和自适应 Metal 渲染 |
 | 语法高亮与文本索引 | [RainSyntax](../Sources/RainSyntax) | `Grammar`、`HighlightQuery`、`TreeSyntax`、`LineIndex`、`TextEdits` 与待绘制高亮区间（`PendingPaint`） |
 | Rain 领域模型与布局 | [RainKit](../Sources/RainKit) | 不依赖 AppKit 视图的纯领域层：文档内容载入、持久化与路径重定位（[Documents](../Sources/RainKit/Documents)）、带超时的 Git 状态与仓库生命周期（[Git](../Sources/RainKit/Git)）、项目文件规则（[Project](../Sources/RainKit/Project)）、并行搜索引擎（[Search](../Sources/RainKit/Search)）、工作区与分屏几何、行号槽尺寸与拖动调整节流（[Layout](../Sources/RainKit/Layout)），以及终端标签名与前台进程刷新调度（[Terminal](../Sources/RainKit/Terminal)） |
@@ -92,6 +96,7 @@ flowchart TD
 | Rain 文本编辑 | [Rain/Editor](../Sources/Rain/Editor) | `Document` 协调文本视图、行号槽（尺寸由 `RainKit` 的 `GutterMetrics` 计算）与预览，并通过委托接入 `RainKit` 的 `DocumentPersistence`；`SyntaxCoordinator` 负责增量着色 |
 | Rain 文件树与搜索界面 | [Rain/Project](../Sources/Rain/Project)、[Rain/Search](../Sources/Rain/Search) | 目录模型负责异步扫描与节点差异，资源管理器拆分为大纲视图（`Explorer.swift`）与菜单及文件操作（`ExplorerActions.swift`）；搜索视图展示 `RainKit` 的并行匹配结果并执行确认替换 |
 | Rain 终端控制台 | [Rain/Terminal](../Sources/Rain/Terminal) | 复用 `RainKit` 的值类型 `ConsoleLayout` 管理标签和选择状态，`TerminalName` 决定标签名，`ProgramRefreshSchedule` 合并前台进程查询，`ResizeThrottle` 限制拖动时的重排频率；每个标签由独立的画布管理分屏 |
+| Line 终端 | [TerminalWindow](../Sources/Line/TerminalWindow.swift)、[Terminal](../Sources/Line/Terminal)、[Settings](../Sources/Line/Settings) | 每个窗口使用一个 Canvas。启动时在后台解析登录 Shell，分屏继承当前本地目录。字体偏好由 Line 单独保存 |
 | 终端分屏 | [Canvas](../Sources/AppCore/Terminal/Canvas.swift)、[PaneLayout](../Sources/AppCore/Terminal/PaneLayout.swift) | 布局树计算分屏尺寸和方向邻居，画布负责视图、焦点与拖动 |
 | 文档预览 | [AppCore/Preview](../Sources/AppCore/Preview)、[Rain/Preview](../Sources/Rain/Preview) | 共享 `PreviewWebView`、受限的本地资源处理器与 HTML/CSP 构建；Rain 按文档格式分派渲染器，编辑器和终端路径使用同一套文档标签 |
 
@@ -125,10 +130,11 @@ flowchart TD
 
 ### 文档与脚本
 
-Rain 通过 SwiftPM 的 `Bundle.module` 读取随应用分发的资源。[PreviewWebView](../Sources/AppCore/Preview/PreviewWebView.swift) 使用非持久化的网站数据存储，默认禁用文档自带的脚本。[LocalAssetSchemeHandler](../Sources/AppCore/Preview/LocalAssetSchemeHandler.swift) 校验符号链接边界、扩展名白名单和文件大小上限，在后台线程加载本地资源。Rain 的编辑脚本注入 WebKit 的隔离环境运行。
+Rain 和 Line 通过 SwiftPM 的 `Bundle.module` 读取随应用分发的资源。[PreviewWebView](../Sources/AppCore/Preview/PreviewWebView.swift) 使用非持久化的网站数据存储，默认禁用文档自带的脚本。[LocalAssetSchemeHandler](../Sources/AppCore/Preview/LocalAssetSchemeHandler.swift) 校验符号链接边界、扩展名白名单和文件大小上限，在后台线程加载本地资源。Rain 的编辑脚本注入 WebKit 的隔离环境运行。
 
 | 功能 | 实现及资源 |
 |---|---|
+| Line 只读侧栏 | [PreviewSidebar](../Sources/Line/Preview/PreviewSidebar.swift) 按需创建。Markdown 使用 [Line 独立资源](../Sources/Line/Assets/Markdown)，本地图片通过受限的 `line-file` 协议读取。文件范围和快捷键见 [Line 预览侧栏](Line.md#预览侧栏) |
 | Rain Markdown | [MarkdownPreview](../Sources/Rain/Preview/MarkdownPreview.swift) 用 ProseMirror 与 markdown-it 实现可编辑预览，通过脚本消息把修改传回 Swift。资源位于 [Assets/Markdown](../Sources/Rain/Assets/Markdown) |
 | Rain Office | [OfficePreview](../Sources/Rain/Preview/OfficePreview.swift) 协调 Quick Look 静态预览与 DOCX/PPTX 正文编辑，后者用 fflate 读写压缩包，并负责备份、冲突检查和保存。资源位于 [Assets/Office](../Sources/Rain/Assets/Office) |
 | Rain HTML | 按 256 KiB 分块向 WebKit 发送内容。只有用户选择交互预览时才为当前页面启用内嵌脚本，此模式不注册本地资源读取器或原生脚本桥，并用内容安全策略限制外部资源。用法见 [Rain 文档预览](Rain.md#文档预览) |
@@ -144,6 +150,8 @@ Rain 通过 SwiftPM 的 `Bundle.module` 读取随应用分发的资源。[Previe
 |---|---|---|
 | [MarkdownEditor](../MarkdownEditor) | `npm ci` → `npm run build` → `node notices.mjs` | [Rain Markdown](../Sources/Rain/Assets/Markdown) |
 | [OfficeEditor](../OfficeEditor) | `npm ci` → `npm run build` | [Rain Office](../Sources/Rain/Assets/Office) |
+
+Line 的预览脚本与许可沿用 `v1.3.1` 的原始资源，独立于上表两个编辑器。`./test.sh line` 用内存中的字符串检查打包脚本的转换结果。
 
 新增高亮语言时，同步更新 [Package.swift](../Package.swift) 的依赖、[Grammar.swift](../Sources/RainSyntax/Grammar.swift) 的扩展名与查询映射、[syntax-resources.sh](../scripts/syntax-resources.sh) 和 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)。打包时查询文件和许可写入 Rain 的 `Contents/Resources/NativeSyntax/`。新增任何第三方依赖前须先在 Issue 中讨论。
 
@@ -178,42 +186,44 @@ iconutil -c icns .build/Rain.iconset -o Resources/Rain/Rain.icns
 swift scripts/CompactIcon.swift Resources/Rain/Rain.icns
 ```
 
+**Line**　打包时从 [LineIcon.png](../Resources/Line/LineIcon.png) 生成图标。
+
 ## 打包与发布
 
 ### build.sh 做了什么
 
-1. 以 `swift build -c release --arch arm64 --product Rain` 编译 Rain。同一时间只允许一个打包进程（`dist/.pack.lock`）。
-2. 在 `dist/Release/` 下的临时暂存目录中组装 `.app`：只对应用包内的可执行副本移除符号，SwiftPM 构建目录保留调试符号；加入 Info.plist、图标 以及 `LICENSE.txt`、`THIRD_PARTY_NOTICES.md` 和 `SwiftTerm-LICENSE.txt`，另加入编辑器资源包 `RainIDE_Rain.bundle`、语法高亮查询与许可。
+1. 以 `swift build -c release --arch arm64 --product <App>` 编译所选的 Rain 或 Line。同一时间只允许一个打包进程（`dist/.pack.lock`）。
+2. 在 `dist/Release/` 下的临时暂存目录中组装 `.app`：只对应用包内的可执行副本移除符号，SwiftPM 构建目录保留调试符号；加入 Info.plist、图标 以及 `LICENSE.txt`、`THIRD_PARTY_NOTICES.md` 和 `SwiftTerm-LICENSE.txt`。Rain 加入编辑器资源包 `RainIDE_Rain.bundle`、语法高亮查询与许可。Line 只需预览资源包 `RainIDE_Line.bundle`。
 3. 校验 Info.plist，进行本机临时签名并验证签名，生成独立的 `.zip`。当前构建未做 Apple 公证。
 4. [publish.sh](../scripts/publish.sh) 用同一磁盘内的重命名把新产物换入 `dist/Release/`。任一步骤失败时恢复原有产物（以及 `--bump` 时的 Info.plist）。
 
 ### 版本号
 
-[Info.plist](../Resources/Rain/Info.plist) 记录 Rain 的**当前版本**。
+[Rain](../Resources/Rain/Info.plist) 和 [Line](../Resources/Line/Info.plist) 各自记录版本号与构建号。下表以 Rain 为例，打包 Line 时将参数 `rain` 换成 `line`。
 
-| 命令 | 应用包内的版本 | 是否修改 `Resources/Rain/Info.plist` |
+| 命令 | 应用包内的版本 | 是否修改所选应用的 `Info.plist` |
 |---|---|---|
 | `./build.sh rain` | 当前版本 | 否 |
 | `./build.sh rain --bump` | 下一个版本 | 打包与替换全部成功后写回；失败时保持原样 |
 
 [next-version.sh](../scripts/next-version.sh) 计算下一个版本：`CFBundleShortVersionString` 按十进制逢十进一，后两段取 `0`–`9`（`1.2.9` → `1.3.0`，`1.9.9` → `2.0.0`）；`CFBundleVersion` 构建号加一。打包期间若 Info.plist 被其他进程修改，`--bump` 会取消发布并回滚。
 
-Rain 的[「关于」窗口](../Sources/AppCore/App/AboutPanel.swift)，图标、名称和版本号取自当前应用包。
+两个应用的[「关于」窗口](../Sources/AppCore/App/AboutPanel.swift)，图标、名称和版本号取自当前应用包。
 
 ### 发布步骤
 
 1. 确认 `./test.sh all` 通过，并在真实设备上完成 [发布前人工验收清单](Testing.md#发布前人工验收清单)。
-2. 运行 `./build.sh rain --bump`，提交更新后的 Info.plist。
+2. 按需运行 `./build.sh rain --bump` 或 `./build.sh line --bump`，提交更新后的 Info.plist。
 3. 计算各独立发布包的 SHA-256 校验值：
 
    ```sh
-   shasum -a 256 dist/Release/Rain.zip
+   shasum -a 256 dist/Release/Rain.zip  # 发布 Line 时改用 Line.zip
    ```
 
-4. 创建 GitHub Release，上传 `Rain.zip`（若同版包含 Rio，一并上传 `Rio-Windows-arm64.zip`、`Rio-Windows-x64.zip` 及对应的 BusyBox 源码包），在发布说明中写明各应用版本号、构建号与 SHA-256。
+4. 创建 GitHub Release，上传本次发布的 `Rain.zip` 或 `Line.zip`（若同版包含 Rio，一并上传 `Rio-Windows-arm64.zip`、`Rio-Windows-x64.zip` 及对应的 BusyBox 源码包），在发布说明中写明各应用版本号、构建号与 SHA-256。
 
 Rio 的打包流程见 [Rio 构建与打包](Rain-Windows.md#构建与打包)。
 
 ### 持续集成
 
-[ci.yml](../.github/workflows/ci.yml) 在推送到 `main` 和每个 Pull Request 上运行与本地相同的 `./test.sh` 入口：macOS runner 上运行 `./test.sh rain`（release 模式编译并测试 Rain）和 `./test.sh rio`（设置 `RIO_SKIP_XWIN=1`，跳过交叉 clippy），Windows runner 上以 `-D warnings` 对 `--bin Rio` 运行原生 clippy，Ubuntu runner 上运行 `./test.sh docs` 和 `./test.sh assets`（检查文档链接、两端配色一致、编辑器脚本可从源码重建）。CI 不打包、不推进版本、不运行实机测试。
+[ci.yml](../.github/workflows/ci.yml) 在推送到 `main` 和每个 Pull Request 上运行与本地相同的 `./test.sh` 入口：macOS runner 上运行 `./test.sh rain`、`./test.sh line` 和 `./test.sh rio`（设置 `RIO_SKIP_XWIN=1`，跳过交叉 clippy），Windows runner 上以 `-D warnings` 对 `--bin Rio` 运行原生 clippy，Ubuntu runner 上运行 `./test.sh docs` 和 `./test.sh assets`（检查文档链接、两端配色一致、编辑器脚本可从源码重建）。CI 不打包、不推进版本、不运行实机测试。

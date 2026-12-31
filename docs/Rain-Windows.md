@@ -1,6 +1,6 @@
 # Rio（Windows 11 版）使用与架构指南
 
-[项目首页](../README.md) · [Rain 使用指南](Rain.md) · [开发指南](Architecture.md) · [测试指南](Testing.md) · [贡献指南](../CONTRIBUTING.md)
+[项目首页](../README.md) · [Rain 使用指南](Rain.md) · [Line 使用指南](Line.md) · [开发指南](Architecture.md) · [测试指南](Testing.md) · [贡献指南](../CONTRIBUTING.md)
 
 **Rio** 是 RainIDE 面向 **Windows 11（64 位 ARM64 / x64）** 的原生项目编辑器与集成终端，基于 **Rust + GPUI（Direct3D 11 + DirectWrite）+ `ropey` + Tree-sitter + `alacritty_terminal` + Win11 ConPTY** 构建。全部源码、打包资源、单元测试与脚本集中在 [windows/](../windows/) 目录下，与 macOS 工程相互独立。
 

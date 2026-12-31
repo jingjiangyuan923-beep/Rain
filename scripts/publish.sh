@@ -55,10 +55,10 @@ for file in "$@"; do
     published+=("$file")
 done
 
-# Advance the version only once both the app and archive are in place.
+# Advance versions only once all requested apps and archives are in place.
 if [[ "$bump" == true ]]; then
     for file in "${published[@]}"; do
-        [[ "$file" == Rain.app ]] || continue
+        [[ "$file" == Rain.app || "$file" == Line.app ]] || continue
         name=${file:r}
         plist="Resources/$name/Info.plist"
         if ! cmp -s "$stage/$name.original.plist" "$plist"; then

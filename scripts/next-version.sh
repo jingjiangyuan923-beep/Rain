@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Read an XML Info.plist on stdin and print it with the next version on stdout.
-# The input file is never modified. Used by `./build.sh rain --bump`.
+# The input file is never modified. Used by `./build.sh <app> --bump`.
 #
 #   CFBundleShortVersionString  X.Y.Z, where Y and Z are single digits that carry
 #                               over in base 10: 1.2.9 -> 1.3.0, 1.9.9 -> 2.0.0

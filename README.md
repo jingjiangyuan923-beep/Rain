@@ -6,7 +6,7 @@
 
 <p align="center">
   在同一个原生窗口里写代码、运行命令、预览文档<br>
-  <strong>macOS 用 Rain · Windows 11 用 Rio</strong>
+  <strong>macOS 用 Rain 或独立终端 Line · Windows 11 用 Rio</strong>
 </p>
 
 <p align="center">
@@ -45,6 +45,7 @@
 | 应用 | 平台 | 定位 | 核心功能 | 直接下载 | 指南 |
 |---|---|---|---|---|---|
 | **Rain** | macOS 14+（Apple 芯片） | 项目编辑器 + 集成终端 | 目录树与 Git 状态、11 种语言离线高亮、跨文件搜索替换、Markdown / DOCX / PPTX 编辑与 HTML / PDF / 音视频预览、多标签分屏终端 | [Rain.zip](https://github.com/jingjiangyuan923/Rain/releases/download/v1.3.2/Rain.zip) | [Rain 指南](docs/Rain.md) |
+| **Line** | macOS 14+（Apple 芯片） | 独立终端 | 启动即进入登录 Shell，支持嵌套分屏、单屏放大、拖入路径和按需打开的 Markdown 与图片只读预览 | [从源码构建](docs/Architecture.md#构建与测试) | [Line 指南](docs/Line.md) |
 | **Rio** | Windows 11（x64 / ARM64） | 项目编辑器 + 混合终端 | 项目搜索、离线高亮、文档编辑、内置 BusyBox 与 Windows Shell。预发布版新增嵌套分屏、单屏放大、文件拖入和只读侧边预览。 | [x64](https://raw.githubusercontent.com/jingjiangyuan923/Rain/rio-downloads/0.2.0-rc.1/Rio-Windows-x64.zip) · [ARM64](https://raw.githubusercontent.com/jingjiangyuan923/Rain/rio-downloads/0.2.0-rc.1/Rio-Windows-arm64.zip) | [Rio 指南](docs/Rain-Windows.md) |
 
 ## 从源码构建
@@ -55,6 +56,7 @@ cd Rain
 
 # macOS（需 Apple 芯片、macOS 14+、Swift 6.2+ / Xcode 26）
 ./build.sh rain                            # 产出 dist/Release/Rain.app 与 Rain.zip
+./build.sh line                            # 产出 dist/Release/Line.app 与 Line.zip
 
 # Windows 11（在 macOS 上通过 cargo-xwin 交叉打包，或在 Win11 本机运行 windows/scripts/build-win.ps1）
 zsh windows/scripts/build-cross.sh arm64   # 产出 dist/Windows/Rio-Windows-arm64.zip
